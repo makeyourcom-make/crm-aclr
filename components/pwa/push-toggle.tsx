@@ -35,6 +35,16 @@ function isIOS(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
+/** Garde-fou : une promesse qui ne se résout jamais ne doit pas figer le bouton. */
+function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`délai dépassé (${label})`)), ms),
+    ),
+  ]);
+}
+
 type State = "loading" | "unsupported" | "ios-needs-install" | "off" | "on";
 
 export function PushToggle() {
@@ -71,33 +81,54 @@ export function PushToggle() {
     try {
       const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
       if (!vapid) {
-        toast.error("Clé push manquante côté serveur. Préviens l'admin.");
+        toast.error("Clé push manquante côté serveur (VAPID). Préviens l'admin.");
         return;
       }
-      const perm = await Notification.requestPermission();
+
+      // 1) Autorisation navigateur (peut rester « default » si la popup est fermée).
+      const perm = await withTimeout(
+        Notification.requestPermission(),
+        30_000,
+        "autorisation",
+      );
+      if (perm === "denied") {
+        toast.error("Notifications bloquées. Autorise-les dans les réglages du navigateur/téléphone pour ce site.");
+        return;
+      }
       if (perm !== "granted") {
-        toast.error("Notifications refusées. Autorise-les dans les réglages du téléphone.");
+        toast.error("Autorisation non accordée. Relance et touche « Autoriser ».");
         return;
       }
-      const reg = await navigator.serviceWorker.ready;
+
+      // 2) Service worker prêt.
+      const reg = await withTimeout(navigator.serviceWorker.ready, 15_000, "service worker");
+
+      // 3) Abonnement push (le point qui bloque le plus souvent).
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapid) as unknown as BufferSource,
-        });
+        sub = await withTimeout(
+          reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapid) as unknown as BufferSource,
+          }),
+          20_000,
+          "abonnement push",
+        );
       }
+
+      // 4) Enregistrement serveur.
       const res = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subscription: sub.toJSON(), userAgent: navigator.userAgent }),
       });
-      if (!res.ok) throw new Error("subscribe failed");
+      if (!res.ok) throw new Error(`serveur ${res.status}`);
       setState("on");
       toast.success("Notifications activées sur cet appareil.");
     } catch (e) {
-      console.error(e);
-      toast.error("Impossible d'activer les notifications ici.");
+      console.error("[push] activation", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`Échec activation : ${msg}`);
     } finally {
       setBusy(false);
     }
