@@ -51,8 +51,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "Make Your Com";
   const options = {
     body: payload.body || "",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
+    icon: "/icons/notif-icon.png",
+    badge: "/icons/notif-badge.png",
     tag: payload.tag || undefined,
     data: { url: payload.url || "/emails" },
     renotify: !!payload.tag,
