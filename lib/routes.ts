@@ -255,12 +255,13 @@ export const ROUTES: RouteDef[] = [
     adminOnly: true,
   },
   {
+    // Accessible à tous : profil, signatures, sécurité, agenda, notifications
+    // push. Le bloc « réglages financiers ACLR » reste gardé côté page (ADMIN).
     href: "/parametres",
     label: "Paramètres",
     icon: "Settings",
     group: "config",
     etape: 18,
-    adminOnly: true,
   },
   {
     href: "/audit",
