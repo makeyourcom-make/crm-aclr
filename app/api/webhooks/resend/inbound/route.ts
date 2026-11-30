@@ -22,6 +22,7 @@ import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
 import { findBlockingRule } from "@/lib/email-block";
+import { sendPushToUser } from "@/lib/push";
 import {
   fetchResendInboundContent,
   rewriteInlineImages,
@@ -390,6 +391,21 @@ export async function POST(req: Request) {
         `[resend-inbound] 🚫 Spam bloqué de ${fromEmail} (règle ${blocked.type}:${blocked.value}) → corbeille`,
       );
       return NextResponse.json({ ok: true, blocked: blocked.id, emailId: email.id });
+    }
+
+    // ── Notification push (PWA iPhone/Samsung) ─────────────────────────
+    // À chaque mail reçu non-spam : nom de l'expéditeur, objet, aperçu.
+    // Best-effort (ne bloque jamais le traitement du mail).
+    try {
+      const preview = text.replace(/\s+/g, " ").trim().slice(0, 140);
+      await sendPushToUser(userId, {
+        title: fromName?.trim() || fromEmail,
+        body: `${subject}${preview ? `\n${preview}` : ""}`,
+        url: `/emails/${email.id}`,
+        tag: `thread-${threadId}`,
+      });
+    } catch (pushErr) {
+      console.warn("[resend-inbound] push non envoyé", pushErr);
     }
 
     // Récupère les pièces jointes via l'API Resend Receiving et les

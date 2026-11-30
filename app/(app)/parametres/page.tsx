@@ -15,6 +15,7 @@ import { IconPageHeader } from "@/components/common/icon-page-header";
 import { PageShell } from "@/components/common/page-shell";
 import { ProfileForm } from "@/components/parametres/profile-form";
 import { SettingsForm } from "@/components/parametres/settings-form";
+import { PushToggle } from "@/components/pwa/push-toggle";
 import { prisma } from "@/lib/db";
 import { formatCHFCompact } from "@/lib/format";
 import { getPlayerHeader } from "@/lib/gamification";
@@ -135,6 +136,10 @@ export default async function ParametresPage() {
           <ProfileForm user={userFull} />
         </div>
       )}
+
+      <div className="mb-6">
+        <PushToggle />
+      </div>
 
       {/* Raccourcis de configuration personnelle */}
       <ul className="mb-8 grid gap-3 sm:grid-cols-3">

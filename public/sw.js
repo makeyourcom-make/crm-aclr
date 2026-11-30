@@ -37,6 +37,46 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/* ─── Web Push : notifications d'emails ─────────────────────────────────
+ * Le serveur envoie { title, body, url, tag }. On affiche la notification
+ * (obligatoire : userVisibleOnly) ; le clic ouvre/active l'onglet CRM.
+ */
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { title: "Make Your Com", body: event.data ? event.data.text() : "" };
+  }
+  const title = payload.title || "Make Your Com";
+  const options = {
+    body: payload.body || "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: payload.tag || undefined,
+    data: { url: payload.url || "/emails" },
+    renotify: !!payload.tag,
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "/emails";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      // Si un onglet CRM est déjà ouvert : on le focus et on y navigue.
+      for (const client of clients) {
+        if (client.url.includes(self.location.origin) && "focus" in client) {
+          client.navigate(target).catch(() => {});
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+    }),
+  );
+});
+
 const OFFLINE_HTML =
   '<!doctype html><html lang="fr"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1">' +

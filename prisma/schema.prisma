@@ -435,6 +435,7 @@ model User {
   planningLignes     PlanningLigne[]
   planningTaches     PlanningTache[]     @relation("TacheOwner")
   planningTachesAssignees PlanningTache[] @relation("TacheAssignee")
+  pushSubscriptions  PushSubscription[]
   dossierUpdates     DossierUpdate[]
   documents          Document[]
 
@@ -2069,6 +2070,31 @@ model PlanningRegle {
 
   @@index([ligneId])
   @@map("planning_regles")
+}
+
+/// Abonnement Web Push d'UN appareil d'UN utilisateur (notifications emails).
+/// Un même user peut avoir plusieurs appareils (iPhone, Samsung, desktop).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  /// Endpoint unique fourni par le navigateur (identifie l'appareil/abonnement).
+  endpoint String @unique
+  /// Clés de chiffrement du push (format standard WebPush).
+  p256dh String
+  auth   String
+
+  /// Pour info/debug : navigateur/appareil ayant créé l'abonnement.
+  userAgent String?
+  /// Dernière fois qu'un envoi a réussi (nettoyage des abonnements morts).
+  lastOkAt DateTime?
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
 
 model PlanningTache {
