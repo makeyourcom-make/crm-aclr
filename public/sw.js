@@ -7,7 +7,7 @@
  * immuables (chunks Next, icônes) sont cachés. Une page « hors ligne » minimale
  * sert de secours pour les navigations sans réseau.
  */
-const STATIC_CACHE = "myc-static-v1";
+const STATIC_CACHE = "myc-static-v2";
 const STATIC_ASSETS = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",

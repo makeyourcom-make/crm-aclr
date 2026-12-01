@@ -18,9 +18,13 @@ export async function POST() {
   const prenom = user.name?.split(" ")[0] ?? "toi";
   const res = await sendPushToUser(user.id, {
     title: "Make Your Com",
-    body: `Test réussi, ${prenom} ! Les notifications d'emails sont bien activées sur cet appareil.`,
+    body: `Test réussi, ${prenom} ! Déroule cette notif : tu dois voir les boutons Supprimer / Spam.`,
     url: "/emails",
     tag: "test",
+    // Valeurs factices : font apparaître les boutons d'action pour le test.
+    // Un clic ne trouvera pas l'email et ouvrira simplement l'app (sans effet).
+    emailId: "test",
+    threadId: "test",
   });
   return NextResponse.json({ ok: res.sent > 0, ...res });
 }
