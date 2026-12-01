@@ -403,6 +403,8 @@ export async function POST(req: Request) {
         body: `${subject}${preview ? `\n${preview}` : ""}`,
         url: `/emails/${email.id}`,
         tag: `thread-${threadId}`,
+        emailId: email.id,
+        threadId,
       });
     } catch (pushErr) {
       console.warn("[resend-inbound] push non envoyé", pushErr);

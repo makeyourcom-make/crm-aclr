@@ -34,6 +34,10 @@ export interface PushPayload {
   url?: string;
   /** Regroupe/écrase les notifications d'un même fil. */
   tag?: string;
+  /** Email concerné (actions rapides Supprimer / Spam depuis la notif). */
+  emailId?: string;
+  /** Fil concerné (action Spam : déplace + bloque l'expéditeur). */
+  threadId?: string;
 }
 
 /**

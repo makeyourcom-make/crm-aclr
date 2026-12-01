@@ -49,23 +49,80 @@ self.addEventListener("push", (event) => {
     payload = { title: "Make Your Com", body: event.data ? event.data.text() : "" };
   }
   const title = payload.title || "Make Your Com";
+  const hasEmail = !!(payload.emailId || payload.threadId);
   const options = {
     body: payload.body || "",
     icon: "/icons/notif-icon.png",
     badge: "/icons/notif-badge.png",
     tag: payload.tag || undefined,
-    data: { url: payload.url || "/emails" },
+    data: {
+      url: payload.url || "/emails",
+      emailId: payload.emailId || null,
+      threadId: payload.threadId || null,
+    },
     renotify: !!payload.tag,
+    // Boutons d'action (Android). iOS les ignore sans casser la notif.
+    actions: hasEmail
+      ? [
+          { action: "trash", title: "🗑️ Supprimer" },
+          { action: "spam", title: "🚫 Spam" },
+        ]
+      : [],
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener("notificationclick", (event) => {
+  const data = event.notification.data || {};
+  const action = event.action;
+
+  // --- Actions rapides (Supprimer / Spam) : on N'OUVRE PAS l'app. ---
+  if (action === "trash" || action === "spam") {
+    event.notification.close();
+    event.waitUntil(
+      fetch("/api/push/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          emailId: data.emailId,
+          threadId: data.threadId,
+          action,
+        }),
+      })
+        .then((res) => {
+          if (res.ok) {
+            // Petit accusé visuel, auto-disparait.
+            return self.registration.showNotification(
+              action === "spam" ? "Classé en spam 🚫" : "Supprimé 🗑️",
+              {
+                body: "Traité depuis la notification.",
+                icon: "/icons/notif-icon.png",
+                badge: "/icons/notif-badge.png",
+                tag: (data.threadId ? `thread-${data.threadId}` : "push") + "-done",
+                silent: true,
+              },
+            );
+          }
+          // Échec (session expirée, etc.) : on ouvre l'app pour le faire à la main.
+          return self.clients.openWindow
+            ? self.clients.openWindow(data.url || "/emails")
+            : undefined;
+        })
+        .catch(() => {
+          return self.clients.openWindow
+            ? self.clients.openWindow(data.url || "/emails")
+            : undefined;
+        }),
+    );
+    return;
+  }
+
+  // --- Clic normal : ouvrir / focus le CRM sur l'email. ---
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "/emails";
+  const target = data.url || "/emails";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      // Si un onglet CRM est déjà ouvert : on le focus et on y navigue.
       for (const client of clients) {
         if (client.url.includes(self.location.origin) && "focus" in client) {
           client.navigate(target).catch(() => {});
