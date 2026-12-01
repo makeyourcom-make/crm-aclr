@@ -10,7 +10,11 @@
  */
 import { NextResponse } from "next/server";
 
-import { deleteEmail, markThreadsAsSpam } from "@/app/(app)/emails/actions";
+import {
+  deleteEmail,
+  markEmailRead,
+  markThreadsAsSpam,
+} from "@/app/(app)/emails/actions";
 import { requireUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -31,6 +35,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "emailId manquant" }, { status: 400 });
     }
     const res = await deleteEmail(emailId);
+    // Supprimer depuis la notif = déjà lu : on le passe aussi en lu.
+    if (res.ok) await markEmailRead(emailId).catch(() => {});
     return NextResponse.json(res, { status: res.ok ? 200 : 400 });
   }
 
