@@ -2407,7 +2407,11 @@ function reconstructContractBilling(c: {
       mensuelCents += lineMensuel;
       lines.push({
         productId: String(m.productId),
-        nom: prod.nom,
+        // Libellé personnalisé par ligne (lignesMeta.libelle) sinon nom du produit.
+        nom:
+          typeof m.libelle === "string" && m.libelle.trim()
+            ? m.libelle.trim()
+            : prod.nom,
         quantite: qte,
         oneShotUnit: eff.oneShot,
         mensuelUnit: eff.mensuel,
