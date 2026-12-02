@@ -286,6 +286,20 @@ export async function processAnnualContractAnniversaries(): Promise<
         where: { total: { gt: 0 } }, // exclut les avoirs
         orderBy: { dateEmission: "desc" },
         take: 1,
+        include: {
+          lignes: {
+            select: {
+              designation: true,
+              quantite: true,
+              prixUnitaire: true,
+              montantHT: true,
+              tauxTVA: true,
+              ordre: true,
+              productId: true,
+            },
+            orderBy: { ordre: "asc" },
+          },
+        },
       },
     },
   });
@@ -335,10 +349,39 @@ export async function processAnnualContractAnniversaries(): Promise<
           dateEmission: nextDue,
           dateEcheance,
           type: "ANNUELLE",
+          devise: lastFact.devise ?? "CHF",
           sousTotal: lastFact.sousTotal,
           totalTVA: lastFact.totalTVA,
           total: lastFact.total,
           statut: "BROUILLON",
+          // Recopie les lignes de la facture précédente (désignation, montants)
+          // pour que la facture annuelle auto soit complète. À défaut, une seule
+          // ligne synthétique au total.
+          lignes:
+            lastFact.lignes.length > 0
+              ? {
+                  create: lastFact.lignes.map((l, idx) => ({
+                    designation: l.designation,
+                    quantite: l.quantite,
+                    prixUnitaire: l.prixUnitaire,
+                    montantHT: l.montantHT,
+                    tauxTVA: l.tauxTVA,
+                    ordre: l.ordre ?? idx,
+                    productId: l.productId ?? null,
+                  })),
+                }
+              : {
+                  create: [
+                    {
+                      designation: "Prestation annuelle",
+                      quantite: 1,
+                      prixUnitaire: lastFact.total,
+                      montantHT: lastFact.total,
+                      tauxTVA: 0,
+                      ordre: 0,
+                    },
+                  ],
+                },
           notesClient:
             "Facture annuelle générée automatiquement par le cron nocturne (anniversaire +1 an de la précédente).",
         },
