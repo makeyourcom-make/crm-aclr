@@ -631,6 +631,9 @@ export async function autoSendDueClientInvoices(): Promise<{
       OR: [
         { periodeMoisDebut: { gte: AUTO_SEND_START } },
         { periodeMoisDebut: null, createdAt: { gte: AUTO_SEND_START } },
+        // Démarrage anticipé par contrat (ex. Thorens, 1re facture auto le
+        // 27 décembre) : bypass du démarrage global. jourEnvoiAuto gère le jour.
+        { contract: { autoSendDesLe: { lte: new Date() } } },
       ],
     },
     select: {

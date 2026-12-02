@@ -1221,6 +1221,13 @@ model Contract {
   /// factureEnvoiAuto = true.
   jourEnvoiAuto Int?
 
+  /// Démarrage anticipé de l'envoi AUTO pour CE contrat : si renseigné et passé,
+  /// ses factures BROUILLON partent en auto SANS attendre le démarrage global
+  /// (01.01.2027). Pour les contrats que l'admin veut lancer avant janvier (ex.
+  /// Thorens, cycle du 27, 1re facture auto le 27 décembre). jourEnvoiAuto garde
+  /// le contrôle du jour d'envoi.
+  autoSendDesLe DateTime?
+
   /// Si renseigné, les MENSUALITÉS de ce contrat sont facturées en UNE SEULE
   /// ligne portant ce libellé (+ « pour le mois de … »), au lieu d'une ligne
   /// par produit. Ex. Julien Ruchet = « Suivi et référencement ». N'affecte
