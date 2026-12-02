@@ -2968,6 +2968,7 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
         devise: true,
         facturationReprendLe: true,
         facturationPeriodiciteMois: true,
+        libelleFactureUnique: true,
         montantOneShot: true,
         montantMensuel: true,
         lignesMeta: true,
@@ -3028,17 +3029,31 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
         echeance.setUTCDate(
           echeance.getUTCDate() + FACTURE_CLIENT_ECHEANCE_JOURS_DEFAULT,
         );
-        const lignes = billing.lines
-          .filter((l) => l.lineMensuel > 0)
-          .map((l, idx) => ({
-            designation: `${l.nom} - ${periodeLabel} (${n} mois)`,
-            quantite: n,
-            prixUnitaire: centsToChf(l.lineMensuel),
-            montantHT: centsToChf(l.lineMensuel * n),
-            tauxTVA: 0,
-            ordre: idx,
-            productId: l.productId || null,
-          }));
+        const libelleUnique = c.libelleFactureUnique?.trim();
+        const lignes = libelleUnique
+          ? // Libellé unique par contrat : UNE ligne « <libellé> - <période> (n mois) »
+            [
+              {
+                designation: `${libelleUnique} - ${periodeLabel} (${n} mois)`,
+                quantite: n,
+                prixUnitaire: centsToChf(billing.mensuelCents),
+                montantHT: centsToChf(billing.mensuelCents * n),
+                tauxTVA: 0,
+                ordre: 0,
+                productId: billing.lines[0]?.productId || null,
+              },
+            ]
+          : billing.lines
+              .filter((l) => l.lineMensuel > 0)
+              .map((l, idx) => ({
+                designation: `${l.nom} - ${periodeLabel} (${n} mois)`,
+                quantite: n,
+                prixUnitaire: centsToChf(l.lineMensuel),
+                montantHT: centsToChf(l.lineMensuel * n),
+                tauxTVA: 0,
+                ordre: idx,
+                productId: l.productId || null,
+              }));
         let totalCents = billing.mensuelCents * n;
         // Promo (remise récurrente bornée) : déduire le rabais des mois couverts
         // par cette période groupée (index = mois depuis le début).
