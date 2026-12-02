@@ -1204,6 +1204,12 @@ model Contract {
   /// mensuel réel (MRR / CA récurrent inchangés).
   facturationPeriodiciteMois Int?
 
+  /// Facturation par CYCLE décalé « du N au N » (ex. 15 = du 15 d'un mois au 15
+  /// du suivant), émise le N, montant = montantMensuel. NULL = mois civil normal.
+  /// Les contrats avec cette valeur sont facturés EXCLUSIVEMENT par
+  /// generateCycleInvoices (exclus des générateurs mensuels). Ex. Roch SA (15).
+  facturationCycleJour Int?
+
   /// Envoi AUTOMATIQUE de la facture au client : si true, le cron nocturne
   /// envoie chaque facture BROUILLON de ce contrat (PDF par email) sans action
   /// manuelle, puis la passe en ENVOYEE. Idempotent (statut ≠ BROUILLON après).

@@ -2666,6 +2666,7 @@ export async function generateDueClientInvoices(): Promise<{
         statut: "ACTIF",
         facturationJourMois: null,
         facturationPeriodiciteMois: null,
+        facturationCycleJour: null,
       },
       select: {
         id: true,
@@ -2818,9 +2819,10 @@ export async function generateAnticipatedInvoices(): Promise<{
       where: {
         statut: "ACTIF",
         facturationJourMois: { not: null },
-        // Les contrats à facturation périodique groupée ont leur propre
-        // générateur (generateGroupedPeriodicInvoices) : jamais ici.
+        // Les contrats à facturation périodique groupée ou à cycle décalé ont
+        // leur propre générateur : jamais ici.
         facturationPeriodiciteMois: null,
+        facturationCycleJour: null,
       },
       select: {
         id: true,
@@ -3104,6 +3106,146 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
     return { ok: true, created };
   } catch (e) {
     console.error("[generateGroupedPeriodicInvoices]", e);
+    return {
+      ok: false,
+      created: 0,
+      error: e instanceof Error ? e.message : "Erreur",
+    };
+  }
+}
+
+/**
+ * Générateur des factures à CYCLE DÉCALÉ « du N au N » (ex. Roch SA, le 15).
+ *
+ * Pour chaque contrat ACTIF ayant `facturationCycleJour = N`, dès que le jour du
+ * mois atteint N, crée EN BROUILLON la facture du cycle qui démarre le N du mois
+ * courant et court jusqu'au N du mois suivant (montant = montantMensuel). Émise
+ * le N, échéance +30 j. Libellé « <produit> - du N <mois> au N <mois+1> <année> »
+ * (ou le libellé unique du contrat s'il est défini). Dédup par date de début de
+ * cycle (idempotent). Respecte la pause de facturation. Ces contrats sont exclus
+ * des générateurs mensuels.
+ */
+export async function generateCycleInvoices(): Promise<{
+  ok: boolean;
+  created: number;
+  error?: string;
+}> {
+  const MOIS_FR = [
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+  ];
+  try {
+    const now = new Date();
+    const day = now.getUTCDate();
+    const contracts = await prisma.contract.findMany({
+      where: { statut: "ACTIF", facturationCycleJour: { not: null } },
+      select: {
+        id: true,
+        dateDebut: true,
+        devise: true,
+        facturationReprendLe: true,
+        facturationCycleJour: true,
+        libelleFactureUnique: true,
+        montantOneShot: true,
+        montantMensuel: true,
+        lignesMeta: true,
+        products: {
+          select: { id: true, nom: true, prixOneShot: true, prixMensuel: true },
+        },
+        clientInvoices: { select: { periodeMoisDebut: true } },
+      },
+    });
+
+    let created = 0;
+    for (const c of contracts) {
+      const N = c.facturationCycleJour ?? 15;
+      if (N < 1 || day < N) continue; // cycle du mois courant pas encore commencé
+
+      const billing = reconstructContractBilling(c);
+      if (billing.mensuelCents === 0) continue;
+
+      const cycleStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), N));
+      const cycleEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, N));
+
+      // Pause de facturation couvrant le mois de début de cycle → on saute.
+      if (
+        c.facturationReprendLe &&
+        moisKeyLocal(cycleStart) < moisKeyLocal(c.facturationReprendLe)
+      ) {
+        continue;
+      }
+      // Dédup : facture de ce cycle (même date de début) déjà présente.
+      const startKey = cycleStart.toISOString().slice(0, 10);
+      const exists = c.clientInvoices.some(
+        (i) => i.periodeMoisDebut && i.periodeMoisDebut.toISOString().slice(0, 10) === startKey,
+      );
+      if (exists) continue;
+
+      const sameYear = cycleStart.getUTCFullYear() === cycleEnd.getUTCFullYear();
+      const label = sameYear
+        ? `du ${N} ${MOIS_FR[cycleStart.getUTCMonth()]} au ${N} ${MOIS_FR[cycleEnd.getUTCMonth()]} ${cycleEnd.getUTCFullYear()}`
+        : `du ${N} ${MOIS_FR[cycleStart.getUTCMonth()]} ${cycleStart.getUTCFullYear()} au ${N} ${MOIS_FR[cycleEnd.getUTCMonth()]} ${cycleEnd.getUTCFullYear()}`;
+
+      created += await prisma.$transaction(async (tx) => {
+        const emission = cycleStart;
+        const echeance = new Date(emission);
+        echeance.setUTCDate(echeance.getUTCDate() + FACTURE_CLIENT_ECHEANCE_JOURS_DEFAULT);
+
+        const libelleUnique = c.libelleFactureUnique?.trim();
+        const lignes = libelleUnique
+          ? [
+              {
+                designation: `${libelleUnique} - ${label}`,
+                quantite: 1,
+                prixUnitaire: centsToChf(billing.mensuelCents),
+                montantHT: centsToChf(billing.mensuelCents),
+                tauxTVA: 0,
+                ordre: 0,
+                productId: billing.lines[0]?.productId || null,
+              },
+            ]
+          : billing.lines
+              .filter((l) => l.lineMensuel > 0)
+              .map((l, idx) => ({
+                designation: `${l.nom} - ${label}`,
+                quantite: l.quantite,
+                prixUnitaire: l.mensuelUnit,
+                montantHT: centsToChf(l.lineMensuel),
+                tauxTVA: 0,
+                ordre: idx,
+                productId: l.productId || null,
+              }));
+
+        const annee = emission.getUTCFullYear();
+        const counter = await tx.counter.upsert({
+          where: { scope_year: { scope: "client_invoice", year: annee } },
+          create: { scope: "client_invoice", year: annee, value: 1 },
+          update: { value: { increment: 1 } },
+        });
+        const facNumero = `${PREFIX_FACTURE_CLIENT}-${annee}-${String(counter.value).padStart(4, "0")}`;
+        await tx.clientInvoice.create({
+          data: {
+            contractId: c.id,
+            numero: facNumero,
+            dateEmission: emission,
+            dateEcheance: echeance,
+            type: "MENSUALITE",
+            periodeMoisDebut: cycleStart,
+            periodeMoisFin: cycleEnd,
+            devise: c.devise ?? "CHF",
+            sousTotal: centsToChf(billing.mensuelCents),
+            totalTVA: 0,
+            total: centsToChf(billing.mensuelCents),
+            statut: "BROUILLON",
+            lignes: { create: lignes },
+          },
+        });
+        return 1;
+      });
+    }
+    return { ok: true, created };
+  } catch (e) {
+    console.error("[generateCycleInvoices]", e);
     return {
       ok: false,
       created: 0,

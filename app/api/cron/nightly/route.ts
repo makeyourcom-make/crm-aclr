@@ -21,6 +21,7 @@ import { NextResponse } from "next/server";
 
 import {
   generateAnticipatedInvoices,
+  generateCycleInvoices,
   generateDueClientInvoices,
   generateGroupedPeriodicInvoices,
 } from "@/app/(app)/contrats/actions";
@@ -96,6 +97,11 @@ async function handler(req: Request) {
     const grouped = await generateGroupedPeriodicInvoices();
     results.groupedPeriodicInvoicesGenerated = grouped.created;
     if (!grouped.ok) results.groupedPeriodicInvoicesError = grouped.error;
+
+    // Factures à cycle décalé « du N au N » (ex. Roch SA, le 15 au 15).
+    const cycle = await generateCycleInvoices();
+    results.cycleInvoicesGenerated = cycle.created;
+    if (!cycle.ok) results.cycleInvoicesError = cycle.error;
 
     // 1ter-bis. Envoi AUTOMATIQUE : contrats opt-in (factureEnvoiAuto) → on
     // envoie direct les factures BROUILLON générées ci-dessus (PDF par email,
