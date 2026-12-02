@@ -410,6 +410,9 @@ export async function processContractAnniversaries(): Promise<
     where: {
       statut: "ACTIF",
       montantMensuel: { gt: 0 },
+      // Ne renouveler QUE les contrats reconductibles. Les campagnes finies
+      // (ex. 3 mois prépayés, reconductible=false) ne se re-facturent jamais.
+      reconductible: true,
     },
     include: {
       renewals: { select: { dateRenouvellement: true } },
