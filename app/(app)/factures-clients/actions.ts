@@ -588,3 +588,226 @@ export async function sendDueSoonReminders(): Promise<{
 
   return { ok: true, sent, errors };
 }
+
+/**
+ * Envoi AUTOMATIQUE des factures des contrats marqués `factureEnvoiAuto` —
+ * appelée par le cron nocturne APRÈS la génération des factures du mois.
+ *
+ * Pour chaque facture encore en BROUILLON d'un contrat opt-in, on fait le même
+ * travail que le bouton « Envoyer » (date = jour d'envoi, échéance +30 j, PDF +
+ * QR-bill, email au client, archivage CRM, passage ENVOYEE), mais sans
+ * utilisateur connecté : expéditeur = commerciale assignée (sinon contact@),
+ * et la copie archivée est rattachée au propriétaire du contrat.
+ *
+ * Idempotent : une fois ENVOYEE, la facture n'est plus BROUILLON donc jamais
+ * renvoyée. Respecte EMAIL_MODE (dry-run tant que ≠ live).
+ */
+export async function autoSendDueClientInvoices(): Promise<{
+  ok: boolean;
+  sent: number;
+  errors: number;
+  detail?: string[];
+}> {
+  const invoices = await prisma.clientInvoice.findMany({
+    where: {
+      statut: "BROUILLON",
+      contract: { factureEnvoiAuto: true },
+    },
+    select: {
+      id: true,
+      numero: true,
+      total: true,
+      devise: true,
+      statut: true,
+      contract: {
+        select: {
+          id: true,
+          assigneAId: true,
+          assigneA: { select: { email: true, name: true } },
+          prospect: {
+            select: {
+              id: true,
+              raisonSociale: true,
+              email: true,
+              emailFacturation: true,
+              contactPrenom: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  let sent = 0;
+  let errors = 0;
+  const detail: string[] = [];
+
+  for (const inv of invoices) {
+    const recipient =
+      inv.contract.prospect.emailFacturation ?? inv.contract.prospect.email;
+    if (!recipient) {
+      errors++;
+      detail.push(`${inv.numero}: pas d'email client`);
+      continue;
+    }
+    try {
+      // Date de la facture = jour d'envoi, échéance +30 j (comme l'envoi manuel),
+      // AVANT de générer le PDF pour qu'il porte les bonnes dates.
+      const emission = new Date();
+      const echeance = new Date(emission);
+      echeance.setDate(
+        echeance.getDate() + FACTURE_CLIENT_ECHEANCE_JOURS_DEFAULT,
+      );
+      await prisma.clientInvoice.update({
+        where: { id: inv.id },
+        data: { dateEmission: emission, dateEcheance: echeance },
+      });
+
+      const built = await buildClientInvoicePdf(inv.id);
+      if (!built) {
+        errors++;
+        detail.push(`${inv.numero}: échec PDF`);
+        continue;
+      }
+      const blob = await put(
+        `client-invoices/${inv.numero}-auto-${Date.now()}.pdf`,
+        built.buffer,
+        { access: "public", contentType: "application/pdf", addRandomSuffix: true },
+      );
+
+      const { from, replyTo } = resolveFromAddress({
+        email: inv.contract.assigneA?.email ?? "contact@makeyourcom.ch",
+        name: inv.contract.assigneA?.name ?? null,
+      });
+      const fromName = EXPEDITEUR_FACTURATION;
+
+      const prenom = inv.contract.prospect.contactPrenom?.trim() || "";
+      const echeanceStr = echeance.toLocaleDateString("fr-CH", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+      });
+      const totalLabel =
+        new Intl.NumberFormat("fr-CH", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(Number(inv.total)) +
+        " " +
+        inv.devise;
+
+      const greeting = prenom ? `Bonjour ${prenom},` : "Bonjour,";
+      const subject = `Facture ${inv.numero} - ${inv.contract.prospect.raisonSociale}`;
+      const text = [
+        greeting,
+        "",
+        `Veuillez trouver ci-joint la facture ${inv.numero} d'un montant de ${totalLabel}, échéance au ${echeanceStr}.`,
+        "",
+        `Le règlement peut être effectué par virement bancaire (coordonnées en bas du PDF) ou via le QR-bill suisse en page 2 si applicable.`,
+        "",
+        "Pour toute question, n'hésitez pas à nous répondre directement.",
+        "",
+        "Cordialement,",
+        SIGNATURE_FACTURATION,
+      ].join("\n");
+
+      const escapeHtml = (s: string) =>
+        s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#0f172a">${text
+        .split(/\n{2,}/)
+        .map((pp) => `<p>${escapeHtml(pp).replace(/\n/g, "<br/>")}</p>`)
+        .join("")}</div>`;
+
+      const messageId = `<${randomBytes(8).toString("hex")}.${Date.now()}@makeyourcom.ch>`;
+      const threadId = randomBytes(8).toString("hex");
+
+      const sendResult = await sendMail({
+        from,
+        fromName,
+        to: recipient,
+        subject,
+        html,
+        text,
+        replyTo,
+        messageId,
+        attachments: [
+          {
+            filename: `${inv.numero}.pdf`,
+            path: blob.url,
+            contentType: "application/pdf",
+          },
+        ],
+      });
+      const isDryRun = sendResult.dryRun;
+      if (!sendResult.ok && !isDryRun) {
+        errors++;
+        detail.push(`${inv.numero}: ${sendResult.error ?? "échec Resend"}`);
+        continue;
+      }
+
+      await prisma.$transaction(async (tx) => {
+        const emailRec = await tx.email.create({
+          data: {
+            prospectId: inv.contract.prospect.id,
+            contractId: inv.contract.id,
+            userId: inv.contract.assigneAId,
+            direction: "SORTANT",
+            threadId,
+            messageId,
+            expediteurEmail: from,
+            expediteurNom: fromName,
+            destinataireEmail: recipient,
+            objet: subject,
+            contenuHtml: html,
+            contenuTexte: text,
+            statut: isDryRun ? "BROUILLON" : "ENVOYE",
+            envoyeLe: isDryRun ? null : new Date(),
+            labels: sendResult.resendId
+              ? [`resend:${sendResult.resendId}`, "facture-auto"]
+              : ["facture-auto"],
+            attachments: {
+              create: [
+                {
+                  nom: `${inv.numero}.pdf`,
+                  taille: built.buffer.length,
+                  mimeType: "application/pdf",
+                  url: blob.url,
+                },
+              ],
+            },
+          },
+        });
+
+        await tx.activity.create({
+          data: {
+            prospectId: inv.contract.prospect.id,
+            userId: inv.contract.assigneAId,
+            type: "EMAIL_ENVOYE",
+            date: new Date(),
+            sujet: `Facture ${inv.numero} envoyée (auto)`,
+            contenu: `Envoi automatique de la facture ${inv.numero} (${totalLabel}, échéance ${echeanceStr}) à ${recipient}.`,
+            statut: "FAIT",
+            emailId: emailRec.id,
+          },
+        });
+
+        const invUpdate: { statut: "ENVOYEE"; envoiClientLe?: Date } = {
+          statut: "ENVOYEE",
+        };
+        if (!isDryRun) invUpdate.envoiClientLe = new Date();
+        await tx.clientInvoice.update({
+          where: { id: inv.id },
+          data: invUpdate,
+        });
+      });
+      sent++;
+      detail.push(`${inv.numero}: envoyée à ${recipient}${isDryRun ? " (dry-run)" : ""}`);
+    } catch (e) {
+      console.error("[autoSendDueClientInvoices]", inv.numero, e);
+      errors++;
+      detail.push(`${inv.numero}: exception`);
+    }
+  }
+
+  revalidatePath("/factures-clients");
+  return { ok: true, sent, errors, detail };
+}

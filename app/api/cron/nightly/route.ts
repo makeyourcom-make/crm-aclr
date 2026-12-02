@@ -24,7 +24,10 @@ import {
   generateDueClientInvoices,
   generateGroupedPeriodicInvoices,
 } from "@/app/(app)/contrats/actions";
-import { sendDueSoonReminders } from "@/app/(app)/factures-clients/actions";
+import {
+  autoSendDueClientInvoices,
+  sendDueSoonReminders,
+} from "@/app/(app)/factures-clients/actions";
 import {
   processAnnualContractAnniversaries,
   processContractAnniversaries,
@@ -93,6 +96,16 @@ async function handler(req: Request) {
     const grouped = await generateGroupedPeriodicInvoices();
     results.groupedPeriodicInvoicesGenerated = grouped.created;
     if (!grouped.ok) results.groupedPeriodicInvoicesError = grouped.error;
+
+    // 1ter-bis. Envoi AUTOMATIQUE : contrats opt-in (factureEnvoiAuto) → on
+    // envoie direct les factures BROUILLON générées ci-dessus (PDF par email,
+    // passage ENVOYEE). Ex. LocFactory 59/mois. Après génération, avant relances.
+    const autoSent = await autoSendDueClientInvoices();
+    results.autoSentInvoices = autoSent.sent;
+    if (autoSent.errors > 0) results.autoSentErrors = autoSent.errors;
+    if (autoSent.detail && autoSent.detail.length > 0) {
+      results.autoSentDetail = autoSent.detail;
+    }
 
     // 1quater. Relances "J+20" : rappel courtois pour les factures dont
     // l'échéance approche (≤ 10 j), avant le cap des 30 j / frais de rappel.

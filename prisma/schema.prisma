@@ -1204,6 +1204,12 @@ model Contract {
   /// mensuel réel (MRR / CA récurrent inchangés).
   facturationPeriodiciteMois Int?
 
+  /// Envoi AUTOMATIQUE de la facture au client : si true, le cron nocturne
+  /// envoie chaque facture BROUILLON de ce contrat (PDF par email) sans action
+  /// manuelle, puis la passe en ENVOYEE. Idempotent (statut ≠ BROUILLON après).
+  /// Activé au cas par cas (ex. LocFactory 59/mois). NULL/false = envoi manuel.
+  factureEnvoiAuto Boolean @default(false)
+
   // Relations
   products       Product[]        @relation("ContractProducts")
   planningLignes PlanningLigne[]
