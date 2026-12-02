@@ -633,6 +633,7 @@ export async function autoSendDueClientInvoices(): Promise<{
       contract: {
         select: {
           id: true,
+          jourEnvoiAuto: true,
           assigneAId: true,
           assigneA: { select: { email: true, name: true } },
           prospect: {
@@ -649,11 +650,22 @@ export async function autoSendDueClientInvoices(): Promise<{
     },
   });
 
+  // Jour d'envoi PAR CONTRAT : si `jourEnvoiAuto` est renseigné (ex. Unleash
+  // Lab = 15), on attend ce jour du mois pour envoyer. Par défaut (null), la
+  // facture part dès qu'elle est générée (début de mois / date d'anniversaire).
+  const dayOfMonth = new Date().getDate();
+
   let sent = 0;
   let errors = 0;
   const detail: string[] = [];
 
   for (const inv of invoices) {
+    const jour = inv.contract.jourEnvoiAuto;
+    if (jour != null && dayOfMonth < jour) {
+      // Pas encore le jour d'envoi configuré : on attend le prochain cron.
+      continue;
+    }
+
     const recipient =
       inv.contract.prospect.emailFacturation ?? inv.contract.prospect.email;
     if (!recipient) {

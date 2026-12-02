@@ -1760,6 +1760,9 @@ function buildClientInvoicesForContract(params: {
   /** Rabais promo (cents) par mois, index 0 = 1er mois récurrent. Appliqué aux
    *  mensualités des N premiers mois (remise récurrente bornée). */
   promoScheduleCents?: number[];
+  /** Si renseigné, chaque MENSUALITÉ est regroupée en UNE ligne portant ce
+   *  libellé (+ « pour le mois de … »). Ex. « Suivi et référencement ». */
+  libelleFactureUnique?: string | null;
 }): InvoiceDraft[] {
   const invoices: InvoiceDraft[] = [];
   const echeance = (from: Date) =>
@@ -2013,6 +2016,26 @@ function buildClientInvoicesForContract(params: {
     }
   }
 
+  // Regroupement « une seule ligne » : si le contrat a un libellé de facture
+  // unique, chaque MENSUALITÉ est condensée en UNE ligne au montant du mois,
+  // libellée « <libellé> pour le mois de … ». N'affecte pas les totaux.
+  if (params.libelleFactureUnique && params.libelleFactureUnique.trim()) {
+    const libelle = params.libelleFactureUnique.trim();
+    for (const inv of invoices) {
+      if (inv.type !== "MENSUALITE") continue;
+      const montant = centsToChf(inv.sousTotalCents);
+      inv.lines = [
+        {
+          designation: `${libelle} ${moisFacturationLabel(inv.dateEmission)}`,
+          quantite: 1,
+          prixUnitaire: montant,
+          montantHT: montant,
+          productId: inv.lines[0]?.productId ?? null,
+        },
+      ];
+    }
+  }
+
   return invoices;
 }
 
@@ -2181,6 +2204,7 @@ export async function validateContract(
         dureeMois: true,
         devise: true,
         facturationReprendLe: true,
+        libelleFactureUnique: true,
         montantOneShot: true,
         montantMensuel: true,
         lignesMeta: true,
@@ -2432,6 +2456,7 @@ async function createDueInvoicesForContract(
     dureeMois: number;
     devise: string;
     facturationReprendLe: Date | null;
+    libelleFactureUnique?: string | null;
     clientInvoices: Array<{
       periodeMoisDebut: Date | null;
       type: string;
@@ -2455,6 +2480,7 @@ async function createDueInvoicesForContract(
     mensuelCents: billing.mensuelCents,
     lines: billing.lines,
     promoScheduleCents: billing.promoScheduleCents,
+    libelleFactureUnique: c.libelleFactureUnique ?? null,
   });
 
   const existingPeriods = new Set(
@@ -2649,6 +2675,7 @@ export async function generateDueClientInvoices(): Promise<{
         dureeMois: true,
         devise: true,
         facturationReprendLe: true,
+        libelleFactureUnique: true,
         montantOneShot: true,
         montantMensuel: true,
         lignesMeta: true,

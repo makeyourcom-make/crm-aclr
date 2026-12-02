@@ -1210,6 +1210,17 @@ model Contract {
   /// Activé au cas par cas (ex. LocFactory 59/mois). NULL/false = envoi manuel.
   factureEnvoiAuto Boolean @default(false)
 
+  /// Jour du mois où partir l'envoi AUTO (ex. 15 = Unleash Lab). NULL = dès que
+  /// la facture est générée (début de mois / anniversaire). N'a d'effet que si
+  /// factureEnvoiAuto = true.
+  jourEnvoiAuto Int?
+
+  /// Si renseigné, les MENSUALITÉS de ce contrat sont facturées en UNE SEULE
+  /// ligne portant ce libellé (+ « pour le mois de … »), au lieu d'une ligne
+  /// par produit. Ex. Julien Ruchet = « Suivi et référencement ». N'affecte
+  /// PAS les produits ni le planning, seulement l'affichage de la facture.
+  libelleFactureUnique String?
+
   // Relations
   products       Product[]        @relation("ContractProducts")
   planningLignes PlanningLigne[]
