@@ -38,6 +38,14 @@ const EXPEDITEUR_FACTURATION = "Make Your Com";
 const SIGNATURE_FACTURATION = "L'équipe Make Your Com";
 
 /**
+ * Démarrage de l'ENVOI AUTOMATIQUE : seules les factures GÉNÉRÉES à partir de
+ * cette date partent en auto. Les brouillons antérieurs (décembre 2026 et
+ * retards Oct/Nov) restent gérés MANUELLEMENT par l'admin et ne sont jamais
+ * envoyés automatiquement. Décision Arthur (02.12.2026).
+ */
+const AUTO_SEND_START = new Date("2027-01-01T00:00:00+01:00");
+
+/**
  * Construit le sujet et le corps par défaut. Exporté pour pouvoir les
  * pré-remplir côté UI (dialog d'envoi) avant validation de l'utilisateur.
  */
@@ -612,6 +620,9 @@ export async function autoSendDueClientInvoices(): Promise<{
     where: {
       statut: "BROUILLON",
       contract: { factureEnvoiAuto: true },
+      // Démarrage 01.01.2027 : on n'envoie JAMAIS en auto un brouillon généré
+      // avant (décembre 2026 et retards = gérés à la main par l'admin).
+      createdAt: { gte: AUTO_SEND_START },
     },
     select: {
       id: true,
