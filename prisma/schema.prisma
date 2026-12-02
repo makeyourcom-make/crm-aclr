@@ -1227,6 +1227,12 @@ model Contract {
   /// PAS les produits ni le planning, seulement l'affichage de la facture.
   libelleFactureUnique String?
 
+  /// Si renseigné, les lignes RÉCURRENTES (mensuel) portent ce libellé au lieu
+  /// du nom du produit, SANS fusionner ni toucher aux lignes d'amortissement de
+  /// setup (qui gardent le nom du produit). Ex. Dogs Salon Roche = « Référencement »
+  /// (la mensualité est du référencement, l'amortissement reste « Site internet »).
+  libelleRecurrent String?
+
   // Relations
   products       Product[]        @relation("ContractProducts")
   planningLignes PlanningLigne[]

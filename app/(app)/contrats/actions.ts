@@ -1763,6 +1763,9 @@ function buildClientInvoicesForContract(params: {
   /** Si renseigné, chaque MENSUALITÉ est regroupée en UNE ligne portant ce
    *  libellé (+ « pour le mois de … »). Ex. « Suivi et référencement ». */
   libelleFactureUnique?: string | null;
+  /** Si renseigné, les lignes RÉCURRENTES (mensuel) portent ce libellé au lieu
+   *  du nom du produit, sans fusionner ni toucher à l'amortissement du setup. */
+  libelleRecurrent?: string | null;
 }): InvoiceDraft[] {
   const invoices: InvoiceDraft[] = [];
   const echeance = (from: Date) =>
@@ -1872,7 +1875,7 @@ function buildClientInvoicesForContract(params: {
         const monthLines: InvoiceLineDraft[] = params.lines
           .filter((l) => l.lineMensuel > 0)
           .map((l) => ({
-            designation: `${l.nom} ${moisFacturationLabel(dateEmission)}`,
+            designation: `${params.libelleRecurrent?.trim() || l.nom} ${moisFacturationLabel(dateEmission)}`,
             quantite: l.quantite,
             prixUnitaire: l.mensuelUnit,
             montantHT: centsToChf(l.lineMensuel),
@@ -1920,7 +1923,7 @@ function buildClientInvoicesForContract(params: {
         const monthLines: InvoiceLineDraft[] = params.lines
           .filter((l) => l.lineMensuel > 0)
           .map((l) => ({
-            designation: `${l.nom} ${moisFacturationLabel(dateEmission)}`,
+            designation: `${params.libelleRecurrent?.trim() || l.nom} ${moisFacturationLabel(dateEmission)}`,
             quantite: l.quantite,
             prixUnitaire: l.mensuelUnit,
             montantHT: centsToChf(l.lineMensuel),
@@ -1972,7 +1975,7 @@ function buildClientInvoicesForContract(params: {
       for (const l of params.lines) {
         if (l.lineMensuel > 0) {
           lineMonth.push({
-            designation: `${l.nom} ${moisFacturationLabel(dateEmission)}`,
+            designation: `${params.libelleRecurrent?.trim() || l.nom} ${moisFacturationLabel(dateEmission)}`,
             quantite: l.quantite,
             prixUnitaire: l.mensuelUnit,
             montantHT: centsToChf(l.lineMensuel),
@@ -2205,6 +2208,7 @@ export async function validateContract(
         devise: true,
         facturationReprendLe: true,
         libelleFactureUnique: true,
+        libelleRecurrent: true,
         montantOneShot: true,
         montantMensuel: true,
         lignesMeta: true,
@@ -2457,6 +2461,7 @@ async function createDueInvoicesForContract(
     devise: string;
     facturationReprendLe: Date | null;
     libelleFactureUnique?: string | null;
+    libelleRecurrent?: string | null;
     clientInvoices: Array<{
       periodeMoisDebut: Date | null;
       type: string;
@@ -2481,6 +2486,7 @@ async function createDueInvoicesForContract(
     lines: billing.lines,
     promoScheduleCents: billing.promoScheduleCents,
     libelleFactureUnique: c.libelleFactureUnique ?? null,
+    libelleRecurrent: c.libelleRecurrent ?? null,
   });
 
   const existingPeriods = new Set(
@@ -2677,6 +2683,7 @@ export async function generateDueClientInvoices(): Promise<{
         devise: true,
         facturationReprendLe: true,
         libelleFactureUnique: true,
+        libelleRecurrent: true,
         montantOneShot: true,
         montantMensuel: true,
         lignesMeta: true,
