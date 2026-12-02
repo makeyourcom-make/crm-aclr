@@ -620,9 +620,18 @@ export async function autoSendDueClientInvoices(): Promise<{
     where: {
       statut: "BROUILLON",
       contract: { factureEnvoiAuto: true },
-      // Démarrage 01.01.2027 : on n'envoie JAMAIS en auto un brouillon généré
-      // avant (décembre 2026 et retards = gérés à la main par l'admin).
-      createdAt: { gte: AUTO_SEND_START },
+      // Démarrage 01.01.2027 basé sur la PÉRIODE facturée (pas la date de
+      // création) : on envoie les factures dont la période ≥ janvier 2027.
+      // → le backlog de décembre 2026 (et retards) reste bloqué (géré à la
+      //   main par l'admin),
+      // → mais une facture ANTICIPÉE de janvier créée en décembre (ex. La Dent
+      //   Byantse facturée le 20 pour le mois suivant) part bien.
+      // Les factures sans période (annuelles/ponctuelles) retombent sur la date
+      // de création.
+      OR: [
+        { periodeMoisDebut: { gte: AUTO_SEND_START } },
+        { periodeMoisDebut: null, createdAt: { gte: AUTO_SEND_START } },
+      ],
     },
     select: {
       id: true,
