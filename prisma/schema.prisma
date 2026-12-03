@@ -438,6 +438,8 @@ model User {
   pushSubscriptions  PushSubscription[]
   dossierUpdates     DossierUpdate[]
   documents          Document[]
+  clientAccountsInvited ClientAccount[]      @relation("ClientAccountInvitedBy")
+  resiliationsTraitees  ResiliationRequest[] @relation("ResiliationTraiteePar")
 
   @@index([email])
   @@map("users")
@@ -865,6 +867,11 @@ model Prospect {
   // (pg_trgm) posés hors Prisma via scripts/ddl-prospect-search-trgm.ts
   // (Prisma n'exprime pas gin_trgm_ops sans preview feature). Ne pas les
   // supprimer : sans eux la recherche fait un seq scan de ~124k lignes.
+
+  // Espace client (portail)
+  clientAccount       ClientAccount?
+  resiliationRequests ResiliationRequest[]
+
   @@map("prospects")
 }
 
@@ -1250,6 +1257,7 @@ model Contract {
   options        ContractOption[]
   signatures     Signature[]
   emails         Email[]
+  resiliationRequests ResiliationRequest[]
 
   @@index([statut])
   @@index([dateSignature])
@@ -2170,4 +2178,79 @@ model PlanningTache {
   @@index([assigneeId, date])
   @@index([ligneId, date])
   @@map("planning_taches")
+}
+
+// ===========================================================================
+// ESPACE CLIENT (portail)
+// ===========================================================================
+
+/// Compte d'accès à l'espace client — UN par entreprise (prospect). Isolé des
+/// `User` internes (ADMIN/COMMERCIAL) : auth et session séparées. Créé sur
+/// invitation (token hashé envoyé par e-mail) ; le client pose son mot de passe.
+model ClientAccount {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  prospectId String   @unique
+
+  email         String  @unique
+  passwordHash  String? // null tant que l'invitation n'est pas activée
+  isActive      Boolean @default(true)
+  emailVerified Boolean @default(false)
+
+  // Anti brute-force (même logique que User)
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  lastFailedAt     DateTime?
+
+  // Invitation (activation) et réinitialisation : on stocke le HASH du token.
+  inviteTokenHash String?
+  inviteExpiresAt DateTime?
+  resetTokenHash  String?
+  resetExpiresAt  DateTime?
+  lastLoginAt     DateTime?
+
+  invitedBy   User?   @relation("ClientAccountInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedById String?
+
+  resiliationRequests ResiliationRequest[]
+
+  @@map("client_accounts")
+}
+
+/// Demande de résiliation émise par le client depuis le portail. Ne résilie
+/// RIEN automatiquement : crée une alerte que l'admin traite dans le CRM.
+model ResiliationRequest {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  contractId String
+
+  clientAccount   ClientAccount @relation(fields: [clientAccountId], references: [id], onDelete: Cascade)
+  clientAccountId String
+
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  prospectId String
+
+  statut        ResiliationRequestStatut @default(EN_ATTENTE)
+  messageClient String?
+
+  traiteePar   User?     @relation("ResiliationTraiteePar", fields: [traiteeParId], references: [id], onDelete: SetNull)
+  traiteeParId String?
+  traiteeLe    DateTime?
+  noteInterne  String?
+
+  @@index([statut])
+  @@index([prospectId])
+  @@index([contractId])
+  @@map("resiliation_requests")
+}
+
+enum ResiliationRequestStatut {
+  EN_ATTENTE
+  TRAITEE
+  REFUSEE
 }

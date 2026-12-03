@@ -44,6 +44,11 @@ import {
   resolvePeriode,
 } from "@/lib/queries/stats";
 import { requireUser } from "@/lib/session";
+import { prisma } from "@/lib/db";
+import {
+  ResiliationAlerts,
+  type ResiliationAlertItem,
+} from "@/components/dashboard/resiliation-alerts";
 
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -67,6 +72,36 @@ async function safe<T>(label: string, run: () => Promise<T>): Promise<T | null> 
 
 export default async function DashboardPage({ searchParams }: PageProps) {
   const user = await requireUser();
+
+  // Demandes de résiliation en attente : l'admin voit TOUT (copié à chaque
+  // fois), une commerciale voit seulement celles de ses contrats assignés.
+  const resiliationsRaw = await prisma.resiliationRequest.findMany({
+    where: {
+      statut: "EN_ATTENTE",
+      ...(user.role === "ADMIN" ? {} : { contract: { assigneAId: user.id } }),
+    },
+    select: {
+      id: true,
+      createdAt: true,
+      messageClient: true,
+      prospectId: true,
+      contract: { select: { numero: true } },
+      prospect: { select: { raisonSociale: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const resiliationItems: ResiliationAlertItem[] = resiliationsRaw.map((r) => ({
+    id: r.id,
+    raisonSociale: r.prospect.raisonSociale,
+    numero: r.contract.numero,
+    prospectId: r.prospectId,
+    createdAtLabel: new Intl.DateTimeFormat("fr-CH", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }).format(r.createdAt),
+    messageClient: r.messageClient,
+  }));
   const isAdmin = user.role === "ADMIN";
 
   // Pilotage équipe (admin) : activité par collaborateur sur jour/semaine/mois.
@@ -209,6 +244,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
             </StatusPill>
           )}
         </div>
+
+        {/* Demandes de résiliation émises par les clients via l'espace client. */}
+        <ResiliationAlerts items={resiliationItems} />
 
         {/* Contrats contre-signés par la commerciale → validation DÉFINITIVE
             (admin uniquement). C'est l'étape finale. */}

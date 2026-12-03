@@ -18,7 +18,7 @@ import {
 import {
   deleteActivityFromGoogle,
   pushActivityToGoogle,
-} from "@/app/(app)/settings/calendar/google-actions";
+} from "@/lib/google-activity-push";
 import { normalizeAgendaColor } from "@/lib/agenda-colors";
 import { prisma } from "@/lib/db";
 import {

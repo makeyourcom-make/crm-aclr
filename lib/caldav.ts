@@ -24,19 +24,44 @@ import { DAVClient, type DAVCalendar, type DAVCalendarObject } from "tsdav";
 // CRYPTO — chiffrement du mot de passe Infomaniak
 // ===========================================================================
 
-function getEncKey(): Buffer {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret) throw new Error("AUTH_SECRET manquant pour chiffrement CalDAV.");
-  // AES-256 requiert 32 bytes. AUTH_SECRET est base64(32 bytes) → décodé donne 32.
-  // Si AUTH_SECRET n'est pas exactement 32 bytes, on dérive via SHA-256.
+/** Dérive une clé AES-256 (32 bytes) : base64 de 32 bytes tel quel, sinon SHA-256. */
+function deriveKey(secret: string): Buffer {
   const decoded = Buffer.from(secret, "base64");
   if (decoded.length === 32) return decoded;
-  // Fallback : hash
   return createHash("sha256").update(secret).digest();
 }
 
+/**
+ * Clés candidates au DÉCHIFFREMENT, par ordre de préférence :
+ *   1. `ENCRYPTION_KEY` — clé DÉDIÉE au chiffrement des données au repos
+ *      (secrets 2FA, mots de passe CalDAV, refresh tokens Google).
+ *   2. `AUTH_SECRET` — legacy : rétro-compatibilité des données chiffrées AVANT
+ *      la séparation des clés, et mode par défaut si `ENCRYPTION_KEY` est absent.
+ *
+ * Séparer la clé de chiffrement de la clé de signature des sessions
+ * (`AUTH_SECRET`) réduit le rayon de compromission. La lecture reste
+ * rétro-compatible tant que d'anciens chiffrés existent → aucun risque de
+ * verrouillage (2FA, etc.) au déploiement, même sans migration immédiate.
+ */
+function decryptionKeys(): Buffer[] {
+  const keys: Buffer[] = [];
+  const enc = process.env.ENCRYPTION_KEY;
+  const auth = process.env.AUTH_SECRET;
+  if (enc) keys.push(deriveKey(enc));
+  if (auth) keys.push(deriveKey(auth));
+  if (keys.length === 0) {
+    throw new Error("ENCRYPTION_KEY / AUTH_SECRET manquant pour le (dé)chiffrement.");
+  }
+  return keys;
+}
+
+/** Clé d'ÉCRITURE : la clé dédiée si dispo, sinon AUTH_SECRET (comportement d'avant). */
+function encryptionKey(): Buffer {
+  return decryptionKeys()[0]!;
+}
+
 export function encryptPassword(plain: string): string {
-  const key = getEncKey();
+  const key = encryptionKey();
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
@@ -50,18 +75,29 @@ export function encryptPassword(plain: string): string {
 }
 
 export function decryptPassword(stored: string): string {
-  const key = getEncKey();
   const parts = stored.split(".");
   if (parts.length !== 3) throw new Error("Format de mot de passe corrompu.");
   const iv = Buffer.from(parts[0]!, "base64");
   const tag = Buffer.from(parts[1]!, "base64");
   const encrypted = Buffer.from(parts[2]!, "base64");
-  const decipher = createDecipheriv("aes-256-gcm", key, iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([
-    decipher.update(encrypted),
-    decipher.final(),
-  ]).toString("utf8");
+  // Tente chaque clé (dédiée puis legacy) : une mauvaise clé fait échouer la
+  // vérification du tag GCM → on passe à la suivante.
+  let lastErr: unknown;
+  for (const key of decryptionKeys()) {
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      decipher.setAuthTag(tag);
+      return Buffer.concat([
+        decipher.update(encrypted),
+        decipher.final(),
+      ]).toString("utf8");
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Déchiffrement impossible (clé invalide).");
 }
 
 // ===========================================================================

@@ -1,0 +1,227 @@
+"use server";
+
+/**
+ * Server Actions de l'ESPACE CLIENT. Toutes les actions privées passent par
+ * requirePortalClient() et re-vérifient que la ressource appartient bien à
+ * l'entreprise du client connecté (cloisonnement strict).
+ */
+import { redirect } from "next/navigation";
+
+import { appBaseUrl } from "@/lib/google-calendar";
+import { sendMail } from "@/lib/mailer";
+import {
+  attemptPortalLogin,
+  generateToken,
+  hashPassword,
+  hashToken,
+  passwordIssue,
+  RESET_TTL_MS,
+} from "@/lib/portal-auth";
+import {
+  createPortalSession,
+  destroyPortalSession,
+  requirePortalClient,
+} from "@/lib/portal-session";
+import { prisma } from "@/lib/db";
+import { sendPushToUser } from "@/lib/push";
+
+const PORTAL_FROM = "contact@makeyourcom.ch";
+
+// ===========================================================================
+// CONNEXION / DÉCONNEXION
+// ===========================================================================
+
+export async function portalLoginAction(
+  email: string,
+  password: string,
+): Promise<{ error?: string }> {
+  const res = await attemptPortalLogin(email, password);
+  if (!res.ok) {
+    if (res.reason === "locked") {
+      return {
+        error:
+          "Trop de tentatives. Compte temporairement bloqué, réessayez dans 15 minutes.",
+      };
+    }
+    if (res.reason === "unverified") {
+      return { error: "Votre compte n'est pas encore activé. Vérifiez votre e-mail d'invitation." };
+    }
+    return { error: "E-mail ou mot de passe incorrect." };
+  }
+  await createPortalSession(res.id);
+  redirect("/espace-client");
+}
+
+export async function portalLogoutAction(): Promise<void> {
+  await destroyPortalSession();
+  redirect("/espace-client/login");
+}
+
+// ===========================================================================
+// ACTIVATION (via token d'invitation)
+// ===========================================================================
+
+export async function activateAccountAction(
+  token: string,
+  password: string,
+): Promise<{ error?: string }> {
+  const issue = passwordIssue(password);
+  if (issue) return { error: issue };
+
+  const acc = await prisma.clientAccount.findFirst({
+    where: { inviteTokenHash: hashToken(token) },
+    select: { id: true, inviteExpiresAt: true, isActive: true },
+  });
+  if (!acc || !acc.isActive) return { error: "Lien d'invitation invalide." };
+  if (!acc.inviteExpiresAt || acc.inviteExpiresAt < new Date()) {
+    return { error: "Lien d'invitation expiré. Demandez une nouvelle invitation." };
+  }
+
+  await prisma.clientAccount.update({
+    where: { id: acc.id },
+    data: {
+      passwordHash: await hashPassword(password),
+      emailVerified: true, // l'invitation a été reçue sur son e-mail → vérifié
+      inviteTokenHash: null,
+      inviteExpiresAt: null,
+      failedLoginCount: 0,
+      lockedUntil: null,
+    },
+  });
+  await createPortalSession(acc.id);
+  redirect("/espace-client");
+}
+
+// ===========================================================================
+// RÉINITIALISATION DU MOT DE PASSE
+// ===========================================================================
+
+export async function requestPortalResetAction(
+  email: string,
+): Promise<{ ok: true }> {
+  const normalized = email.toLowerCase().trim();
+  const acc = await prisma.clientAccount.findUnique({
+    where: { email: normalized },
+    select: { id: true, isActive: true, email: true },
+  });
+  // Réponse générique (pas d'énumération d'e-mails) : on envoie seulement si
+  // le compte existe et est actif.
+  if (acc && acc.isActive) {
+    const raw = generateToken();
+    await prisma.clientAccount.update({
+      where: { id: acc.id },
+      data: {
+        resetTokenHash: hashToken(raw),
+        resetExpiresAt: new Date(Date.now() + RESET_TTL_MS),
+      },
+    });
+    const url = `${appBaseUrl()}/espace-client/reinitialiser/${raw}`;
+    await sendMail({
+      from: PORTAL_FROM,
+      fromName: "MakeYourCom",
+      to: acc.email,
+      subject: "Réinitialisation de votre mot de passe — Espace client",
+      html: `<p>Bonjour,</p><p>Vous avez demandé à réinitialiser votre mot de passe de l'espace client MakeYourCom.</p><p><a href="${url}">Cliquez ici pour choisir un nouveau mot de passe</a> (lien valable 1 heure).</p><p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p>`,
+      text: `Réinitialisez votre mot de passe (lien valable 1h) : ${url}`,
+    });
+  }
+  return { ok: true };
+}
+
+export async function resetPortalPasswordAction(
+  token: string,
+  password: string,
+): Promise<{ error?: string }> {
+  const issue = passwordIssue(password);
+  if (issue) return { error: issue };
+
+  const acc = await prisma.clientAccount.findFirst({
+    where: { resetTokenHash: hashToken(token) },
+    select: { id: true, resetExpiresAt: true, isActive: true },
+  });
+  if (!acc || !acc.isActive) return { error: "Lien invalide." };
+  if (!acc.resetExpiresAt || acc.resetExpiresAt < new Date()) {
+    return { error: "Lien expiré. Refaites une demande de réinitialisation." };
+  }
+
+  await prisma.clientAccount.update({
+    where: { id: acc.id },
+    data: {
+      passwordHash: await hashPassword(password),
+      emailVerified: true,
+      resetTokenHash: null,
+      resetExpiresAt: null,
+      failedLoginCount: 0,
+      lockedUntil: null,
+    },
+  });
+  redirect("/espace-client/login?reset=ok");
+}
+
+// ===========================================================================
+// DEMANDE DE RÉSILIATION
+// ===========================================================================
+
+export async function requestResiliationAction(
+  contractId: string,
+  message?: string,
+): Promise<{ ok?: boolean; error?: string; already?: boolean }> {
+  const client = await requirePortalClient();
+  if (client.preview) {
+    return { error: "Mode aperçu admin : la demande de résiliation est désactivée." };
+  }
+
+  // Cloisonnement : le contrat doit appartenir à l'entreprise du client.
+  const contract = await prisma.contract.findUnique({
+    where: { id: contractId },
+    select: {
+      id: true,
+      numero: true,
+      prospectId: true,
+      assigneAId: true,
+      statut: true,
+    },
+  });
+  if (!contract || contract.prospectId !== client.prospectId) {
+    return { error: "Contrat introuvable." };
+  }
+
+  // Pas de doublon : une demande déjà en attente suffit.
+  const existing = await prisma.resiliationRequest.findFirst({
+    where: { contractId, statut: "EN_ATTENTE" },
+    select: { id: true },
+  });
+  if (existing) return { ok: true, already: true };
+
+  await prisma.resiliationRequest.create({
+    data: {
+      contractId,
+      clientAccountId: client.id,
+      prospectId: client.prospectId,
+      messageClient: message?.trim() ? message.trim().slice(0, 2000) : null,
+    },
+  });
+
+  // Alerte staff : push à la commerciale assignée + aux admins actifs.
+  const recipients = new Set<string>();
+  if (contract.assigneAId) recipients.add(contract.assigneAId);
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", isActive: true },
+    select: { id: true },
+  });
+  for (const a of admins) recipients.add(a.id);
+
+  for (const userId of recipients) {
+    try {
+      await sendPushToUser(userId, {
+        title: "Demande de résiliation",
+        body: `${client.raisonSociale} demande la résiliation du contrat ${contract.numero}.`,
+        url: `/prospects/${client.prospectId}`,
+      });
+    } catch {
+      // best-effort : l'alerte push ne doit pas faire échouer la demande
+    }
+  }
+
+  return { ok: true };
+}

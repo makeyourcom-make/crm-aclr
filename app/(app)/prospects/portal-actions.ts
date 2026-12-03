@@ -1,0 +1,140 @@
+"use server";
+
+/**
+ * Actions ADMIN pour gérer l'accès d'une entreprise à l'espace client.
+ * L'admin invite depuis la fiche entreprise ; le client reçoit un e-mail et
+ * choisit lui-même son mot de passe (l'admin ne le voit jamais).
+ */
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { appBaseUrl } from "@/lib/google-calendar";
+import { sendMail } from "@/lib/mailer";
+import { generateToken, hashToken, INVITE_TTL_MS } from "@/lib/portal-auth";
+import {
+  clearPortalPreview,
+  createPortalPreview,
+} from "@/lib/portal-session";
+import { prisma } from "@/lib/db";
+import { requireAdmin } from "@/lib/session";
+
+const PORTAL_FROM = "contact@makeyourcom.ch";
+
+export interface PortalActionResult {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Invite (ou ré-invite) l'entreprise : (re)génère un lien d'activation + e-mail. */
+export async function inviteClientAccount(
+  prospectId: string,
+): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: prospectId },
+    select: { id: true, email: true, raisonSociale: true, mergedIntoId: true },
+  });
+  if (!prospect) return { error: "Entreprise introuvable." };
+  if (prospect.mergedIntoId) return { error: "Fiche fusionnée : invitez la fiche maître." };
+  const email = prospect.email?.toLowerCase().trim();
+  if (!email) {
+    return { error: "Renseignez d'abord un e-mail sur la fiche entreprise." };
+  }
+
+  const raw = generateToken();
+  const payload = {
+    email,
+    inviteTokenHash: hashToken(raw),
+    inviteExpiresAt: new Date(Date.now() + INVITE_TTL_MS),
+    isActive: true,
+    invitedById: admin.id,
+  };
+
+  try {
+    await prisma.clientAccount.upsert({
+      where: { prospectId },
+      create: { prospectId, ...payload },
+      // Ré-invitation : nouveau token, on NE touche PAS au passwordHash existant.
+      update: payload,
+    });
+  } catch {
+    return { error: "Cet e-mail est déjà associé à un autre espace client." };
+  }
+
+  const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
+  const res = await sendMail({
+    from: PORTAL_FROM,
+    fromName: "MakeYourCom",
+    to: email,
+    subject: "Votre accès à l'espace client MakeYourCom",
+    html: `<p>Bonjour,</p><p>Nous vous ouvrons un accès à votre <strong>espace client MakeYourCom</strong> : vous y retrouverez votre contrat et vos factures.</p><p><a href="${url}">Cliquez ici pour activer votre compte et choisir votre mot de passe</a> (lien valable 7 jours).</p><p>À bientôt,<br/>L'équipe MakeYourCom</p>`,
+    text: `Activez votre espace client MakeYourCom (lien valable 7 jours) : ${url}`,
+  });
+  if (!res.ok) return { error: res.error ?? "Échec de l'envoi de l'e-mail." };
+
+  revalidatePath(`/prospects/${prospectId}`);
+  return { ok: true };
+}
+
+/** Désactive l'accès (le client ne peut plus se connecter ; réversible). */
+export async function revokeClientAccess(
+  prospectId: string,
+): Promise<PortalActionResult> {
+  await requireAdmin();
+  const acc = await prisma.clientAccount.findUnique({
+    where: { prospectId },
+    select: { id: true },
+  });
+  if (!acc) return { error: "Aucun accès à désactiver." };
+  await prisma.clientAccount.update({
+    where: { id: acc.id },
+    data: { isActive: false },
+  });
+  revalidatePath(`/prospects/${prospectId}`);
+  return { ok: true };
+}
+
+/** Réactive un accès précédemment désactivé. */
+export async function reactivateClientAccess(
+  prospectId: string,
+): Promise<PortalActionResult> {
+  await requireAdmin();
+  const acc = await prisma.clientAccount.findUnique({
+    where: { prospectId },
+    select: { id: true },
+  });
+  if (!acc) return { error: "Aucun accès à réactiver." };
+  await prisma.clientAccount.update({
+    where: { id: acc.id },
+    data: { isActive: true },
+  });
+  revalidatePath(`/prospects/${prospectId}`);
+  return { ok: true };
+}
+
+/**
+ * « Voir en tant que » client : l'admin ouvre un APERÇU (lecture seule) de
+ * l'espace client, pour l'aider/l'aiguiller. Pose un cookie d'aperçu signé et
+ * redirige vers le portail. L'aperçu n'est honoré que tant que la session staff
+ * ADMIN est présente (cf. getPortalClient).
+ */
+export async function previewClientPortal(prospectId: string): Promise<void> {
+  await requireAdmin();
+  const acc = await prisma.clientAccount.findUnique({
+    where: { prospectId },
+    select: { id: true },
+  });
+  if (!acc) {
+    // Pas de compte à prévisualiser : on reste sur la fiche.
+    redirect(`/prospects/${prospectId}`);
+  }
+  await createPortalPreview(acc.id);
+  redirect("/espace-client");
+}
+
+/** Quitte l'aperçu admin et revient au CRM. */
+export async function stopClientPortalPreview(): Promise<void> {
+  await clearPortalPreview();
+  redirect("/prospects");
+}
