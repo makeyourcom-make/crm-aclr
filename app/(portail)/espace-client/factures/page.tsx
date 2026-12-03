@@ -1,5 +1,4 @@
-import Link from "next/link";
-
+import { PortalHeader } from "@/components/portal/portal-header";
 import { prisma } from "@/lib/db";
 import { requirePortalClient } from "@/lib/portal-session";
 
@@ -39,15 +38,13 @@ export default async function PortalFactures() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Mes factures</h1>
-        <Link
-          href="/espace-client"
-          className="rounded-[10px] border border-border px-3 py-2 text-sm hover:bg-muted"
-        >
-          ← Mon contrat
-        </Link>
-      </header>
+      <PortalHeader
+        raisonSociale={client.raisonSociale}
+        email={client.email}
+        active="factures"
+        preview={client.preview}
+      />
+      <h2 className="text-lg font-semibold">Mes factures</h2>
 
       {invoices.length === 0 ? (
         <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">

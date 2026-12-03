@@ -1,10 +1,7 @@
-import Link from "next/link";
-
+import { PortalHeader } from "@/components/portal/portal-header";
 import { ResiliationButton } from "@/components/portal/resiliation-button";
 import { prisma } from "@/lib/db";
 import { requirePortalClient } from "@/lib/portal-session";
-
-import { portalLogoutAction } from "./actions";
 
 const fmtDate = (d: Date) =>
   new Intl.DateTimeFormat("fr-CH", {
@@ -54,32 +51,12 @@ export default async function PortalHome() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">{client.raisonSociale}</h1>
-          <p className="text-sm text-muted-foreground">{client.email}</p>
-        </div>
-        <form action={portalLogoutAction}>
-          <button
-            type="submit"
-            className="rounded-[10px] border border-border px-3 py-2 text-sm hover:bg-muted"
-          >
-            Se déconnecter
-          </button>
-        </form>
-      </header>
-
-      <nav className="flex gap-2 text-sm">
-        <span className="rounded-full bg-foreground px-3 py-1 font-medium text-background">
-          Mon contrat
-        </span>
-        <Link
-          href="/espace-client/factures"
-          className="rounded-full border border-border px-3 py-1 hover:bg-muted"
-        >
-          Mes factures
-        </Link>
-      </nav>
+      <PortalHeader
+        raisonSociale={client.raisonSociale}
+        email={client.email}
+        active="contrat"
+        preview={client.preview}
+      />
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">

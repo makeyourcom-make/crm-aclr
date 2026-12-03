@@ -159,6 +159,67 @@ export async function resetPortalPasswordAction(
 }
 
 // ===========================================================================
+// COORDONNÉES (self-service du client)
+// ===========================================================================
+
+export interface CoordonneesInput {
+  contactPrenom?: string;
+  contactNom?: string;
+  contactFonction?: string;
+  emailFacturation?: string;
+  telephone?: string;
+  telephoneMobile?: string;
+  adresse?: string;
+  codePostal?: string;
+  ville?: string;
+  canton?: string;
+  pays?: string;
+  numeroIDE?: string;
+  numeroTVA?: string;
+  siteWeb?: string;
+}
+
+export async function updateClientCoordonnees(
+  input: CoordonneesInput,
+): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) {
+    return { error: "Mode aperçu admin : modification désactivée." };
+  }
+
+  const clean = (s?: string) => {
+    const t = (s ?? "").trim();
+    return t.length ? t.slice(0, 200) : null;
+  };
+
+  const emailFact = clean(input.emailFacturation);
+  if (emailFact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFact)) {
+    return { error: "E-mail de facturation invalide." };
+  }
+
+  await prisma.prospect.update({
+    where: { id: client.prospectId },
+    data: {
+      contactPrenom: clean(input.contactPrenom),
+      contactNom: clean(input.contactNom),
+      contactFonction: clean(input.contactFonction),
+      emailFacturation: emailFact,
+      telephone: clean(input.telephone),
+      telephoneMobile: clean(input.telephoneMobile),
+      adresse: clean(input.adresse),
+      codePostal: clean(input.codePostal),
+      ville: clean(input.ville),
+      canton: clean(input.canton),
+      pays: clean(input.pays) ?? "Suisse", // champ non-nullable (défaut Suisse)
+      numeroIDE: clean(input.numeroIDE),
+      numeroTVA: clean(input.numeroTVA),
+      siteWeb: clean(input.siteWeb),
+    },
+  });
+  return { ok: true };
+}
+
+// ===========================================================================
 // DEMANDE DE RÉSILIATION
 // ===========================================================================
 
