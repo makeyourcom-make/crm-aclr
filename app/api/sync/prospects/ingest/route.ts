@@ -19,7 +19,8 @@ import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import {
   masterContactFields,
-  masterOwnedFields,
+  masterCoordFields,
+  masterScrapedFields,
   mapStatutFromMaster,
   normalizeName,
   type MasterRow,
@@ -73,10 +74,20 @@ export async function POST(req: Request): Promise<NextResponse> {
   const nameNorms = [...new Set(rows.map((r) => normalizeName(r.nom)).filter(Boolean))];
 
   // Fiches déjà liées (par masterId) + fiches CRM non liées matchables (par nom).
+  // Les coordonnées sont sélectionnées pour appliquer le fill-if-empty : on ne
+  // réécrit un champ depuis le master QUE s'il est vide côté CRM.
+  const COORD_SELECT = {
+    adresse: true,
+    codePostal: true,
+    ville: true,
+    canton: true,
+    pays: true,
+    siteWeb: true,
+  } as const;
   const [linkedExisting, unlinkedByName] = await Promise.all([
     prisma.prospect.findMany({
       where: { masterId: { in: masterIds } },
-      select: { id: true, masterId: true },
+      select: { id: true, masterId: true, ...COORD_SELECT },
     }),
     prisma.prospect.findMany({
       where: { masterId: null, nameNorm: { in: nameNorms } },
@@ -87,11 +98,12 @@ export async function POST(req: Request): Promise<NextResponse> {
         telephoneMobile: true,
         email: true,
         contactNom: true,
+        ...COORD_SELECT,
       },
     }),
   ]);
 
-  const byMasterId = new Map(linkedExisting.map((p) => [p.masterId!, p.id]));
+  const byMasterId = new Map(linkedExisting.map((p) => [p.masterId!, p]));
   const byName = new Map<string, (typeof unlinkedByName)[number]>();
   for (const p of unlinkedByName) if (p.nameNorm && !byName.has(p.nameNorm)) byName.set(p.nameNorm, p);
 
@@ -105,16 +117,39 @@ export async function POST(req: Request): Promise<NextResponse> {
   for (const row of rows) {
     if (!Number.isInteger(row.masterId) || !row.nom) continue;
     const nn = normalizeName(row.nom);
-    const owned = masterOwnedFields(row);
+    const scraped = masterScrapedFields(row);
+    const coord = masterCoordFields(row);
     const contact = masterContactFields(row);
+    // Coordonnées : remplies depuis le master UNIQUEMENT si vides côté CRM
+    // (le CRM/portail fait autorité une fois renseigné).
+    const fillCoord = (ex: {
+      adresse: string | null;
+      codePostal: string | null;
+      ville: string | null;
+      canton: string | null;
+      pays: string;
+      siteWeb: string | null;
+    }) => ({
+      adresse: ex.adresse ?? coord.adresse,
+      codePostal: ex.codePostal ?? coord.codePostal,
+      ville: ex.ville ?? coord.ville,
+      canton: ex.canton ?? coord.canton,
+      pays: ex.pays ?? coord.pays,
+      siteWeb: ex.siteWeb ?? coord.siteWeb,
+    });
 
-    const linkedId = byMasterId.get(row.masterId);
-    if (linkedId) {
-      // Déjà liée : MAJ des champs scrapés uniquement.
+    const existingLinked = byMasterId.get(row.masterId);
+    if (existingLinked) {
+      // Déjà liée : scrapés rafraîchis, coordonnées remplies si vides seulement.
       updateOps.push(
         prisma.prospect.update({
-          where: { id: linkedId },
-          data: { ...owned, nameNorm: nn, masterSyncedAt: now },
+          where: { id: existingLinked.id },
+          data: {
+            ...scraped,
+            ...fillCoord(existingLinked),
+            nameNorm: nn,
+            masterSyncedAt: now,
+          },
         }),
       );
       updated++;
@@ -123,8 +158,8 @@ export async function POST(req: Request): Promise<NextResponse> {
 
     const candidate = byName.get(nn);
     if (candidate && !claimed.has(candidate.id)) {
-      // Rattachement d'une fiche CRM existante : on lie + champs scrapés, et on
-      // remplit les contacts seulement s'ils sont vides côté CRM.
+      // Rattachement d'une fiche CRM existante : on lie, scrapés rafraîchis,
+      // coordonnées + contacts remplis seulement s'ils sont vides côté CRM.
       claimed.add(candidate.id);
       updateOps.push(
         prisma.prospect.update({
@@ -133,7 +168,8 @@ export async function POST(req: Request): Promise<NextResponse> {
             masterId: row.masterId,
             nameNorm: nn,
             masterSyncedAt: now,
-            ...owned,
+            ...scraped,
+            ...fillCoord(candidate),
             telephone: candidate.telephone ?? contact.telephone,
             telephoneMobile: candidate.telephoneMobile ?? contact.telephoneMobile,
             email: candidate.email ?? contact.email,
@@ -145,7 +181,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       continue;
     }
 
-    // Nouvelle fiche.
+    // Nouvelle fiche : tout initialisé depuis le master.
     toCreate.push({
       masterId: row.masterId,
       nameNorm: nn,
@@ -154,7 +190,8 @@ export async function POST(req: Request): Promise<NextResponse> {
       statut: mapStatutFromMaster(row.statutMaster),
       source: "FICHIER_IMPORT",
       ...(defaultAssigneeId ? { assigneAId: defaultAssigneeId } : {}),
-      ...owned,
+      ...scraped,
+      ...coord,
       ...contact,
     });
     created++;

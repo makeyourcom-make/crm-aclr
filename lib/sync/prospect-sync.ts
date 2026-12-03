@@ -1,16 +1,21 @@
 /**
  * Logique de synchronisation master (BASE_PROSPECTS) ↔ CRM.
  *
- * Modèle d'autorité par champ (validé avec le client) :
- *  - MASTER possède les données scrapées : adresse, NPA, ville, canton, pays,
- *    site web, réseaux sociaux, + tout l'extra (scores, Google, TikTok, etc.).
- *  - CRM possède les données commerciales : statut, contact, téléphones/email
- *    corrigés, tags, notes, assignation.
+ * Modèle d'autorité par champ (validé avec Arthur, MAJ 03.12.2026) :
+ *  - MASTER possède les données purement scrapées : réseaux sociaux + l'extra
+ *    JSON (scores, Google, TikTok, etc.) → réécrits à chaque ingest.
+ *  - CRM possède les données commerciales ET les COORDONNÉES éditables (adresse,
+ *    NPA, ville, canton, pays, site web, contact, téléphones, email). Dès qu'un
+ *    de ces champs est renseigné côté CRM (fiche entreprise OU espace client),
+ *    le CRM fait AUTORITÉ : on ne l'écrase plus jamais à l'ingest (fill-if-empty)
+ *    et on le REMONTE dans le master à l'export.
  *
  * Conséquences :
- *  - À l'INGEST (master → CRM) sur une fiche existante, on n'écrase JAMAIS les
- *    champs CRM. Sur une fiche nouvelle, on initialise tout depuis le master.
- *  - À l'EXPORT (CRM → master), on ne renvoie QUE les champs commerciaux.
+ *  - INGEST (master → CRM) : fiche existante → coordonnées/contacts remplis
+ *    seulement s'ils sont vides côté CRM ; données scrapées pures toujours
+ *    rafraîchies. Fiche nouvelle → tout initialisé depuis le master.
+ *  - EXPORT (CRM → master) : on renvoie les champs commerciaux + les
+ *    coordonnées, pour que toute modif CRM (client ou nous) s'inscrive au master.
  */
 import type { ProspectStatut } from "@prisma/client";
 
@@ -98,8 +103,21 @@ export function mapStatutToMaster(statut: ProspectStatut): string {
   return M[statut] ?? "";
 }
 
-/** Champs scrapés (propriété master) — réécrits à chaque ingest. */
-export function masterOwnedFields(row: MasterRow) {
+/** Données PUREMENT scrapées (jamais saisies côté CRM/portail) — réécrites à
+ *  chaque ingest : réseaux sociaux + blob JSON extra. */
+export function masterScrapedFields(row: MasterRow) {
+  return {
+    linkedIn: clean(row.linkedIn),
+    facebook: clean(row.facebook),
+    instagram: clean(row.instagram),
+    masterData: (row.extra ?? undefined) as object | undefined,
+  };
+}
+
+/** Coordonnées : initialisées depuis le master mais ÉDITABLES côté CRM/portail.
+ *  À l'ingest on ne les pose que pour remplir un champ CRM vide (fill-if-empty) ;
+ *  une fois renseignées côté CRM, elles font autorité (cf. en-tête du module). */
+export function masterCoordFields(row: MasterRow) {
   return {
     adresse: clean(row.adresse),
     codePostal: clean(row.npa),
@@ -107,10 +125,6 @@ export function masterOwnedFields(row: MasterRow) {
     canton: clean(row.canton),
     pays: clean(row.pays) ?? "Suisse",
     siteWeb: clean(row.siteWeb),
-    linkedIn: clean(row.linkedIn),
-    facebook: clean(row.facebook),
-    instagram: clean(row.instagram),
-    masterData: (row.extra ?? undefined) as object | undefined,
   };
 }
 

@@ -5,9 +5,11 @@
  * commerciaux ont été modifiés côté CRM depuis `since` (updatedAt > since).
  * Authentifié par l'en-tête `x-sync-key`.
  *
- * On ne renvoie QUE les champs « propriété CRM » (cf. modèle d'autorité) :
- * statut, contact, téléphones, email, notes, tags. Le script Python les
- * réinjecte dans le master (.db) avant la régénération du xlsx.
+ * On renvoie les champs « propriété CRM » (cf. modèle d'autorité) : statut,
+ * contact, téléphones, email, notes, tags, ET les coordonnées (adresse, NPA,
+ * ville, canton, pays, site web, IDE/TVA, e-mail de facturation) — car toute
+ * modif côté CRM (nous ou le client via l'espace client) doit s'inscrire au
+ * master. Le script Python les réinjecte dans le .db avant régénération du xlsx.
  *
  * Pagination par `since` croissant : le client rappelle avec nextSince tant
  * que hasMore est vrai.
@@ -66,9 +68,19 @@ export async function GET(req: Request): Promise<NextResponse> {
       statut: true,
       contactNom: true,
       contactPrenom: true,
+      contactFonction: true,
       telephone: true,
       telephoneMobile: true,
       email: true,
+      emailFacturation: true,
+      adresse: true,
+      codePostal: true,
+      ville: true,
+      canton: true,
+      pays: true,
+      siteWeb: true,
+      numeroIDE: true,
+      numeroTVA: true,
       notesGenerales: true,
       assigneA: { select: { name: true } },
       tags: { select: { tag: { select: { nom: true } } } },
@@ -80,9 +92,21 @@ export async function GET(req: Request): Promise<NextResponse> {
     statutMaster: mapStatutToMaster(p.statut),
     contact: p.contactNom,
     contactPrenom: p.contactPrenom,
+    contactFonction: p.contactFonction,
     telephone: p.telephone,
     mobile: p.telephoneMobile,
     email: p.email,
+    emailFacturation: p.emailFacturation,
+    // Coordonnées : toute modif CRM (client via l'espace client, ou nous) doit
+    // s'inscrire dans le master → on les remonte ici.
+    adresse: p.adresse,
+    npa: p.codePostal,
+    ville: p.ville,
+    canton: p.canton,
+    pays: p.pays,
+    siteWeb: p.siteWeb,
+    numeroIDE: p.numeroIDE,
+    numeroTVA: p.numeroTVA,
     notes: p.notesGenerales,
     assigneA: p.assigneA?.name ?? null,
     tags: p.tags.map((t) => t.tag.nom),
