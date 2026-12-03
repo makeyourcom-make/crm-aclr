@@ -64,8 +64,31 @@ async function main() {
     migrated++;
   }
 
+  // Comptes de l'ESPACE CLIENT : secret 2FA (totpSecretEnc).
+  const clients = await prisma.clientAccount.findMany({
+    select: { id: true, email: true, totpSecretEnc: true },
+  });
+  let clientsMigrated = 0;
+  for (const c of clients) {
+    if (!c.totpSecretEnc) continue;
+    try {
+      const reenc = encryptPassword(decryptPassword(c.totpSecretEnc));
+      console.log(`  ${DRY ? "[dry] " : ""}client ${c.email}: re-chiffre totpSecretEnc`);
+      if (!DRY) {
+        await prisma.clientAccount.update({
+          where: { id: c.id },
+          data: { totpSecretEnc: reenc },
+        });
+      }
+      clientsMigrated++;
+    } catch {
+      console.warn(`  ⚠️  client ${c.email}: totpSecretEnc indéchiffrable (ignoré).`);
+      skipped++;
+    }
+  }
+
   console.log(
-    `\n${DRY ? "[dry] " : ""}Terminé : ${migrated} utilisateur(s) re-chiffré(s), ${skipped} champ(s) ignoré(s).`,
+    `\n${DRY ? "[dry] " : ""}Terminé : ${migrated} utilisateur(s) + ${clientsMigrated} compte(s) client re-chiffré(s), ${skipped} champ(s) ignoré(s).`,
   );
 }
 

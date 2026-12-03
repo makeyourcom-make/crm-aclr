@@ -88,6 +88,41 @@ async function main() {
     `);
   }
 
+  // ── client_messages : « J'ai une question » du client vers son commercial ──
+  await prisma.$executeRawUnsafe(`
+    DO $$ BEGIN
+      CREATE TYPE "ClientMessageStatut" AS ENUM ('EN_ATTENTE','TRAITE');
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "client_messages" (
+      "id"              TEXT PRIMARY KEY,
+      "createdAt"       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "clientAccountId" TEXT NOT NULL,
+      "prospectId"      TEXT NOT NULL,
+      "contractId"      TEXT,
+      "message"         TEXT NOT NULL,
+      "statut"          "ClientMessageStatut" NOT NULL DEFAULT 'EN_ATTENTE',
+      "traiteeParId"    TEXT,
+      "traiteeLe"       TIMESTAMP(3)
+    )
+  `);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "client_messages_statut_idx" ON "client_messages" ("statut")`);
+  await prisma.$executeRawUnsafe(`CREATE INDEX IF NOT EXISTS "client_messages_prospectId_idx" ON "client_messages" ("prospectId")`);
+  for (const [name, col, ref, onDel] of [
+    ["client_messages_clientAccountId_fkey", "clientAccountId", 'client_accounts', "CASCADE"],
+    ["client_messages_prospectId_fkey", "prospectId", 'prospects', "CASCADE"],
+    ["client_messages_contractId_fkey", "contractId", 'contracts', "SET NULL"],
+    ["client_messages_traiteeParId_fkey", "traiteeParId", 'users', "SET NULL"],
+  ] as const) {
+    await prisma.$executeRawUnsafe(`
+      DO $$ BEGIN
+        ALTER TABLE "client_messages" ADD CONSTRAINT "${name}"
+          FOREIGN KEY ("${col}") REFERENCES "${ref}"("id") ON DELETE ${onDel};
+      EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+    `);
+  }
+
   const t1 = await prisma.$queryRawUnsafe<{ column_name: string }[]>(`SELECT column_name FROM information_schema.columns WHERE table_name='client_accounts' ORDER BY ordinal_position`);
   const t2 = await prisma.$queryRawUnsafe<{ column_name: string }[]>(`SELECT column_name FROM information_schema.columns WHERE table_name='resiliation_requests' ORDER BY ordinal_position`);
   console.log("client_accounts ✓", t1.map((c) => c.column_name).join(", "));

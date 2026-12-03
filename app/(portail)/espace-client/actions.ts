@@ -383,3 +383,61 @@ export async function requestResiliationAction(
 
   return { ok: true };
 }
+
+// ===========================================================================
+// « J'AI UNE QUESTION » — message libre du client vers son commercial
+// ===========================================================================
+
+export async function sendClientQuestion(
+  message: string,
+  contractId?: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  const text = (message ?? "").trim();
+  if (text.length < 3) return { error: "Votre message est trop court." };
+
+  // Contrat optionnel : rattaché seulement s'il appartient à l'entreprise.
+  let ctId: string | null = null;
+  if (contractId) {
+    const c = await prisma.contract.findUnique({
+      where: { id: contractId },
+      select: { prospectId: true },
+    });
+    if (c && c.prospectId === client.prospectId) ctId = contractId;
+  }
+
+  await prisma.clientMessage.create({
+    data: {
+      clientAccountId: client.id,
+      prospectId: client.prospectId,
+      contractId: ctId,
+      message: text.slice(0, 4000),
+    },
+  });
+
+  // Alerte : commercial de l'entreprise + admins actifs.
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: client.prospectId },
+    select: { assigneAId: true },
+  });
+  const recipients = new Set<string>();
+  if (prospect?.assigneAId) recipients.add(prospect.assigneAId);
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN", isActive: true },
+    select: { id: true },
+  });
+  for (const a of admins) recipients.add(a.id);
+  for (const userId of recipients) {
+    try {
+      await sendPushToUser(userId, {
+        title: "Question d'un client",
+        body: `${client.raisonSociale} : ${text.slice(0, 120)}`,
+        url: `/prospects/${client.prospectId}`,
+      });
+    } catch {
+      // best-effort
+    }
+  }
+  return { ok: true };
+}

@@ -440,6 +440,7 @@ model User {
   documents          Document[]
   clientAccountsInvited ClientAccount[]      @relation("ClientAccountInvitedBy")
   resiliationsTraitees  ResiliationRequest[] @relation("ResiliationTraiteePar")
+  clientMessagesTraites ClientMessage[]      @relation("ClientMessageTraitePar")
 
   @@index([email])
   @@map("users")
@@ -871,6 +872,7 @@ model Prospect {
   // Espace client (portail)
   clientAccount       ClientAccount?
   resiliationRequests ResiliationRequest[]
+  clientMessages      ClientMessage[]
 
   @@map("prospects")
 }
@@ -1258,6 +1260,7 @@ model Contract {
   signatures     Signature[]
   emails         Email[]
   resiliationRequests ResiliationRequest[]
+  clientMessages      ClientMessage[]
 
   @@index([statut])
   @@index([dateSignature])
@@ -2222,6 +2225,7 @@ model ClientAccount {
   invitedById String?
 
   resiliationRequests ResiliationRequest[]
+  messages            ClientMessage[]
 
   @@map("client_accounts")
 }
@@ -2259,4 +2263,37 @@ enum ResiliationRequestStatut {
   EN_ATTENTE
   TRAITEE
   REFUSEE
+}
+
+/// Message / question libre envoyé par le client depuis l'espace client vers
+/// son commercial (remplace le bouton de résiliation : le client formule sa
+/// demande, y compris une résiliation, sans qu'on la lui suggère).
+model ClientMessage {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  clientAccount   ClientAccount @relation(fields: [clientAccountId], references: [id], onDelete: Cascade)
+  clientAccountId String
+
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  prospectId String
+
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  contractId String?
+
+  message String
+  statut  ClientMessageStatut @default(EN_ATTENTE)
+
+  traiteePar   User?     @relation("ClientMessageTraitePar", fields: [traiteeParId], references: [id], onDelete: SetNull)
+  traiteeParId String?
+  traiteeLe    DateTime?
+
+  @@index([statut])
+  @@index([prospectId])
+  @@map("client_messages")
+}
+
+enum ClientMessageStatut {
+  EN_ATTENTE
+  TRAITE
 }

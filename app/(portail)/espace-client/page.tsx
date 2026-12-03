@@ -1,5 +1,5 @@
 import { PortalHeader } from "@/components/portal/portal-header";
-import { ResiliationButton } from "@/components/portal/resiliation-button";
+import { QuestionForm } from "@/components/portal/question-form";
 import { prisma } from "@/lib/db";
 import { requirePortalClient } from "@/lib/portal-session";
 
@@ -41,10 +41,6 @@ export default async function PortalHome() {
       montantMensuel: true,
       devise: true,
       dateResiliation: true,
-      resiliationRequests: {
-        where: { statut: "EN_ATTENTE" },
-        select: { id: true },
-      },
     },
     orderBy: [{ statut: "asc" }, { dateDebut: "desc" }],
   });
@@ -71,8 +67,6 @@ export default async function PortalHome() {
 
         {contracts.map((c) => {
           const echeance = addMonths(c.dateDebut, c.dureeMois);
-          const active = c.statut === "ACTIF";
-          const pending = c.resiliationRequests.length > 0;
           return (
             <article
               key={c.id}
@@ -112,13 +106,20 @@ export default async function PortalHome() {
                 </div>
               </dl>
 
-              {active && !client.preview && (
-                <ResiliationButton contractId={c.id} alreadyPending={pending} />
-              )}
+              <a
+                href={`/api/portal/contrats/${c.id}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="self-start rounded-[10px] border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+              >
+                Télécharger mon contrat (PDF)
+              </a>
             </article>
           );
         })}
       </section>
+
+      <QuestionForm readOnly={client.preview} />
     </div>
   );
 }

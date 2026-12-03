@@ -49,6 +49,10 @@ import {
   ResiliationAlerts,
   type ResiliationAlertItem,
 } from "@/components/dashboard/resiliation-alerts";
+import {
+  ClientMessageAlerts,
+  type ClientMessageAlertItem,
+} from "@/components/dashboard/client-message-alerts";
 
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -101,6 +105,35 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       year: "numeric",
     }).format(r.createdAt),
     messageClient: r.messageClient,
+  }));
+
+  // Questions/messages des clients (espace client) en attente, même périmètre.
+  const messagesRaw = await prisma.clientMessage.findMany({
+    where: {
+      statut: "EN_ATTENTE",
+      ...(user.role === "ADMIN" ? {} : { prospect: { assigneAId: user.id } }),
+    },
+    select: {
+      id: true,
+      createdAt: true,
+      message: true,
+      prospectId: true,
+      prospect: { select: { raisonSociale: true } },
+      contract: { select: { numero: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const messageItems: ClientMessageAlertItem[] = messagesRaw.map((m) => ({
+    id: m.id,
+    raisonSociale: m.prospect.raisonSociale,
+    prospectId: m.prospectId,
+    message: m.message,
+    numero: m.contract?.numero ?? null,
+    createdAtLabel: new Intl.DateTimeFormat("fr-CH", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }).format(m.createdAt),
   }));
   const isAdmin = user.role === "ADMIN";
 
@@ -245,7 +278,9 @@ export default async function DashboardPage({ searchParams }: PageProps) {
           )}
         </div>
 
-        {/* Demandes de résiliation émises par les clients via l'espace client. */}
+        {/* Questions et demandes des clients via l'espace client. */}
+        <ClientMessageAlerts items={messageItems} />
+        {/* Demandes de résiliation (historique — le bouton dédié a été retiré). */}
         <ResiliationAlerts items={resiliationItems} />
 
         {/* Contrats contre-signés par la commerciale → validation DÉFINITIVE

@@ -10,10 +10,17 @@ const fmtDate = (d: Date) =>
   }).format(d);
 
 const STATUT_LABEL: Record<string, string> = {
-  ENVOYEE: "Envoyée",
+  ENVOYEE: "En attente de paiement",
   PAYEE: "Payée",
   EN_RETARD: "En retard",
   ANNULEE: "Annulée",
+};
+
+const STATUT_STYLE: Record<string, string> = {
+  PAYEE: "bg-green-100 text-green-800",
+  ENVOYEE: "bg-amber-100 text-amber-800",
+  EN_RETARD: "bg-red-100 text-red-800",
+  ANNULEE: "bg-muted text-muted-foreground",
 };
 
 export default async function PortalFactures() {
@@ -75,7 +82,13 @@ export default async function PortalFactures() {
                     {inv.devise}
                   </td>
                   <td className="px-4 py-3">
-                    {STATUT_LABEL[inv.statut] ?? inv.statut}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        STATUT_STYLE[inv.statut] ?? "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {STATUT_LABEL[inv.statut] ?? inv.statut}
+                    </span>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <a
