@@ -12,7 +12,7 @@
  *  - PULL  : listGoogleEventsIncremental (events.list + syncToken)
  *  - MAP   : activityToGoogleEvent / googleEventToFields
  */
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 // Réutilise le chiffrement AES-GCM déjà en place pour CalDAV.
 export { encryptPassword as encryptToken, decryptPassword as decryptToken } from "@/lib/caldav";
@@ -68,25 +68,56 @@ function stateSecret(): string {
   return s;
 }
 
-/** state = base64url(userId).base64url(hmac) — lie le callback à l'utilisateur. */
-export function signState(userId: string): string {
-  const payload = Buffer.from(userId, "utf8").toString("base64url");
+/** Durée de validité du `state` OAuth (anti-rejeu d'un state fuité). */
+const STATE_TTL_MS = 10 * 60_000; // 10 minutes
+
+function tsEqualB64(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+/**
+ * state = base64url(JSON{u,n,t}).base64url(hmac) — lie le callback à
+ * l'utilisateur ET à un nonce aléatoire + un timestamp.
+ *
+ * Le nonce est aussi déposé dans un cookie httpOnly par /api/google/connect ;
+ * le callback exige que le nonce du state corresponde à celui du cookie (CSRF),
+ * et que le state ne soit pas expiré. Renvoie le state + le nonce à poser.
+ */
+export function signState(userId: string): { state: string; nonce: string } {
+  const nonce = randomBytes(16).toString("base64url");
+  const body = JSON.stringify({ u: userId, n: nonce, t: Date.now() });
+  const payload = Buffer.from(body, "utf8").toString("base64url");
   const mac = createHmac("sha256", stateSecret())
     .update(payload)
     .digest("base64url");
-  return `${payload}.${mac}`;
+  return { state: `${payload}.${mac}`, nonce };
 }
 
-export function verifyState(state: string | null): string | null {
-  if (!state) return null;
+/**
+ * Vérifie le state : signature HMAC (temps constant), non-expiration, et nonce
+ * identique à celui du cookie posé au départ. Renvoie l'userId ou null.
+ */
+export function verifyState(
+  state: string | null,
+  expectedNonce: string | null,
+): string | null {
+  if (!state || !expectedNonce) return null;
   const [payload, mac] = state.split(".");
   if (!payload || !mac) return null;
   const expected = createHmac("sha256", stateSecret())
     .update(payload)
     .digest("base64url");
-  if (mac !== expected) return null;
+  if (!tsEqualB64(mac, expected)) return null;
   try {
-    return Buffer.from(payload, "base64url").toString("utf8");
+    const body = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as { u?: string; n?: string; t?: number };
+    if (!body.u || !body.n || typeof body.t !== "number") return null;
+    if (Date.now() - body.t > STATE_TTL_MS) return null; // expiré
+    if (!tsEqualB64(body.n, expectedNonce)) return null; // nonce ≠ cookie
+    return body.u;
   } catch {
     return null;
   }

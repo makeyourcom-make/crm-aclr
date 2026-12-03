@@ -29,6 +29,16 @@ export async function GET() {
       { status: 503 },
     );
   }
-  const url = buildAuthUrl(signState(user.id));
-  return NextResponse.redirect(url);
+  const { state, nonce } = signState(user.id);
+  const res = NextResponse.redirect(buildAuthUrl(state));
+  // Nonce anti-CSRF : lié au state signé, vérifié au callback. httpOnly +
+  // SameSite=Lax (envoyé sur la navigation top-level de retour Google).
+  res.cookies.set("g_oauth_nonce", nonce, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 600, // 10 min, aligné sur STATE_TTL
+  });
+  return res;
 }

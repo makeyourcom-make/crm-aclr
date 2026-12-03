@@ -26,7 +26,8 @@ import {
   ContractCreateSchema,
   ResilierContractSchema,
 } from "@/lib/schemas/contract";
-import { ForbiddenError, requireUser } from "@/lib/session";
+import { ForbiddenError, requireAdmin, requireUser } from "@/lib/session";
+import { isCronContext } from "@/lib/cron-context";
 
 export interface ContractActionResult {
   ok: boolean;
@@ -2658,6 +2659,10 @@ export async function generateDueClientInvoices(): Promise<{
   created: number;
   error?: string;
 }> {
+  // Lot financier : réservé au cron nocturne (contexte posé par /api/cron) ou
+  // à un admin. Un commercial connecté ne peut pas déclencher la génération
+  // globale des factures via un appel direct de cette Server Action.
+  if (!isCronContext()) await requireAdmin();
   try {
     const now = new Date();
     const cutoff = endOfMonth(now);
@@ -2823,6 +2828,7 @@ export async function generateAnticipatedInvoices(): Promise<{
   created: number;
   error?: string;
 }> {
+  if (!isCronContext()) await requireAdmin();
   try {
     const now = new Date();
     const day = now.getUTCDate();
@@ -2966,6 +2972,7 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
   created: number;
   error?: string;
 }> {
+  if (!isCronContext()) await requireAdmin();
   const MOIS_FR = [
     "janvier", "février", "mars", "avril", "mai", "juin",
     "juillet", "août", "septembre", "octobre", "novembre", "décembre",
@@ -3141,6 +3148,7 @@ export async function generateCycleInvoices(): Promise<{
   created: number;
   error?: string;
 }> {
+  if (!isCronContext()) await requireAdmin();
   const MOIS_FR = [
     "janvier", "février", "mars", "avril", "mai", "juin",
     "juillet", "août", "septembre", "octobre", "novembre", "décembre",

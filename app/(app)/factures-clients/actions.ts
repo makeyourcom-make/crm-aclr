@@ -16,7 +16,8 @@ import { FACTURE_CLIENT_ECHEANCE_JOURS_DEFAULT } from "@/lib/constants";
 import { prisma } from "@/lib/db";
 import { resolveFromAddress, sendMail } from "@/lib/mailer";
 import { buildClientInvoicePdf } from "@/lib/pdf/build-client-invoice-pdf";
-import { requireUser } from "@/lib/session";
+import { requireAdmin, requireUser } from "@/lib/session";
+import { isCronContext } from "@/lib/cron-context";
 
 interface SendInvoiceResult {
   ok: boolean;
@@ -408,6 +409,8 @@ export async function sendDueSoonReminders(): Promise<{
   sent: number;
   errors: number;
 }> {
+  // Envoi d'e-mails clients en lot : cron ou admin uniquement.
+  if (!isCronContext()) await requireAdmin();
   const now = new Date();
   const horizon = new Date(now.getTime() + 10 * 86_400_000); // échéance ≤ 10 j
 
@@ -616,6 +619,8 @@ export async function autoSendDueClientInvoices(): Promise<{
   errors: number;
   detail?: string[];
 }> {
+  // Envoi automatique des factures en lot : cron ou admin uniquement.
+  if (!isCronContext()) await requireAdmin();
   const invoices = await prisma.clientInvoice.findMany({
     where: {
       statut: "BROUILLON",

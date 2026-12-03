@@ -7,13 +7,23 @@
  *
  * Sécurisé par CRON_SECRET (Vercel Cron envoie `Authorization: Bearer …`).
  */
+import { timingSafeEqual } from "node:crypto";
+
 import { NextResponse } from "next/server";
 
 import { syncGoogleForUser } from "@/app/(app)/settings/calendar/google-actions";
+import { runInCronContext } from "@/lib/cron-context";
 import { prisma } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+/** Comparaison de chaînes à temps constant (longueur comprise). */
+function tsEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
 
 async function handler(req: Request) {
   const expected = process.env.CRON_SECRET;
@@ -24,7 +34,8 @@ async function handler(req: Request) {
   }
   const auth = req.headers.get("authorization");
   const xCronSecret = req.headers.get("x-cron-secret");
-  if (auth !== `Bearer ${expected}` && xCronSecret !== expected) {
+  const bearer = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!tsEqual(bearer, expected) && !tsEqual(xCronSecret ?? "", expected)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
@@ -36,7 +47,7 @@ async function handler(req: Request) {
   const results: Record<string, unknown> = {};
   for (const u of users) {
     try {
-      results[u.name] = await syncGoogleForUser(u.id);
+      results[u.name] = await runInCronContext(() => syncGoogleForUser(u.id));
     } catch (e) {
       results[u.name] = { ok: false, error: String(e) };
     }

@@ -5,6 +5,7 @@
  * token, le chiffre et le stocke sur l'utilisateur. Redirige ensuite vers la
  * page de synchro avec un statut.
  */
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
@@ -20,7 +21,10 @@ export const dynamic = "force-dynamic";
 function back(status: string): NextResponse {
   const url = new URL("/settings/calendar", appBaseUrl());
   url.searchParams.set("google", status);
-  return NextResponse.redirect(url);
+  const res = NextResponse.redirect(url);
+  // Nonce à usage unique : on l'efface dès le retour.
+  res.cookies.set("g_oauth_nonce", "", { path: "/", maxAge: 0 });
+  return res;
 }
 
 export async function GET(req: Request) {
@@ -29,7 +33,8 @@ export async function GET(req: Request) {
   if (error) return back(`error:${error}`);
 
   const code = searchParams.get("code");
-  const userId = verifyState(searchParams.get("state"));
+  const nonce = (await cookies()).get("g_oauth_nonce")?.value ?? null;
+  const userId = verifyState(searchParams.get("state"), nonce);
   if (!code || !userId) return back("error:state");
 
   try {

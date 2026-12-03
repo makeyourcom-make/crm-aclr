@@ -95,6 +95,43 @@ export async function updateDossier(
   const parsed = DossierUpdateSchema.safeParse(input);
   if (!parsed.success) return zodErrorToResult(parsed.error);
 
+  // Mêmes garde-fous que moveDossierStatut : un commercial ne peut pas
+  // réassigner un dossier à un autre commercial (seulement à un admin), ni le
+  // rattacher à une entreprise qu'il ne gère pas. L'action serveur est
+  // appelable directement → on vérifie ici, pas seulement dans l'UI.
+  if (user.role !== "ADMIN") {
+    if (parsed.data.assigneAId !== undefined) {
+      const current = await prisma.dossier.findUnique({
+        where: { id },
+        select: { assigneAId: true },
+      });
+      if (current && parsed.data.assigneAId !== current.assigneAId) {
+        const cible = await prisma.user.findUnique({
+          where: { id: parsed.data.assigneAId },
+          select: { role: true },
+        });
+        if (cible?.role !== "ADMIN") {
+          return {
+            ok: false,
+            error: "Tu peux seulement attribuer un dossier à l'admin.",
+          };
+        }
+      }
+    }
+    if (parsed.data.prospectId) {
+      const p = await prisma.prospect.findUnique({
+        where: { id: parsed.data.prospectId },
+        select: { assigneAId: true },
+      });
+      if (p && p.assigneAId !== user.id) {
+        return {
+          ok: false,
+          error: "Tu ne peux lier le dossier qu'à une de tes entreprises.",
+        };
+      }
+    }
+  }
+
   try {
     await prisma.dossier.update({
       where: { id },

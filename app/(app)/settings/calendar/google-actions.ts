@@ -22,7 +22,8 @@ import {
   upsertGoogleEvent,
   appBaseUrl,
 } from "@/lib/google-calendar";
-import { requireUser } from "@/lib/session";
+import { ForbiddenError, getRealSessionUser, requireUser } from "@/lib/session";
+import { isCronContext } from "@/lib/cron-context";
 
 const ACTIVITY_PUSH_SELECT = {
   id: true,
@@ -54,6 +55,15 @@ export interface GoogleSyncResult {
 export async function syncGoogleForUser(
   userId: string,
 ): Promise<GoogleSyncResult> {
+  // Exposée comme Server Action : hors cron, seul l'utilisateur concerné (ou un
+  // admin) peut lancer SA synchro — un commercial ne peut pas synchroniser
+  // l'agenda d'un collègue en passant un autre userId.
+  if (!isCronContext()) {
+    const caller = await getRealSessionUser();
+    if (!caller || (caller.role !== "ADMIN" && caller.id !== userId)) {
+      throw new ForbiddenError("Synchronisation non autorisée.");
+    }
+  }
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {

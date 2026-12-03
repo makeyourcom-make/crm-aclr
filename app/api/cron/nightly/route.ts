@@ -17,8 +17,11 @@
  *
  * Sécurisé par un header secret (CRON_SECRET en variable d'env).
  */
+import { timingSafeEqual } from "node:crypto";
+
 import { NextResponse } from "next/server";
 
+import { runInCronContext } from "@/lib/cron-context";
 import {
   generateAnticipatedInvoices,
   generateCycleInvoices,
@@ -38,6 +41,13 @@ import {
 import { generateMonthlyInvoicesForAll } from "@/lib/invoices-engine";
 import { prisma } from "@/lib/db";
 
+/** Comparaison de chaînes à temps constant (longueur comprise). */
+function tsEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
 async function handler(req: Request) {
   // Auth : accepte 2 mécanismes
   //   1. Vercel Cron (production)        : Authorization: Bearer ${CRON_SECRET}
@@ -50,9 +60,9 @@ async function handler(req: Request) {
   }
   const auth = req.headers.get("authorization");
   const xCronSecret = req.headers.get("x-cron-secret");
-  const okBearer = auth === `Bearer ${expected}`;
-  const okHeader = xCronSecret === expected;
-  if (!okBearer && !okHeader) {
+  const bearer = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
+  // Comparaison à temps constant (évite un oracle temporel sur le secret).
+  if (!tsEqual(bearer, expected) && !tsEqual(xCronSecret ?? "", expected)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
@@ -82,31 +92,31 @@ async function handler(req: Request) {
     }
 
     // 1ter. Factures clients du mois échu (mois-par-mois, BROUILLON).
-    const dueInvoices = await generateDueClientInvoices();
+    const dueInvoices = await runInCronContext(() => generateDueClientInvoices());
     results.clientInvoicesGenerated = dueInvoices.created;
     if (!dueInvoices.ok) results.clientInvoicesError = dueInvoices.error;
 
     // Factures anticipées (contrats facturés le mois d'avance, ex. La Dent
     // Byantse le 20 pour le mois suivant).
-    const anticipated = await generateAnticipatedInvoices();
+    const anticipated = await runInCronContext(() => generateAnticipatedInvoices());
     results.anticipatedInvoicesGenerated = anticipated.created;
     if (!anticipated.ok) results.anticipatedInvoicesError = anticipated.error;
 
     // Factures périodiques groupées (bimestrielle, trimestrielle, etc. — ex.
     // ASRO référencement 49/mois facturé tous les 2 mois = 98).
-    const grouped = await generateGroupedPeriodicInvoices();
+    const grouped = await runInCronContext(() => generateGroupedPeriodicInvoices());
     results.groupedPeriodicInvoicesGenerated = grouped.created;
     if (!grouped.ok) results.groupedPeriodicInvoicesError = grouped.error;
 
     // Factures à cycle décalé « du N au N » (ex. Roch SA, le 15 au 15).
-    const cycle = await generateCycleInvoices();
+    const cycle = await runInCronContext(() => generateCycleInvoices());
     results.cycleInvoicesGenerated = cycle.created;
     if (!cycle.ok) results.cycleInvoicesError = cycle.error;
 
     // 1ter-bis. Envoi AUTOMATIQUE : contrats opt-in (factureEnvoiAuto) → on
     // envoie direct les factures BROUILLON générées ci-dessus (PDF par email,
     // passage ENVOYEE). Ex. LocFactory 59/mois. Après génération, avant relances.
-    const autoSent = await autoSendDueClientInvoices();
+    const autoSent = await runInCronContext(() => autoSendDueClientInvoices());
     results.autoSentInvoices = autoSent.sent;
     if (autoSent.errors > 0) results.autoSentErrors = autoSent.errors;
     if (autoSent.detail && autoSent.detail.length > 0) {
@@ -115,7 +125,7 @@ async function handler(req: Request) {
 
     // 1quater. Relances "J+20" : rappel courtois pour les factures dont
     // l'échéance approche (≤ 10 j), avant le cap des 30 j / frais de rappel.
-    const reminders = await sendDueSoonReminders();
+    const reminders = await runInCronContext(() => sendDueSoonReminders());
     results.remindersSent = reminders.sent;
     if (reminders.errors > 0) results.remindersErrors = reminders.errors;
 

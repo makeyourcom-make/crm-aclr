@@ -102,34 +102,76 @@ function normalizeHeaders(
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/**
+ * Vérification de signature webhook au format Svix (utilisé par Resend).
+ * Contenu signé = `${svix-id}.${svix-timestamp}.${body}`. Le « Signing Secret »
+ * Resend a la forme `whsec_<base64>` ; la clé HMAC est ce base64 décodé. Le
+ * header `svix-signature` liste des entrées « v1,<base64> » séparées par des
+ * espaces : on accepte si l'une correspond (comparaison à temps constant). On
+ * rejette aussi un horodatage hors tolérance (anti-rejeu).
+ */
+function verifySvixSignature(
+  secret: string,
+  headers: Headers,
+  rawBody: string,
+): boolean {
+  const id = headers.get("svix-id") ?? headers.get("webhook-id");
+  const ts = headers.get("svix-timestamp") ?? headers.get("webhook-timestamp");
+  const sig = headers.get("svix-signature") ?? headers.get("webhook-signature");
+  if (!id || !ts || !sig) return false;
+
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum)) return false;
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - tsNum) > 5 * 60) return false; // tolérance ±5 min
+
+  const keyB64 = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+  let key: Buffer;
+  try {
+    key = Buffer.from(keyB64, "base64");
+  } catch {
+    return false;
+  }
+  if (key.length === 0) return false;
+
+  const expected = createHmac("sha256", key)
+    .update(`${id}.${ts}.${rawBody}`)
+    .digest("base64");
+  const expectedBuf = Buffer.from(expected);
+
+  for (const entry of sig.split(" ")) {
+    const comma = entry.indexOf(",");
+    const provided = comma >= 0 ? entry.slice(comma + 1) : entry;
+    const providedBuf = Buffer.from(provided);
+    if (
+      providedBuf.length === expectedBuf.length &&
+      timingSafeEqual(providedBuf, expectedBuf)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function POST(req: Request) {
-  // 1. Vérif signature (HMAC SHA-256) si secret configuré
+  // 1. Authentification du webhook — FAIL-CLOSED.
+  //    Sans RESEND_WEBHOOK_SECRET (le « Signing Secret » du webhook Resend,
+  //    format whsec_…), on REFUSE : sinon n'importe qui connaissant l'URL
+  //    pourrait injecter de faux e-mails entrants dans le CRM.
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   const rawBody = await req.text();
 
-  if (secret) {
-    const signature = req.headers.get("svix-signature") ?? req.headers.get("resend-signature");
-    const timestamp = req.headers.get("svix-timestamp");
-    if (!signature || !timestamp) {
-      console.warn("[resend-inbound] Missing webhook signature headers");
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    // Svix-style signature : "v1,<base64>"
-    const signedContent = `${timestamp}.${rawBody}`;
-    const expected = createHmac("sha256", secret).update(signedContent).digest("base64");
-    const sigPart = signature.split(",").pop() ?? "";
-    try {
-      if (
-        !timingSafeEqual(
-          Buffer.from(sigPart),
-          Buffer.from(expected),
-        )
-      ) {
-        return NextResponse.json({ error: "Bad signature" }, { status: 401 });
-      }
-    } catch {
-      return NextResponse.json({ error: "Bad signature format" }, { status: 401 });
-    }
+  if (!secret) {
+    console.error(
+      "[resend-inbound] RESEND_WEBHOOK_SECRET non configuré → requête refusée (fail-closed).",
+    );
+    return NextResponse.json(
+      { error: "Webhook secret not configured" },
+      { status: 503 },
+    );
+  }
+  if (!verifySvixSignature(secret, req.headers, rawBody)) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   let payload: ResendInboundPayload;
