@@ -7,7 +7,9 @@ import { createHash, randomBytes } from "node:crypto";
 
 import bcrypt from "bcryptjs";
 
+import { decryptPassword } from "@/lib/caldav";
 import { prisma } from "@/lib/db";
+import { verifyTotp } from "@/lib/totp";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 export const RESET_TTL_MS = 60 * 60 * 1000; // 1 heure
@@ -37,15 +39,19 @@ export function passwordIssue(plain: string): string | null {
 
 export type LoginResult =
   | { ok: true; id: string }
-  | { ok: false; reason: "invalid" | "locked" | "unverified" };
+  | {
+      ok: false;
+      reason: "invalid" | "locked" | "unverified" | "totp_required" | "totp_invalid";
+    };
 
 /**
- * Tente la connexion : lookup, verrou anti-brute-force, bcrypt, e-mail vérifié.
- * Ne révèle jamais si l'e-mail existe (réponse "invalid" générique).
+ * Tente la connexion : lookup, verrou anti-brute-force, bcrypt, e-mail vérifié,
+ * puis 2FA (TOTP) si activée. Ne révèle jamais si l'e-mail existe.
  */
 export async function attemptPortalLogin(
   emailRaw: string,
   password: string,
+  totp?: string,
 ): Promise<LoginResult> {
   const email = emailRaw.toLowerCase().trim();
   const acc = await prisma.clientAccount.findUnique({ where: { email } });
@@ -80,6 +86,33 @@ export async function attemptPortalLogin(
 
   if (!acc.emailVerified) {
     return { ok: false, reason: "unverified" };
+  }
+
+  // 2FA (TOTP) si activée : code de l'app OU code de secours (usage unique).
+  if (acc.totpEnabled && acc.totpSecretEnc) {
+    const code = (totp ?? "").trim();
+    if (!code) return { ok: false, reason: "totp_required" };
+    let ok2fa = false;
+    try {
+      ok2fa = verifyTotp(decryptPassword(acc.totpSecretEnc), code);
+    } catch {
+      ok2fa = false;
+    }
+    if (!ok2fa && acc.totpRecoveryCodes.length > 0) {
+      for (const hash of acc.totpRecoveryCodes) {
+        if (await bcrypt.compare(code, hash)) {
+          ok2fa = true;
+          await prisma.clientAccount.update({
+            where: { id: acc.id },
+            data: {
+              totpRecoveryCodes: acc.totpRecoveryCodes.filter((h) => h !== hash),
+            },
+          });
+          break;
+        }
+      }
+    }
+    if (!ok2fa) return { ok: false, reason: "totp_invalid" };
   }
 
   if (acc.failedLoginCount > 0 || acc.lockedUntil) {

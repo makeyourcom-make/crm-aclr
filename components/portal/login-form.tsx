@@ -12,6 +12,8 @@ const field =
 export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totp, setTotp] = useState("");
+  const [totpRequired, setTotpRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const sp = useSearchParams();
@@ -23,7 +25,12 @@ export function LoginForm() {
         e.preventDefault();
         setError(null);
         start(async () => {
-          const r = await portalLoginAction(email.trim(), password);
+          const r = await portalLoginAction(
+            email.trim(),
+            password,
+            totpRequired ? totp.trim() : undefined,
+          );
+          if (r?.totpRequired) setTotpRequired(true);
           if (r?.error) setError(r.error);
         });
       }}
@@ -53,6 +60,24 @@ export function LoginForm() {
         onChange={(e) => setPassword(e.target.value)}
         className={field}
       />
+      {totpRequired && (
+        <>
+          <label className="text-sm font-medium">Code de vérification</label>
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoFocus
+            value={totp}
+            onChange={(e) => setTotp(e.target.value)}
+            className={field}
+            placeholder="123456"
+          />
+          <p className="-mt-1 text-xs text-muted-foreground">
+            Code à 6 chiffres de votre application d&apos;authentification (ou un
+            code de secours).
+          </p>
+        </>
+      )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         type="submit"

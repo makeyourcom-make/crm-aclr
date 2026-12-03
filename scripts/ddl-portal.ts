@@ -51,6 +51,11 @@ async function main() {
     EXCEPTION WHEN duplicate_object THEN NULL; END $$;
   `);
 
+  // 2FA (TOTP) optionnelle pour le client (ajout 03.12.2026).
+  await prisma.$executeRawUnsafe(`ALTER TABLE "client_accounts" ADD COLUMN IF NOT EXISTS "totpSecretEnc" TEXT`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "client_accounts" ADD COLUMN IF NOT EXISTS "totpEnabled" BOOLEAN NOT NULL DEFAULT false`);
+  await prisma.$executeRawUnsafe(`ALTER TABLE "client_accounts" ADD COLUMN IF NOT EXISTS "totpRecoveryCodes" TEXT[] NOT NULL DEFAULT '{}'`);
+
   // ── resiliation_requests : demandes de résiliation du client ───────────
   await prisma.$executeRawUnsafe(`
     CREATE TABLE IF NOT EXISTS "resiliation_requests" (

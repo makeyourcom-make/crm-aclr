@@ -7,6 +7,10 @@
  */
 import { redirect } from "next/navigation";
 
+import bcrypt from "bcryptjs";
+import QRCode from "qrcode";
+
+import { decryptPassword, encryptPassword } from "@/lib/caldav";
 import { appBaseUrl } from "@/lib/google-calendar";
 import { sendMail } from "@/lib/mailer";
 import {
@@ -17,6 +21,12 @@ import {
   passwordIssue,
   RESET_TTL_MS,
 } from "@/lib/portal-auth";
+import {
+  generateRecoveryCodes,
+  generateTotpSecret,
+  otpauthUri,
+  verifyTotp,
+} from "@/lib/totp";
 import {
   createPortalSession,
   destroyPortalSession,
@@ -34,8 +44,9 @@ const PORTAL_FROM = "contact@makeyourcom.ch";
 export async function portalLoginAction(
   email: string,
   password: string,
-): Promise<{ error?: string }> {
-  const res = await attemptPortalLogin(email, password);
+  totp?: string,
+): Promise<{ error?: string; totpRequired?: boolean }> {
+  const res = await attemptPortalLogin(email, password, totp);
   if (!res.ok) {
     if (res.reason === "locked") {
       return {
@@ -46,10 +57,96 @@ export async function portalLoginAction(
     if (res.reason === "unverified") {
       return { error: "Votre compte n'est pas encore activé. Vérifiez votre e-mail d'invitation." };
     }
+    if (res.reason === "totp_required") {
+      return { totpRequired: true };
+    }
+    if (res.reason === "totp_invalid") {
+      return { error: "Code de vérification incorrect.", totpRequired: true };
+    }
     return { error: "E-mail ou mot de passe incorrect." };
   }
   await createPortalSession(res.id);
   redirect("/espace-client");
+}
+
+// ===========================================================================
+// 2FA (TOTP) — activation/désactivation par le client
+// ===========================================================================
+
+export async function startPortalTotpEnrollment(): Promise<{
+  error?: string;
+  secret?: string;
+  qrDataUrl?: string;
+}> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  const acc = await prisma.clientAccount.findUnique({
+    where: { id: client.id },
+    select: { totpEnabled: true },
+  });
+  if (acc?.totpEnabled) return { error: "La double authentification est déjà activée." };
+
+  const secret = generateTotpSecret();
+  await prisma.clientAccount.update({
+    where: { id: client.id },
+    data: { totpSecretEnc: encryptPassword(secret) },
+  });
+  const uri = otpauthUri(secret, client.email, "MakeYourCom Espace client");
+  const qrDataUrl = await QRCode.toDataURL(uri);
+  return { secret, qrDataUrl };
+}
+
+export async function confirmPortalTotpEnrollment(
+  code: string,
+): Promise<{ error?: string; recoveryCodes?: string[] }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  const acc = await prisma.clientAccount.findUnique({
+    where: { id: client.id },
+    select: { totpSecretEnc: true, totpEnabled: true },
+  });
+  if (!acc?.totpSecretEnc) return { error: "Générez d'abord le QR code." };
+  if (acc.totpEnabled) return { error: "La 2FA est déjà activée." };
+  if (!verifyTotp(decryptPassword(acc.totpSecretEnc), (code ?? "").trim())) {
+    return { error: "Code incorrect, réessayez." };
+  }
+  const recovery = generateRecoveryCodes(8);
+  const hashes = await Promise.all(recovery.map((c) => bcrypt.hash(c, 10)));
+  await prisma.clientAccount.update({
+    where: { id: client.id },
+    data: { totpEnabled: true, totpRecoveryCodes: hashes },
+  });
+  return { recoveryCodes: recovery };
+}
+
+export async function disablePortalTotp(
+  code: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  const acc = await prisma.clientAccount.findUnique({
+    where: { id: client.id },
+    select: { totpSecretEnc: true, totpEnabled: true, totpRecoveryCodes: true },
+  });
+  if (!acc?.totpEnabled || !acc.totpSecretEnc) {
+    return { error: "La 2FA n'est pas activée." };
+  }
+  const c = (code ?? "").trim();
+  let ok = verifyTotp(decryptPassword(acc.totpSecretEnc), c);
+  if (!ok) {
+    for (const h of acc.totpRecoveryCodes) {
+      if (await bcrypt.compare(c, h)) {
+        ok = true;
+        break;
+      }
+    }
+  }
+  if (!ok) return { error: "Code incorrect." };
+  await prisma.clientAccount.update({
+    where: { id: client.id },
+    data: { totpEnabled: false, totpSecretEnc: null, totpRecoveryCodes: [] },
+  });
+  return { ok: true };
 }
 
 export async function portalLogoutAction(): Promise<void> {

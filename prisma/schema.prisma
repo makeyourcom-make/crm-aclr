@@ -2212,6 +2212,12 @@ model ClientAccount {
   resetExpiresAt  DateTime?
   lastLoginAt     DateTime?
 
+  // 2FA (TOTP) optionnelle — même mécanique que User (secret chiffré AES-GCM,
+  // codes de secours hachés bcrypt).
+  totpSecretEnc     String?
+  totpEnabled       Boolean  @default(false)
+  totpRecoveryCodes String[]
+
   invitedBy   User?   @relation("ClientAccountInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
   invitedById String?
 
