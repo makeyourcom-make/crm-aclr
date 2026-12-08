@@ -91,19 +91,9 @@ self.addEventListener("notificationclick", (event) => {
         }),
       })
         .then((res) => {
-          if (res.ok) {
-            // Petit accusé visuel, auto-disparait.
-            return self.registration.showNotification(
-              action === "spam" ? "Classé en spam 🚫" : "Supprimé 🗑️",
-              {
-                body: "Traité depuis la notification.",
-                icon: "/icons/notif-icon.png",
-                badge: "/icons/notif-badge.png",
-                tag: (data.threadId ? `thread-${data.threadId}` : "push") + "-done",
-                silent: true,
-              },
-            );
-          }
+          // Succès : rien à afficher, la notification disparaît simplement
+          // (demande Arthur 08.12.2026 : pas de 2e notif de confirmation).
+          if (res.ok) return undefined;
           // Échec (session expirée, etc.) : on ouvre l'app pour le faire à la main.
           return self.clients.openWindow
             ? self.clients.openWindow(data.url || "/emails")
