@@ -391,18 +391,18 @@ export async function sendClientInvoiceByEmail(
 }
 
 /**
- * Relance automatique "J+20" — appelée par le cron nocturne.
+ * Relance automatique "J+30" — appelée par le cron nocturne.
  *
- * Pour chaque facture ENVOYEE (impayée) dont l'échéance approche (≤ 10 jours)
- * mais n'est PAS encore dépassée, on envoie UNE fois un email de rappel
- * courtois + PDF, pour inviter au règlement AVANT le cap des 30 jours et éviter
- * tout frais de rappel. L'échéance étant à 30 j, ce déclenchement correspond à
- * ~J+20 après l'émission.
+ * Pour chaque facture impayée (ENVOYEE ou EN_RETARD, sans date de paiement)
+ * réellement envoyée au client il y a 30 à 45 jours, on envoie UNE fois un
+ * email de rappel courtois + PDF. Jamais avant J+30 après l'envoi (décision
+ * Arthur du 08.12.2026 : à J+20, des clients ayant déjà payé recevaient le
+ * rappel avant que leur paiement soit pointé). Le nom du champ
+ * `rappelJ20EnvoyeLe` est historique.
  *
  * Idempotent : le champ `rappelJ20EnvoyeLe` empêche tout second envoi. Envoi
  * au nom de la commerciale assignée. Respecte EMAIL_MODE (dry-run tant que
- * ≠ live). Les factures DÉJÀ en retard (échéance passée) ne sont pas concernées
- * (elles relèvent d'une relance de retard, pas de ce rappel préventif).
+ * ≠ live). Au-delà de 45 jours, pas de rappel automatique (relance manuelle).
  */
 export async function sendDueSoonReminders(): Promise<{
   ok: boolean;
@@ -412,14 +412,25 @@ export async function sendDueSoonReminders(): Promise<{
   // Envoi d'e-mails clients en lot : cron ou admin uniquement.
   if (!isCronContext()) await requireAdmin();
   const now = new Date();
-  const horizon = new Date(now.getTime() + 10 * 86_400_000); // échéance ≤ 10 j
+  // Décision Arthur (08.12.2026) : jamais de rappel avant 30 jours pleins après
+  // l'envoi réel de la facture au client (à J+20, trop de clients avaient déjà
+  // payé sans que le paiement soit encore pointé dans le CRM). La borne basse
+  // (45 j) évite d'envoyer d'un coup des rappels sur de vieilles factures au
+  // moment du déploiement : une facture plus ancienne relève d'une relance de
+  // retard manuelle, pas de ce rappel automatique.
+  const RAPPEL_MIN_JOURS = 30;
+  const RAPPEL_MAX_JOURS = 45;
+  const envoyeeAvant = new Date(now.getTime() - RAPPEL_MIN_JOURS * 86_400_000);
+  const envoyeeApres = new Date(now.getTime() - RAPPEL_MAX_JOURS * 86_400_000);
 
   const invoices = await prisma.clientInvoice.findMany({
     where: {
-      statut: "ENVOYEE",
-      envoiClientLe: { not: null }, // uniquement les factures réellement envoyées
+      // À J+30 l'échéance est en général atteinte : le cron a pu basculer la
+      // facture en EN_RETARD, elle reste donc éligible tant qu'elle est impayée.
+      statut: { in: ["ENVOYEE", "EN_RETARD"] },
+      datePaiement: null,
+      envoiClientLe: { not: null, lte: envoyeeAvant, gte: envoyeeApres },
       rappelJ20EnvoyeLe: null,
-      dateEcheance: { gte: now, lte: horizon },
       contract: { prospect: { email: { not: null } } },
     },
     select: {
@@ -489,13 +500,13 @@ export async function sendDueSoonReminders(): Promise<{
         inv.devise;
 
       const greeting = prenom ? `Bonjour ${prenom},` : "Bonjour,";
-      const subject = `Rappel - facture ${inv.numero} à échéance le ${echeanceStr}`;
+      const subject = `Rappel - facture ${inv.numero}`;
       const text = [
         greeting,
         "",
-        `Nous nous permettons un petit rappel concernant la facture ${inv.numero}, d'un montant de ${totalLabel}, dont l'échéance est fixée au ${echeanceStr}.`,
+        `Nous nous permettons un petit rappel concernant la facture ${inv.numero}, d'un montant de ${totalLabel}, arrivée à échéance le ${echeanceStr}.`,
         "",
-        `Sauf erreur de notre part, son règlement ne nous est pas encore parvenu. Afin d'éviter tout frais de rappel, nous vous invitons à procéder au paiement avant cette date.`,
+        `Sauf erreur de notre part, son règlement ne nous est pas encore parvenu. Nous vous remercions de bien vouloir procéder au paiement dès que possible.`,
         "",
         `Le règlement peut être effectué par virement bancaire (coordonnées en bas du PDF ci-joint) ou via le QR-bill suisse. Si le paiement a déjà été effectué entre-temps, merci de ne pas tenir compte de ce message.`,
         "",
@@ -577,7 +588,7 @@ export async function sendDueSoonReminders(): Promise<{
             userId: inv.contract.assigneAId,
             type: "EMAIL_ENVOYE",
             date: new Date(),
-            sujet: `Relance J+20 - facture ${inv.numero}`,
+            sujet: `Relance J+30 - facture ${inv.numero}`,
             contenu: `Relance automatique (échéance ${echeanceStr}) envoyée à ${email} pour la facture ${inv.numero} (${totalLabel}).`,
             statut: "FAIT",
             emailId: emailRec.id,
