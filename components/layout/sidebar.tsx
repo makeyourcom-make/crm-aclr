@@ -153,6 +153,8 @@ function SidebarLink({
     <li>
       <Link
         href={item.href}
+        target={item.external ? "_blank" : undefined}
+        rel={item.external ? "noopener noreferrer" : undefined}
         onClick={onClick}
         aria-current={isActive ? "page" : undefined}
         className={cn(
@@ -170,6 +172,15 @@ function SidebarLink({
           )}
         />
         <span className="flex-1 truncate">{label}</span>
+        {item.external && (
+          <>
+            <Icon
+              name="ExternalLink"
+              className="size-3.5 shrink-0 text-navy-400 group-hover/link:text-white"
+            />
+            <span className="sr-only">(nouvel onglet)</span>
+          </>
+        )}
         {hasBadge && (
           <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-coral-600 px-1.5 text-[11px] font-extrabold text-white tabular-nums">
             {badge > 99 ? "99+" : badge}

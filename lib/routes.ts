@@ -42,6 +42,8 @@ export interface RouteDef {
   commercialOnly?: boolean;
   /** Préfixe d'URL qui active l'entrée du menu (si différent de `href`). */
   matchPrefix?: string;
+  /** Application externe (URL absolue) : s'ouvre dans un nouvel onglet. */
+  external?: boolean;
   /** Raccourci clavier `g x` après `g` initial (single letter ou string). */
   kbd?: string;
 }
@@ -129,6 +131,15 @@ export const ROUTES: RouteDef[] = [
   },
 
   // ---- LIVRER ----
+  {
+    // Make Your Com Planner : application séparée, accessible à toute l'équipe.
+    href: "https://planner.makeyourcom.ch/",
+    label: "Planner",
+    icon: "CalendarDays",
+    group: "livrer",
+    etape: 99,
+    external: true,
+  },
   {
     // S'ouvre sur le Planning ; reste actif sur tout /dossiers (kanban, document).
     href: "/dossiers/planning",
