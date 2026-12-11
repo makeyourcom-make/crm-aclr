@@ -279,6 +279,10 @@ export async function processAnnualContractAnniversaries(): Promise<
     where: {
       statut: "ACTIF",
       montantMensuel: { equals: 0 },
+      // Les contrats à date de renouvellement fixe (renouvellementAnnuelLe)
+      // sont facturés par generateDueClientInvoices : on les exclut ici, sinon
+      // deux factures annuelles partent la même année (ex. 09.10 + 15.10).
+      renouvellementAnnuelLe: null,
     },
     include: {
       prospect: { select: { raisonSociale: true } },
