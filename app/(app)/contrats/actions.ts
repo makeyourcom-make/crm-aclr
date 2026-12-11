@@ -2985,6 +2985,8 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
       select: {
         id: true,
         dateDebut: true,
+        dureeMois: true,
+        reconductible: true,
         devise: true,
         facturationReprendLe: true,
         facturationPeriodiciteMois: true,
@@ -3014,6 +3016,9 @@ export async function generateGroupedPeriodicInvoices(): Promise<{
         (floorMonth.getMonth() - c.dateDebut.getMonth());
       if (monthsSinceStart < 0) continue; // pas encore commencé
       if (monthsSinceStart % n !== 0) continue; // pas un mois-frontière
+      // Contrat non reconduit : rien au-delà de sa durée ferme (ex. LaPochette,
+      // 6 mois août 2026 - janvier 2027, pas de renouvellement).
+      if (c.reconductible === false && monthsSinceStart >= c.dureeMois) continue;
 
       const periodStart = firstOfMonthUTC(floorMonth);
       const periodeFin = new Date(
