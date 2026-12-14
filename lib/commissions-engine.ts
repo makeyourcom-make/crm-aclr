@@ -286,6 +286,7 @@ export async function processAnnualContractAnniversaries(): Promise<
     },
     include: {
       prospect: { select: { raisonSociale: true } },
+      products: { select: { type: true } },
       clientInvoices: {
         where: { total: { gt: 0 } }, // exclut les avoirs
         orderBy: { dateEmission: "desc" },
@@ -310,6 +311,11 @@ export async function processAnnualContractAnniversaries(): Promise<
 
   for (const c of contracts) {
     if (c.clientInvoices.length === 0) continue;
+    // Prestation unique (tous les produits ONE_SHOT, ex. Fiche Google) : payée
+    // une fois, jamais refacturée chaque année.
+    if (c.products.length > 0 && c.products.every((p) => p.type === "ONE_SHOT")) {
+      continue;
+    }
     const lastFact = c.clientInvoices[0];
 
     // Date attendue de la prochaine facture annuelle
