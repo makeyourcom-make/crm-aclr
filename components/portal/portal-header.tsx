@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { portalLogoutAction } from "@/app/(portail)/espace-client/actions";
 
-type Tab = "contrat" | "factures" | "coordonnees" | "securite";
+type Tab = "contrat" | "rapports" | "factures" | "coordonnees" | "securite";
 
 export function PortalHeader({
   raisonSociale,
@@ -48,6 +48,7 @@ export function PortalHeader({
       </header>
       <nav className="flex flex-wrap gap-2 text-sm">
         {tab("/espace-client", "contrat", "Mon contrat")}
+        {tab("/espace-client/rapports", "rapports", "Mes rapports")}
         {tab("/espace-client/factures", "factures", "Mes factures")}
         {tab("/espace-client/coordonnees", "coordonnees", "Mes coordonnées")}
         {tab("/espace-client/securite", "securite", "Sécurité")}

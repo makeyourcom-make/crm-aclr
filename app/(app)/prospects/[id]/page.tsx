@@ -5,6 +5,7 @@ import {
   type PortalStatus,
 } from "@/components/portal/admin-portal-access";
 import { ProspectFicheView } from "@/components/prospects/prospect-fiche-view";
+import { ProspectReports } from "@/components/rapports/prospect-reports";
 import { prisma } from "@/lib/db";
 import { loadProspectFiche } from "@/lib/queries/prospects-pages";
 import { requireUser } from "@/lib/session";
@@ -51,6 +52,34 @@ export default async function ProspectDetailPage({ params }: PageProps) {
     portal = { status, email: acc?.email ?? prospect?.email ?? null };
   }
 
+  // Rapports clients : affichés aux clients signés (un contrat existe).
+  const [reports, contractCount, acc2, pInfo] = await Promise.all([
+    prisma.clientReport.findMany({
+      where: { prospectId: id },
+      orderBy: [{ periode: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        service: true,
+        periode: true,
+        titre: true,
+        resume: true,
+        fileUrl: true,
+        fileName: true,
+        notifieLe: true,
+        publiePar: { select: { name: true } },
+      },
+    }),
+    prisma.contract.count({ where: { prospectId: id, statut: { in: ["ACTIF", "SUSPENDU"] } } }),
+    prisma.clientAccount.findUnique({
+      where: { prospectId: id },
+      select: { isActive: true, passwordHash: true },
+    }),
+    prisma.prospect.findUnique({ where: { id }, select: { raisonSociale: true } }),
+  ]);
+  const showReports = contractCount > 0 || reports.length > 0;
+  const now = new Date();
+  const defaultMois = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
   return (
     <>
       <ProspectFicheView
@@ -58,6 +87,27 @@ export default async function ProspectDetailPage({ params }: PageProps) {
         user={{ id: user.id, role: user.role }}
         nowMs={data.nowMs}
       />
+      {showReports && (
+        <div className="mx-auto w-full max-w-5xl px-4 pb-6 md:px-6">
+          <ProspectReports
+            prospectId={id}
+            client={pInfo?.raisonSociale ?? "Le client"}
+            defaultMois={defaultMois}
+            hasPortalAccount={!!(acc2?.isActive && acc2.passwordHash)}
+            reports={reports.map((r) => ({
+              id: r.id,
+              service: r.service,
+              periode: r.periode.toISOString(),
+              titre: r.titre,
+              resume: r.resume,
+              fileUrl: r.fileUrl,
+              fileName: r.fileName,
+              notifie: !!r.notifieLe,
+              publiePar: r.publiePar.name ?? "l'équipe",
+            }))}
+          />
+        </div>
+      )}
       {portal && (
         <div className="mx-auto w-full max-w-5xl px-4 pb-10 md:px-6">
           <AdminPortalAccess

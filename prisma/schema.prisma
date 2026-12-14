@@ -439,6 +439,7 @@ model User {
   dossierUpdates     DossierUpdate[]
   documents          Document[]
   clientAccountsInvited ClientAccount[]      @relation("ClientAccountInvitedBy")
+  clientReportsPublies  ClientReport[]       @relation("ClientReportPubliePar")
   resiliationsTraitees  ResiliationRequest[] @relation("ResiliationTraiteePar")
   clientMessagesTraites ClientMessage[]      @relation("ClientMessageTraitePar")
 
@@ -871,6 +872,7 @@ model Prospect {
 
   // Espace client (portail)
   clientAccount       ClientAccount?
+  clientReports       ClientReport[]
   resiliationRequests ResiliationRequest[]
   clientMessages      ClientMessage[]
 
@@ -2176,6 +2178,8 @@ model PlanningTache {
   faitLe DateTime?
   notes  String?             @db.Text
 
+  clientReport ClientReport?
+
   @@unique([regleId, cle])
   @@index([ownerId, date])
   @@index([assigneeId, date])
@@ -2296,4 +2300,40 @@ model ClientMessage {
 enum ClientMessageStatut {
   EN_ATTENTE
   TRAITE
+}
+
+/// Rapport publié dans l'espace client (SEO, Google Ads, réseaux sociaux…).
+/// Créé par l'équipe, depuis la tâche de rapport du planning ou la fiche
+/// entreprise. Table créée par scripts/ddl-client-reports.ts (jamais db push).
+model ClientReport {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  prospectId String
+
+  /// SEO | ADS | RS | SITE | CMO
+  service String
+  /// 1er jour du mois couvert par le rapport.
+  periode DateTime
+  titre   String
+  /// Points clés (une ligne par point), affichés au client.
+  resume  String? @db.Text
+
+  fileUrl  String?
+  fileName String?
+  fileSize Int?
+
+  publiePar   User   @relation("ClientReportPubliePar", fields: [publieParId], references: [id], onDelete: Restrict)
+  publieParId String
+
+  planningTache   PlanningTache? @relation(fields: [planningTacheId], references: [id], onDelete: SetNull)
+  planningTacheId String?        @unique
+
+  /// Date d'envoi de l'e-mail « nouveau rapport » au client (null = pas prévenu).
+  notifieLe DateTime?
+
+  @@index([prospectId, service, periode])
+  @@map("client_reports")
 }
