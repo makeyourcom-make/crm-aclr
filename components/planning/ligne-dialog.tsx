@@ -5,7 +5,7 @@
  * fenêtre ou date fixe, durée, activation), ajout d'une récurrence ou d'une
  * tâche ponctuelle, frais pub ADS, retrait du service.
  */
-import { CalendarPlus, Repeat, X } from "lucide-react";
+import { CalendarPlus, Repeat, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +15,7 @@ import {
   createRegle,
   createTacheManuelle,
   deleteRegle,
+  desactiverRegle,
   retirerLigne,
   setFraisPubAvances,
   updateRegle,
@@ -196,12 +197,14 @@ export function LigneDialog({
               raison={raisonAuto(r)}
               pending={pending}
               onSave={(d) => run(() => updateRegle(r.id, payload(d)), "Récurrence mise à jour.")}
+              onDisable={() => run(() => desactiverRegle(r.id), "Récurrence désactivée.")}
               onDelete={() => {
-                const msg =
-                  r.code === "CUSTOM"
-                    ? "Supprimer cette récurrence et ses tâches à venir ?"
-                    : "Désactiver cette règle de base ? (réactivable ici)";
-                if (confirm(msg)) run(() => deleteRegle(r.id), "Récurrence retirée.");
+                if (
+                  confirm(
+                    `Supprimer définitivement « ${r.titre} » pour ${ligne.client} ? Ses tâches à venir non commencées sont supprimées. Celles déjà faites ou en cours restent.`,
+                  )
+                )
+                  run(() => deleteRegle(r.id), "Récurrence supprimée.");
               }}
             />
           ))}
@@ -348,12 +351,14 @@ function RegleRow({
   raison,
   pending,
   onSave,
+  onDisable,
   onDelete,
 }: {
   regle: PlanningRegleDTO;
   raison: string | null;
   pending: boolean;
   onSave: (d: Draft) => void;
+  onDisable: () => void;
   onDelete: () => void;
 }) {
   const [edit, setEdit] = useState<Draft | null>(null);
@@ -415,21 +420,32 @@ function RegleRow({
         <Button variant="outline" size="sm" onClick={() => setEdit(draftOf(regle))}>
           Modifier
         </Button>
-        {regle.actif || regle.code === "CUSTOM" ? (
+        {regle.actif ? (
           <Button
             variant="ghost"
             size="sm"
             className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
             disabled={pending}
-            onClick={onDelete}
+            onClick={onDisable}
           >
-            {regle.code === "CUSTOM" ? "Supprimer" : "Désactiver"}
+            Désactiver
           </Button>
         ) : (
           <Button variant="ghost" size="sm" disabled={pending} onClick={() => onSave({ ...draftOf(regle), actif: true })}>
             Réactiver
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-muted-foreground hover:bg-alert-50 hover:text-alert-700"
+          disabled={pending}
+          aria-label={`Supprimer la récurrence « ${regle.titre} »`}
+          title="Supprimer"
+          onClick={onDelete}
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );

@@ -219,19 +219,32 @@ export async function createRegle(ligneId: string, input: unknown): Promise<Resu
   return { ok: true };
 }
 
+/** Met une récurrence en pause : elle reste listée et réactivable. */
+export async function desactiverRegle(id: string): Promise<Result> {
+  const r = await prisma.planningRegle.findUnique({
+    where: { id },
+    select: { ligne: { select: { ownerId: true } } },
+  });
+  if (!r || !(await canAccess(r.ligne.ownerId))) return { ok: false, error: "Accès refusé." };
+  await setRegleActif(id, false);
+  done();
+  return { ok: true };
+}
+
+/**
+ * Supprime définitivement une récurrence (de base ou perso) et ses tâches à
+ * venir non commencées. Les tâches passées, faites ou en cours sont conservées
+ * (leur regleId passe à null). Une règle de base supprimée n'est pas recréée
+ * par la synchro : createLigne ne pose les modèles que sur une ligne vide.
+ */
 export async function deleteRegle(id: string): Promise<Result> {
   const r = await prisma.planningRegle.findUnique({
     where: { id },
-    select: { code: true, ligne: { select: { ownerId: true } } },
+    select: { ligne: { select: { ownerId: true } } },
   });
   if (!r || !(await canAccess(r.ligne.ownerId))) return { ok: false, error: "Accès refusé." };
   await deleteFutureGenerated([id]);
-  if (r.code === "CUSTOM") {
-    await prisma.planningRegle.delete({ where: { id } });
-  } else {
-    // Règle de base : désactivée (réactivable), jamais supprimée.
-    await setRegleActif(id, false);
-  }
+  await prisma.planningRegle.delete({ where: { id } });
   done();
   return { ok: true };
 }
