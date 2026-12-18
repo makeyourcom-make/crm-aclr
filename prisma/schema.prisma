@@ -1522,6 +1522,11 @@ model Email {
   supprime    Boolean   @default(false)
   supprimeeLe DateTime?
 
+  /// Marqué « traité » (bouton Traité) : le mail peut rester dans la boîte de
+  /// réception. Sert au temps de traitement moyen. Colonne ajoutée par DDL
+  /// (scripts/ddl-email-traite.ts).
+  traiteLe DateTime?
+
   templateUtilise   EmailTemplate? @relation(fields: [templateUtiliseId], references: [id], onDelete: SetNull)
   templateUtiliseId String?
 

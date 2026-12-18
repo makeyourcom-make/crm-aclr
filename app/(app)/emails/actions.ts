@@ -1282,6 +1282,36 @@ export async function setEmailArchive(
 }
 
 /**
+ * Marque (ou démarque) une conversation comme TRAITÉE sans la sortir de la
+ * boîte de réception : pose `traiteLe` sur ses mails reçus et les passe en lus.
+ * Un nouveau mail reçu ensuite dans le fil n'est pas traité (traiteLe null).
+ */
+export async function setThreadTraite(
+  threadId: string,
+  traite: boolean,
+): Promise<{ ok: boolean; error?: string }> {
+  const user = await requireUser();
+  const now = new Date();
+  if (traite) {
+    await prisma.email.updateMany({
+      where: { threadId, userId: user.id, direction: "ENTRANT", traiteLe: null },
+      data: { traiteLe: now },
+    });
+    await prisma.email.updateMany({
+      where: { threadId, userId: user.id, direction: "ENTRANT", lu: false },
+      data: { lu: true, luALe: now },
+    });
+  } else {
+    await prisma.email.updateMany({
+      where: { threadId, userId: user.id, direction: "ENTRANT" },
+      data: { traiteLe: null },
+    });
+  }
+  revalidatePath("/emails");
+  return { ok: true };
+}
+
+/**
  * Archive tous les mails d'un thread en une fois.
  */
 export async function archiveThread(

@@ -12,8 +12,9 @@
  *                         périmètre que la jauge « Inbox zéro ») et
  *                         mails reçus lus aujourd'hui (`luALe`)
  *  - temps de traitement: délai entre la réception d'un mail et sa sortie de
- *                         la boîte (archivé, supprimé) ou ma première réponse
- *                         dans le fil, au premier des trois (30 jours)
+ *                         la boîte (archivé, supprimé), son marquage « Traité »
+ *                         ou ma première réponse dans le fil, au premier des
+ *                         quatre (30 jours)
  * Jours découpés en fuseau Europe/Zurich (dates stockées en UTC).
  *
  * Pas de `"use server"` : module importé par les pages serveur uniquement.
@@ -407,8 +408,8 @@ export async function getMailStats(userId: string): Promise<MailStats> {
   const mine = repliesFor(userId);
 
   // --- Temps de traitement (30 jours) ----------------------------------------
-  // Un mail reçu est « traité » au PREMIER de : archivé, mis à la corbeille, ou
-  // ma première réponse dans le fil. Spams exclus ; mails encore en attente non
+  // Un mail reçu est « traité » au PREMIER de : archivé, mis à la corbeille,
+  // bouton Traité, ou ma première réponse dans le fil. Spams exclus ; mails encore en attente non
   // comptés (pas de délai connu).
   const start30 = new Date(nowMs - 30 * DAY_MS);
   const inbound30 = await prisma.email.findMany({
@@ -418,7 +419,7 @@ export async function getMailStats(userId: string): Promise<MailStats> {
       createdAt: { gte: start30 },
       NOT: { labels: { has: SPAM_LABEL } },
     },
-    select: { threadId: true, createdAt: true, archiveALe: true, supprimeeLe: true },
+    select: { threadId: true, createdAt: true, archiveALe: true, supprimeeLe: true, traiteLe: true },
   });
   const replies30 = inbound30.length
     ? await prisma.email.findMany({
@@ -444,6 +445,7 @@ export async function getMailStats(userId: string): Promise<MailStats> {
     const candidats = [
       m.archiveALe?.getTime(),
       m.supprimeeLe?.getTime(),
+      m.traiteLe?.getTime(),
       ...(replyTimes.get(m.threadId) ?? []).filter((t) => t > recu),
     ].filter((t): t is number => t != null && t >= recu);
     if (candidats.length) delays.push((Math.min(...candidats) - recu) / 60_000);

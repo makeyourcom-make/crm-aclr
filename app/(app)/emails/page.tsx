@@ -124,6 +124,7 @@ export default async function EmailsPage() {
     lu: e.lu,
     labels: e.labels,
     resendInboundId: e.resendInboundId,
+    traiteLe: e.traiteLe ? e.traiteLe.toISOString() : null,
     prospect: e.prospect
       ? {
           id: e.prospect.id,

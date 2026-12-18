@@ -29,6 +29,7 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
   Download,
@@ -80,6 +81,7 @@ import {
   searchProspectsForAttach,
   sendDraft,
   setEmailArchive,
+  setThreadTraite,
 } from "@/app/(app)/emails/actions";
 import { createProspectQuick } from "@/app/(app)/prospects/actions";
 import { EmptyState } from "@/components/arena/empty-state";
@@ -186,10 +188,18 @@ export interface InboxEmail {
   lu: boolean;
   labels: string[];
   resendInboundId: string | null;
+  /** Marqué « Traité » (ISO), null sinon. */
+  traiteLe?: string | null;
   prospect: InboxProspect | null;
   collaborateur: { id: string; name: string } | null;
   user: { name: string } | null;
   attachments: InboxAttachment[];
+}
+
+/** Conversation traitée : tous ses mails reçus portent `traiteLe`. */
+function isThreadTraite(msgs: InboxEmail[]): boolean {
+  const recus = msgs.filter((m) => m.direction === "ENTRANT");
+  return recus.length > 0 && recus.every((m) => !!m.traiteLe);
 }
 
 /** Vrai brouillon = enregistré volontairement (pas un mail dry-run). */
@@ -1615,6 +1625,12 @@ function ThreadListItem({
                 <span className="truncate">{prospect.raisonSociale}</span>
               </span>
             )}
+            {isThreadTraite(thread.msgs) && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-win-50 px-2 py-0.5 text-[11px] font-bold text-win-700">
+                <CheckCheck className="size-3" aria-hidden="true" />
+                Traité
+              </span>
+            )}
             {isLead && (
               <span className="rounded-full border border-dashed border-coral-400 bg-coral-50 px-2 py-0.5 text-[11px] font-bold text-coral-600">
                 Lead à capter
@@ -2272,6 +2288,19 @@ function ThreadDetail({
     });
   };
 
+  const traite = isThreadTraite(thread.msgs);
+  const handleTraiteThread = () => {
+    startTransition(async () => {
+      const res = await setThreadTraite(thread.threadId, !traite);
+      if (!res.ok) {
+        toast.error(uiText(res.error, "Échec."));
+        return;
+      }
+      toast.success(traite ? "Conversation remise à traiter." : "Conversation marquée traitée.");
+      router.refresh();
+    });
+  };
+
   const handleUnarchiveThread = () => {
     startTransition(async () => {
       for (const m of thread.msgs) {
@@ -2361,6 +2390,20 @@ function ThreadDetail({
                 <Forward aria-hidden="true" />
                 Transférer
               </Button>
+              {hasInbound && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={handleTraiteThread}
+                  aria-pressed={traite}
+                  className={traite ? "border-win-500 bg-win-50 text-win-700 hover:bg-win-50" : undefined}
+                  title={traite ? "Cliquer pour remettre à traiter" : "Marquer traité sans archiver"}
+                >
+                  <CheckCheck aria-hidden="true" />
+                  {traite ? "Traité" : "Marquer traité"}
+                </Button>
+              )}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {inArchive ? (
