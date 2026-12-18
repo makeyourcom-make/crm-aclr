@@ -248,6 +248,8 @@ interface InboxViewProps {
   unreadInbox?: number;
   /** Mails reçus lus aujourd'hui (jauge Inbox zéro). */
   treatedToday?: number;
+  /** Temps de traitement des mails reçus (30 jours, minutes). */
+  treatTime?: { avg: number | null; median: number | null; n: number };
   /** Résumé des filtres anti-spam (règles actives, mails bloqués). */
   spamSummary?: { active: number; blocked: number };
 }
@@ -309,6 +311,7 @@ export function InboxView({
   nowMs,
   unreadInbox,
   treatedToday = 0,
+  treatTime,
   spamSummary,
 }: InboxViewProps) {
   const router = useRouter();
@@ -898,6 +901,7 @@ export function InboxView({
           <InboxZeroCard
             unread={unreadNow}
             treated={treatedNow}
+            treatTime={treatTime}
             className="lg:w-[300px] lg:shrink-0 xl:w-auto"
           />
 
@@ -1223,10 +1227,12 @@ export function InboxView({
 function InboxZeroCard({
   unread,
   treated,
+  treatTime,
   className,
 }: {
   unread: number;
   treated: number;
+  treatTime?: { avg: number | null; median: number | null; n: number };
   className?: string;
 }) {
   const done = unread === 0;
@@ -1279,8 +1285,31 @@ function InboxZeroCard({
       >
         {message}
       </p>
+      {treatTime && treatTime.avg != null && (
+        <div className="border-t border-border pt-2.5">
+          <p className="text-xs font-semibold text-muted-foreground">Temps de traitement moyen</p>
+          <p className="score-number text-[22px] text-foreground">{fmtDelai(treatTime.avg)}</p>
+          <p className="text-xs text-muted-foreground">
+            {treatTime.median != null && <>Médiane {fmtDelai(treatTime.median)} · </>}
+            {treatTime.n} mail{treatTime.n > 1 ? "s" : ""} sur 30 jours
+          </p>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Délai lisible : « 45 min », « 3 h 20 », « 2 j 4 h ». */
+function fmtDelai(min: number): string {
+  if (min < 60) return `${Math.max(1, Math.round(min))} min`;
+  if (min < 24 * 60) {
+    const h = Math.floor(min / 60);
+    const m = Math.round(min % 60);
+    return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
+  }
+  const j = Math.floor(min / 1440);
+  const h = Math.round((min % 1440) / 60);
+  return h ? `${j} j ${h} h` : `${j} j`;
 }
 
 function RadarCard({ item, onGo }: { item: RadarItem; onGo: () => void }) {

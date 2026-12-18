@@ -11,6 +11,9 @@
  *  - inbox zéro         : non lus de la boîte (hors archivés / corbeille, même
  *                         périmètre que la jauge « Inbox zéro ») et
  *                         mails reçus lus aujourd'hui (`luALe`)
+ *  - temps de traitement: délai entre la réception d'un mail et sa sortie de
+ *                         la boîte (archivé, supprimé) ou ma première réponse
+ *                         dans le fil, au premier des trois (30 jours)
  * Jours découpés en fuseau Europe/Zurich (dates stockées en UTC).
  *
  * Pas de `"use server"` : module importé par les pages serveur uniquement.
@@ -130,6 +133,11 @@ export interface MailStats {
   unreadInbox: number;
   /** Mails reçus lus aujourd'hui. */
   treatedToday: number;
+  /** Temps de traitement moyen / médian (minutes) des mails reçus sur 30 jours. */
+  avgTreatMinutes: number | null;
+  medianTreatMinutes: number | null;
+  /** Nombre de mails traités pris en compte (30 jours). */
+  treated30d: number;
   delivery: { sent: number; delivered: number; pending: number; failed: number };
   bounces: MailBounce[];
   leaderboard: MailLeaderboardEntry[];
@@ -398,6 +406,54 @@ export async function getMailStats(userId: string): Promise<MailStats> {
 
   const mine = repliesFor(userId);
 
+  // --- Temps de traitement (30 jours) ----------------------------------------
+  // Un mail reçu est « traité » au PREMIER de : archivé, mis à la corbeille, ou
+  // ma première réponse dans le fil. Spams exclus ; mails encore en attente non
+  // comptés (pas de délai connu).
+  const start30 = new Date(nowMs - 30 * DAY_MS);
+  const inbound30 = await prisma.email.findMany({
+    where: {
+      userId,
+      direction: "ENTRANT",
+      createdAt: { gte: start30 },
+      NOT: { labels: { has: SPAM_LABEL } },
+    },
+    select: { threadId: true, createdAt: true, archiveALe: true, supprimeeLe: true },
+  });
+  const replies30 = inbound30.length
+    ? await prisma.email.findMany({
+        where: {
+          userId,
+          direction: "SORTANT",
+          threadId: { in: [...new Set(inbound30.map((m) => m.threadId))] },
+          createdAt: { gte: start30 },
+          NOT: [{ labels: { has: DRAFT_LABEL } }, { labels: { has: SPAM_LABEL } }],
+        },
+        select: { threadId: true, createdAt: true, envoyeLe: true },
+      })
+    : [];
+  const replyTimes = new Map<string, number[]>();
+  for (const r of replies30) {
+    const list = replyTimes.get(r.threadId) ?? [];
+    list.push(at(r));
+    replyTimes.set(r.threadId, list);
+  }
+  const delays: number[] = [];
+  for (const m of inbound30) {
+    const recu = m.createdAt.getTime();
+    const candidats = [
+      m.archiveALe?.getTime(),
+      m.supprimeeLe?.getTime(),
+      ...(replyTimes.get(m.threadId) ?? []).filter((t) => t > recu),
+    ].filter((t): t is number => t != null && t >= recu);
+    if (candidats.length) delays.push((Math.min(...candidats) - recu) / 60_000);
+  }
+  delays.sort((a, b) => a - b);
+  const avgTreatMinutes = delays.length
+    ? Math.round(delays.reduce((s, x) => s + x, 0) / delays.length)
+    : null;
+  const medianTreatMinutes = delays.length ? Math.round(delays[delays.length >> 1]) : null;
+
   return {
     target,
     sentToday,
@@ -413,6 +469,9 @@ export async function getMailStats(userId: string): Promise<MailStats> {
     answered7d,
     unreadInbox,
     treatedToday,
+    avgTreatMinutes,
+    medianTreatMinutes,
+    treated30d: delays.length,
     delivery,
     bounces: bouncedRows.map((b) => ({
       id: b.id,

@@ -203,6 +203,11 @@ export default async function EmailsPage() {
           nowMs={nowMs}
           unreadInbox={stats?.unreadInbox}
           treatedToday={stats?.treatedToday}
+          treatTime={
+            stats
+              ? { avg: stats.avgTreatMinutes, median: stats.medianTreatMinutes, n: stats.treated30d }
+              : undefined
+          }
           spamSummary={{ active: spam.active, blocked: spam.blocked }}
         />
 
