@@ -1,6 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+/**
+ * Tout lien d'un mail s'ouvre dans un NOUVEL onglet. Sans ça, un clic ouvre la
+ * page DANS l'iframe : les sites qui refusent d'être affichés en cadre (MYC
+ * Planner, Google, banques…) montrent alors une page d'erreur grise (signalé
+ * par Arthur le 18.12.2026, liens des alertes du Planner).
+ */
+function withBlankTarget(html: string): string {
+  const base = '<base target="_blank">';
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + base);
+  return base + html;
+}
 
 /**
  * Corps HTML d'un email, isolé dans une iframe dont la HAUTEUR SUIT LE CONTENU.
@@ -28,6 +40,7 @@ export function EmailHtmlFrame({
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(320);
+  const doc = useMemo(() => withBlankTarget(html), [html]);
 
   useEffect(() => {
     const el = ref.current;
@@ -48,6 +61,12 @@ export function EmailHtmlFrame({
 
     const onLoad = () => {
       measure();
+      // Liens à cible explicite (_self, _top, _parent) : forcés aussi en nouvel
+      // onglet, sans accès de la page ouverte vers le CRM.
+      el.contentDocument?.querySelectorAll("a[href]").forEach((a) => {
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+      });
       // Les images se chargent APRÈS le load et rallongent le document.
       const doc = el.contentDocument;
       if (doc?.body && typeof ResizeObserver !== "undefined") {
@@ -68,7 +87,7 @@ export function EmailHtmlFrame({
   return (
     <iframe
       ref={ref}
-      srcDoc={html}
+      srcDoc={doc}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       style={{ height }}
       className={className ?? "w-full rounded border border-border bg-white"}
