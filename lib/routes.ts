@@ -73,6 +73,17 @@ export const ROUTES: RouteDef[] = [
     kbd: "d",
   },
   {
+    // Vue 360 de direction : priorités du jour, argent, contrats, clients,
+    // production, commercial.
+    href: "/cockpit",
+    label: "Cockpit",
+    icon: "Gauge",
+    group: "jouer",
+    etape: 1,
+    adminOnly: true,
+    kbd: "k",
+  },
+  {
     href: "/aujourd-hui",
     label: "Ma journée",
     icon: "Target",
