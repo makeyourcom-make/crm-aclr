@@ -18,10 +18,11 @@ export function PortalHeader({
   const tab = (href: string, key: Tab, label: string) => (
     <Link
       href={href}
+      aria-current={key === active ? "page" : undefined}
       className={
         key === active
-          ? "rounded-full bg-foreground px-3 py-1 font-medium text-background"
-          : "rounded-full border border-border px-3 py-1 hover:bg-muted"
+          ? "shrink-0 whitespace-nowrap rounded-full bg-foreground px-3 py-1.5 font-medium text-background"
+          : "shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-1.5 hover:bg-muted"
       }
     >
       {label}
@@ -46,7 +47,10 @@ export function PortalHeader({
           </form>
         )}
       </header>
-      <nav className="flex flex-wrap gap-2 text-sm">
+      <nav
+        aria-label="Espace client"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      >
         {tab("/espace-client", "contrat", "Mon contrat")}
         {tab("/espace-client/publications", "publications", "Mes publications")}
         {tab("/espace-client/demandes", "demandes", "Mes demandes")}
