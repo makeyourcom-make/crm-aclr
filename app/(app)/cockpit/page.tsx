@@ -4,6 +4,7 @@ import {
   CalendarDays,
   FileText,
   Gauge,
+  HeartPulse,
   Handshake,
   Info,
   MessageSquare,
@@ -16,6 +17,7 @@ import { SectionCard, StatTile } from "@/components/arena";
 import { IconPageHeader } from "@/components/common/icon-page-header";
 import { PageShell } from "@/components/common/page-shell";
 import { chargerCockpit, type Gravite } from "@/lib/cockpit";
+import { santeClients } from "@/lib/sante-clients";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Cockpit" };
@@ -48,7 +50,12 @@ const PASTILLE: Record<Gravite, string> = {
 export default async function CockpitPage() {
   const user = await requireUser();
   if (user.role !== "ADMIN") notFound();
-  const c = await chargerCockpit(user.id);
+  const [c, sante] = await Promise.all([
+    chargerCockpit(user.id),
+    santeClients(),
+  ]);
+  const aRisque = sante.clients.filter((x) => x.couleur !== "vert");
+  const nbVert = sante.clients.length - aRisque.length;
   const a = c.argent;
 
   return (
@@ -85,6 +92,55 @@ export default async function CockpitPage() {
                   <span className="sr-only">{p.gravite} : </span>
                   {p.texte}
                 </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="Santé des clients"
+        icon={HeartPulse}
+        tone="teal"
+        description={`${sante.clients.length} clients sous contrat · ${nbVert} sans signal · ${aRisque.length} à regarder${
+          sante.production
+            ? ""
+            : " (production indisponible : signaux réseaux non lus)"
+        }`}
+      >
+        {aRisque.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Aucun signal d&apos;alerte sur les clients.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {aRisque.map((x) => (
+              <li
+                key={x.prospectId}
+                className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-start sm:gap-4"
+              >
+                <div className="flex min-w-0 items-center gap-2 sm:w-72 sm:shrink-0">
+                  <span
+                    aria-hidden="true"
+                    className={`size-2.5 shrink-0 rounded-full ${x.couleur === "rouge" ? "bg-[#c8323a]" : "bg-[#e8a317]"}`}
+                  />
+                  <span className="sr-only">
+                    {x.couleur === "rouge" ? "À traiter" : "À surveiller"}{" "}
+                    :{" "}
+                  </span>
+                  <Link
+                    href={`/prospects/${x.prospectId}`}
+                    className="truncate text-sm font-semibold hover:underline"
+                  >
+                    {x.nom}
+                  </Link>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {chf(x.mensuel)}/mois
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {x.raisons.map((r) => r.texte).join(" · ")}
+                </p>
               </li>
             ))}
           </ul>
