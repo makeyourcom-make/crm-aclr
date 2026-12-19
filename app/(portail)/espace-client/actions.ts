@@ -5,6 +5,7 @@
  * requirePortalClient() et re-vérifient que la ressource appartient bien à
  * l'entreprise du client connecté (cloisonnement strict).
  */
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import bcrypt from "bcryptjs";
@@ -33,6 +34,7 @@ import {
   requirePortalClient,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { gestePlanner } from "@/lib/planner-espace";
 import { sendPushToUser } from "@/lib/push";
 
 const PORTAL_FROM = "contact@makeyourcom.ch";
@@ -371,5 +373,36 @@ export async function sendClientQuestion(
       // best-effort
     }
   }
+  return { ok: true };
+}
+
+// ===========================================================================
+// MES PUBLICATIONS — validation des publications préparées dans le Planner
+// ===========================================================================
+
+export async function gestePublicationAction(
+  geste: "approuver" | "modifier" | "commenter",
+  publicationId: string,
+  texte = "",
+): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  if (!["approuver", "modifier", "commenter"].includes(geste)) return { error: "Action inconnue." };
+  if (typeof publicationId !== "string" || publicationId.length > 80) return { error: "Publication introuvable." };
+  if (geste !== "approuver" && (texte ?? "").trim().length < 2) {
+    return { error: "Dites-nous en quelques mots ce qu'il faut changer." };
+  }
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: client.prospectId },
+    select: { contactPrenom: true, contactNom: true, raisonSociale: true },
+  });
+  const nom =
+    [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() ||
+    prospect?.raisonSociale ||
+    null;
+  const r = await gestePlanner(client.prospectId, nom, geste, publicationId, (texte ?? "").slice(0, 5000));
+  if (!r.ok) return { error: r.erreur };
+  revalidatePath("/espace-client");
+  revalidatePath("/espace-client/publications");
   return { ok: true };
 }

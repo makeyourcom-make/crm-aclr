@@ -1,6 +1,9 @@
+import Link from "next/link";
+
 import { PortalHeader } from "@/components/portal/portal-header";
 import { QuestionForm } from "@/components/portal/question-form";
 import { prisma } from "@/lib/db";
+import { chargerEspacePlanner, nombreAValider } from "@/lib/planner-espace";
 import { fmtDateLong, pickReferenceInvoice, presentContract } from "@/lib/portal-contract";
 import { requirePortalClient } from "@/lib/portal-session";
 
@@ -14,6 +17,8 @@ const STATUT_LABEL: Record<string, string> = {
 export default async function PortalHome() {
   const client = await requirePortalClient();
 
+  // Lu en parallèle : un Planner lent ou absent n'empêche pas d'afficher le contrat.
+  const espace = chargerEspacePlanner(client.prospectId, null);
   const contracts = await prisma.contract.findMany({
     where: {
       prospectId: client.prospectId,
@@ -49,6 +54,8 @@ export default async function PortalHome() {
     orderBy: [{ statut: "asc" }, { dateDebut: "desc" }],
   });
 
+  const aValider = nombreAValider(await espace);
+
   // eslint-disable-next-line react-hooks/purity -- rendu serveur, horodatage de la requête
   const now = Date.now();
 
@@ -60,6 +67,25 @@ export default async function PortalHome() {
         active="contrat"
         preview={client.preview}
       />
+
+      {aValider > 0 && (
+        <Link
+          href="/espace-client/publications?onglet=a-valider"
+          className="flex items-center justify-between gap-3 rounded-[14px] border border-[#e95256]/30 bg-[#e95256]/5 p-4 hover:bg-[#e95256]/10"
+        >
+          <span className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#c8323a]">À faire</span>
+            <span className="font-semibold">
+              {aValider === 1
+                ? "1 publication attend votre validation"
+                : `${aValider} publications attendent votre validation`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-[10px] bg-[#e95256] px-3 py-2 text-sm font-semibold text-white">
+            Voir
+          </span>
+        </Link>
+      )}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">
