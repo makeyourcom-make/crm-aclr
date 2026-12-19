@@ -34,6 +34,7 @@ import {
   requirePortalClient,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { creerTacheDemande, TYPES_DEMANDE, type TypeDemande } from "@/lib/demandes";
 import { gestePlanner } from "@/lib/planner-espace";
 import { sendPushToUser } from "@/lib/push";
 
@@ -404,5 +405,74 @@ export async function gestePublicationAction(
   if (!r.ok) return { error: r.erreur };
   revalidatePath("/espace-client");
   revalidatePath("/espace-client/publications");
+  return { ok: true };
+}
+
+// ===========================================================================
+// MES DEMANDES : une demande de modification crée une tâche de production
+// ===========================================================================
+
+export async function creerDemandeAction(
+  type: string,
+  message: string,
+): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  if (!(type in TYPES_DEMANDE)) return { error: "Choisissez ce que concerne votre demande." };
+  const texte = (message ?? "").trim();
+  if (texte.length < 5) return { error: "Décrivez votre demande en quelques mots." };
+
+  // Garde-fou anti-doublon : même texte envoyé deux fois en 2 minutes.
+  const recent = await prisma.clientDemande.findFirst({
+    where: {
+      prospectId: client.prospectId,
+      message: texte.slice(0, 5000),
+      createdAt: { gte: new Date(Date.now() - 120_000) },
+    },
+    select: { id: true },
+  });
+  if (recent) return { ok: true };
+
+  const demande = await prisma.clientDemande.create({
+    data: {
+      prospectId: client.prospectId,
+      clientAccountId: client.id,
+      type,
+      message: texte.slice(0, 5000),
+    },
+    select: { id: true },
+  });
+  try {
+    await creerTacheDemande({
+      id: demande.id,
+      prospectId: client.prospectId,
+      type: type as TypeDemande,
+      message: texte,
+    });
+  } catch (e) {
+    // La demande reste enregistrée (visible dans la boîte « Demandes clients »).
+    console.error("[demandes] tâche non créée", e);
+  }
+
+  // Alerte interne (push) : commercial de l'entreprise + admins actifs.
+  const [prospect, admins] = await Promise.all([
+    prisma.prospect.findUnique({ where: { id: client.prospectId }, select: { assigneAId: true } }),
+    prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } }),
+  ]);
+  const destinataires = new Set<string>(admins.map((a) => a.id));
+  if (prospect?.assigneAId) destinataires.add(prospect.assigneAId);
+  for (const userId of destinataires) {
+    try {
+      await sendPushToUser(userId, {
+        title: "Nouvelle demande client",
+        body: `${client.raisonSociale} : ${texte.slice(0, 120)}`,
+        url: "/demandes",
+      });
+    } catch {
+      // best-effort
+    }
+  }
+  revalidatePath("/espace-client/demandes");
+  revalidatePath("/demandes");
   return { ok: true };
 }

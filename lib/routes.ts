@@ -132,13 +132,23 @@ export const ROUTES: RouteDef[] = [
 
   // ---- LIVRER ----
   {
-    // Make Your Com Planner : application séparée, accessible à toute l'équipe.
-    href: "https://planner.makeyourcom.ch/",
-    label: "Planner",
+    // Production (ex-MYC Planner, intégré au CRM) : publications, calendrier,
+    // clients, médias, statistiques des réseaux. Accès = compte Planner de même e-mail.
+    href: "/planner",
+    label: "Production",
     icon: "CalendarDays",
     group: "livrer",
-    etape: 99,
-    external: true,
+    etape: 1,
+    matchPrefix: "/planner",
+    kbd: "r",
+  },
+  {
+    // Demandes de modification envoyées par les clients depuis leur espace.
+    href: "/demandes",
+    label: "Demandes clients",
+    icon: "Inbox",
+    group: "livrer",
+    etape: 1,
   },
   {
     // S'ouvre sur le Planning ; reste actif sur tout /dossiers (kanban, document).

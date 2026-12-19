@@ -4,6 +4,7 @@ import {
   AdminPortalAccess,
   type PortalStatus,
 } from "@/components/portal/admin-portal-access";
+import { FicheProduction } from "@/components/production/fiche-production";
 import { ProspectFicheView } from "@/components/prospects/prospect-fiche-view";
 import { ProspectReports } from "@/components/rapports/prospect-reports";
 import { prisma } from "@/lib/db";
@@ -87,6 +88,7 @@ export default async function ProspectDetailPage({ params }: PageProps) {
         user={{ id: user.id, role: user.role }}
         nowMs={data.nowMs}
       />
+      <FicheProduction prospectId={id} client={contractCount > 0} />
       {showReports && (
         <div className="mx-auto w-full max-w-5xl px-4 pb-6 md:px-6">
           <ProspectReports

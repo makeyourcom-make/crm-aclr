@@ -872,6 +872,7 @@ model Prospect {
 
   // Espace client (portail)
   clientAccount       ClientAccount?
+  demandes            ClientDemande[]
   clientReports       ClientReport[]
   resiliationRequests ResiliationRequest[]
   clientMessages      ClientMessage[]
@@ -2184,6 +2185,7 @@ model PlanningTache {
   notes  String?             @db.Text
 
   clientReport ClientReport?
+  demande      ClientDemande?
 
   @@unique([regleId, cle])
   @@index([ownerId, date])
@@ -2206,6 +2208,8 @@ model ClientAccount {
 
   prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
   prospectId String   @unique
+
+  demandes ClientDemande[]
 
   email         String  @unique
   passwordHash  String? // null tant que l'invitation n'est pas activée
@@ -2341,4 +2345,46 @@ model ClientReport {
 
   @@index([prospectId, service, periode])
   @@map("client_reports")
+}
+
+// ============================================================================
+// DEMANDES CLIENTS — « Mes demandes » de l'espace client
+// ----------------------------------------------------------------------------
+// Une demande de modification (site, fiche Google, réseaux, publicité, autre),
+// toutes incluses dans l'abonnement (décision Arthur 19.12.2026). Elle crée une
+// tâche dans le planning de production ; son avancement (Reçue, En cours,
+// Terminée) suit celui de la tâche. DDL : scripts/ddl-client-demandes.ts.
+// ============================================================================
+
+model ClientDemande {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  prospectId String
+
+  /// Compte de l'espace client qui a fait la demande (null : saisie par l'équipe).
+  clientAccount   ClientAccount? @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
+  clientAccountId String?
+
+  /// SITE | FICHE_GOOGLE | RESEAUX | PUBLICITE | AUTRE
+  type    String
+  message String @db.Text
+
+  pieceJointeUrl String?
+  pieceJointeNom String?
+
+  /// RECUE | EN_COURS | TERMINEE | CLOTUREE (repris de la tâche quand elle existe)
+  statut     String    @default("RECUE")
+  /// Réponse de l'équipe, visible par le client.
+  reponse    String?   @db.Text
+  termineeLe DateTime?
+
+  planningTache   PlanningTache? @relation(fields: [planningTacheId], references: [id], onDelete: SetNull)
+  planningTacheId String?        @unique
+
+  @@index([prospectId, createdAt])
+  @@index([statut])
+  @@map("client_demandes")
 }
