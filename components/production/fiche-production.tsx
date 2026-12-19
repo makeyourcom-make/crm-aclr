@@ -7,6 +7,7 @@ import { CalendarDays, Plus } from "lucide-react";
 import Link from "next/link";
 
 import { SectionCard } from "@/components/arena";
+import { demandesDuClient } from "@/lib/demandes";
 import { chargerProductionFiche } from "@/lib/production/fiche";
 
 const RESEAU: Record<string, string> = {
@@ -58,8 +59,12 @@ export async function FicheProduction({
   prospectId: string;
   client: boolean;
 }) {
-  const prod = await chargerProductionFiche(prospectId).catch(() => null);
+  const [prod, demandes] = await Promise.all([
+    chargerProductionFiche(prospectId).catch(() => null),
+    demandesDuClient(prospectId).catch(() => []),
+  ]);
   if (!prod || !prod.acces) return null;
+  const ouvertes = demandes.filter((d) => d.statut === "RECUE" || d.statut === "EN_COURS");
   // Un prospect sans contrat ni compte relié : rien à montrer.
   if (prod.comptes.length === 0 && !client) return null;
 
@@ -117,6 +122,12 @@ export async function FicheProduction({
                       >
                         <Plus className="size-3.5" aria-hidden="true" />{" "}
                         Publication
+                      </Link>
+                      <Link
+                        href={`/planner/clients/${c.marqueId}?onglet=propositions`}
+                        className="rounded-[10px] border border-border px-3 py-2 text-xs font-semibold hover:bg-muted"
+                      >
+                        Agent IA
                       </Link>
                       <Link
                         href={`/planner/clients/${c.marqueId}`}
@@ -192,6 +203,25 @@ export async function FicheProduction({
                 </div>
               );
             })}
+          </div>
+        )}
+        {ouvertes.length > 0 && (
+          <div className="flex flex-col gap-1.5 border-t border-border pt-4">
+            <p className="text-xs font-semibold text-muted-foreground">
+              Demandes du client en cours
+            </p>
+            <ul className="flex flex-col gap-1 text-sm">
+              {ouvertes.map((d) => (
+                <li key={d.id} className="flex flex-wrap justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    {d.typeLibelle} : {d.message.replace(/\s+/g, " ").slice(0, 90)}
+                  </span>
+                  <Link href="/demandes" className="shrink-0 text-xs text-muted-foreground hover:underline">
+                    {d.statutLibelle}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </SectionCard>
