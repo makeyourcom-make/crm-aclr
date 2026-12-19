@@ -1,9 +1,11 @@
 import { Check, Coins, TrendingUp, Wallet } from "lucide-react";
+import { Suspense } from "react";
 
 import { plural } from "@/components/arena/format";
 import { MoneyStat } from "@/components/arena/money-stat";
 import { StatusPill } from "@/components/arena/pills";
 import { SectionCard } from "@/components/arena/section-card";
+import { CockpitBandeau } from "@/components/cockpit/cockpit-bandeau";
 import { ActivityOverview } from "@/components/dashboard/activity-overview";
 import {
   ContratsASigner,
@@ -202,6 +204,11 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       />
 
       <div className="flex flex-col gap-6">
+      {isAdmin && (
+        <Suspense fallback={null}>
+          <CockpitBandeau userId={user.id} />
+        </Suspense>
+      )}
       {stats && (
         <ResultsHero
           stats={stats}
