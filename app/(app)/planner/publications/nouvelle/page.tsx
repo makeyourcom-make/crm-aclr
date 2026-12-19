@@ -1,0 +1,78 @@
+import { Building2, PenLine } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { EntetePage } from "@planner/components/commun/entete-page";
+import { EtatVide } from "@planner/components/commun/etat-vide";
+import { LienRetour } from "@planner/components/commun/lien-retour";
+import { PageShell } from "@planner/components/commun/page-shell";
+import { EditeurPublication } from "@planner/components/publications/editeur-publication";
+import { heureDepuisAdresse } from "@planner/components/publications/formulaire";
+import { buttonVariants } from "@planner/components/ui/button";
+import { listerMarques } from "@planner/lib/publications/requetes";
+import { exigerEquipe } from "@planner/lib/session";
+
+export const metadata: Metadata = { title: "Nouvelle publication" };
+
+type Parametres = Promise<Record<string, string | string[] | undefined>>;
+
+function premier(valeur: string | string[] | undefined): string | null {
+  const v = Array.isArray(valeur) ? valeur[0] : valeur;
+  return v ?? null;
+}
+
+/**
+ * Nouvelle publication. Lien direct accepté depuis les autres écrans :
+ * `/planner/publications/nouvelle?marque=<id>&date=<yyyy-MM-dd>&heure=<HH:mm>`
+ * (les trois paramètres sont facultatifs).
+ */
+export default async function PageNouvellePublication({
+  searchParams,
+}: {
+  searchParams: Parametres;
+}) {
+  const acteur = await exigerEquipe();
+  const parametres = await searchParams;
+  const marques = await listerMarques(acteur);
+
+  // Le client de l'adresse n'est retenu que s'il fait partie de ceux de la personne.
+  const marqueVoulue = premier(parametres.marque);
+  const marque = marques.find((m) => m.id === marqueVoulue) ?? null;
+  const marqueId = marque?.id ?? null;
+  const heureLocale = heureDepuisAdresse(premier(parametres.date), premier(parametres.heure));
+  // Ouverte depuis le calendrier d'un client : on y revient, à la semaine du jour choisi.
+  const semaine = heureLocale ? `?semaine=${heureLocale.slice(0, 10)}` : "";
+
+  return (
+    <PageShell largeur="large">
+      <EntetePage
+        titre="Nouvelle publication"
+        icone={PenLine}
+        teinte="coral"
+        filAriane={
+          marque ? (
+            <LienRetour href={`/planner/clients/${marque.id}${semaine}`}>Calendrier {marque.nom}</LienRetour>
+          ) : (
+            <LienRetour href="/planner/publications">Publications</LienRetour>
+          )
+        }
+      />
+
+      {marques.length === 0 ? (
+        <EtatVide
+          icone={Building2}
+          teinte="bleu"
+          titre="Il faut d'abord un client"
+          description="Une publication se prépare toujours pour un client. Crée sa fiche et ajoute ses canaux, puis reviens ici."
+          action={
+            <Link href="/planner/clients" className={buttonVariants({ size: "lg" })}>
+              Ouvrir les clients
+            </Link>
+          }
+        />
+      ) : (
+        <EditeurPublication publication={null} marques={marques} depart={{ marqueId, heureLocale }} />
+      )}
+    </PageShell>
+  );
+}

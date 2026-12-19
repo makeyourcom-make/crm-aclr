@@ -1,0 +1,748 @@
+// GÉNÉRÉ par scripts/sync-planner.mjs depuis le schéma du Planner : ne pas modifier ici.
+// Base « planner » (même serveur Neon que le CRM). JAMAIS de « prisma db push » avec ce fichier
+// depuis le CRM : le schéma se fait évoluer dans le Planner.
+
+// MYC Planner — schéma de données
+//
+// Conventions (identiques au CRM) :
+//  - modèles en PascalCase singulier, tables en snake_case pluriel via @@map
+//  - champs en camelCase français
+//  - énumérations en SCREAMING_SNAKE_CASE, libellés français dans lib/labels.ts
+//  - identifiants cuid(), createdAt / updatedAt partout où c'est utile
+//  - toute date est stockée en UTC ; l'heure locale saisie et le fuseau sont conservés à côté
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../node_modules/@myc/planner-prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("PLANNER_DATABASE_URL")
+  directUrl = env("PLANNER_DIRECT_URL")
+}
+
+// ───────────────────────── Énumérations ─────────────────────────
+
+enum Role {
+  ADMIN
+  COLLABORATEUR
+  CLIENT
+}
+
+/// Droit d'un contact client (ou d'un lien de partage) sur une marque.
+enum DroitClient {
+  VALIDATION
+  LECTURE
+}
+
+enum Reseau {
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  TIKTOK
+  YOUTUBE
+  GBP
+  SITE_WEB
+}
+
+/// Moteur qui publie réellement un canal. D'autres valeurs s'ajouteront
+/// (moteur tiers, API directes) sans toucher au reste du schéma.
+enum Fournisseur {
+  MANUEL
+  SIMULATION
+  METRICOOL
+  /// Fenêtre de navigateur connectée, pilotée par le poste de publication (contrat, section 14).
+  NAVIGATEUR
+  /// Connexion officielle YouTube (YouTube Data API, autorisation donnée par la personne ; contrat, section 15).
+  YOUTUBE
+  /// Connexion officielle Meta (Graph API, accord donné par la personne ; contrat, section 17) : pages Facebook.
+  META
+  /// Blog d'un site : le Planner garde l'article et sert sa page, le site la relaie sous son adresse (contrat, section 24).
+  SITE
+}
+
+enum TypeTravailPoste {
+  PUBLIER
+  OUVRIR_FENETRE
+  VERIFIER_SESSION
+  FERMER_FENETRE
+  /// Lire le nombre d'abonnés d'un compte dans sa fenêtre (LinkedIn, TikTok) — contrat, section 19.
+  LIRE_STATISTIQUES
+  /// Chercher des sons dans la bibliothèque de TikTok, dans la fenêtre du compte — contrat, section 14.
+  CHERCHER_SONS
+  /// Passage de suivi des activités d'un compte (commentaires, abonnés) — contrat, section 25.
+  SUIVRE_ACTIVITE
+}
+
+enum StatutTravailPoste {
+  EN_ATTENTE
+  EN_COURS
+  FAIT
+  ECHEC
+  ANNULE
+}
+
+enum StatutConnexion {
+  CONNECTE
+  A_RECONNECTER
+  NON_CONNECTE
+}
+
+enum StatutPublication {
+  BROUILLON
+  PROGRAMME
+  EN_COURS
+  PUBLIE
+  PARTIEL
+  ERREUR
+  ANNULE
+}
+
+/// État de validation, indépendant du statut de publication.
+/// Une publication PROGRAMME dont la validation n'est ni NON_REQUISE ni APPROUVEE
+/// n'est jamais publiée : elle déclenche une alerte de retard à l'heure prévue.
+enum EtatValidation {
+  NON_REQUISE
+  A_ENVOYER
+  EN_ATTENTE
+  APPROUVEE
+  MODIFS_DEMANDEES
+}
+
+enum FormatCible {
+  PUBLICATION
+  CARROUSEL
+  REEL
+  STORY
+  VIDEO
+  SHORT
+  DOCUMENT
+  GBP_ACTUALITE
+  GBP_EVENEMENT
+  GBP_OFFRE
+  ARTICLE
+}
+
+enum StatutCible {
+  EN_ATTENTE
+  PREPARATION
+  ENVOYE
+  PUBLIE
+  ERREUR
+  A_PUBLIER_MANUELLEMENT
+  ANNULE
+}
+
+enum TypeMedia {
+  IMAGE
+  VIDEO
+  DOCUMENT
+}
+
+enum TypeJeton {
+  CONNEXION
+  INVITATION
+}
+
+enum ModeEmail {
+  ESSAI
+  REEL
+}
+
+// ───────────────────────── Comptes ─────────────────────────
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  nom                 String
+  passwordHash        String?
+  role                Role      @default(COLLABORATEUR)
+  actif               Boolean   @default(true)
+  /// Collaborateur : accès à toutes les marques (true) ou seulement à ses appartenances (false).
+  /// Sans effet pour ADMIN (toujours tout) et CLIENT (toujours ses appartenances).
+  toutesLesMarques    Boolean   @default(true)
+  failedLoginCount    Int       @default(0)
+  lastFailedAt        DateTime?
+  lockedUntil         DateTime?
+  derniereConnexionLe DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  appartenances      Appartenance[]
+  jetons             JetonConnexion[]
+  publicationsCreees Publication[]    @relation("PublicationCreateur")
+  commentaires       Commentaire[]
+  evenements         Evenement[]
+  medias             Media[]
+  liensPartage       LienPartage[]
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model Appartenance {
+  id        String      @id @default(cuid())
+  userId    String
+  marqueId  String
+  droit     DroitClient @default(VALIDATION)
+  createdAt DateTime    @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  marque Marque @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, marqueId])
+  @@index([marqueId])
+  @@map("appartenances")
+}
+
+/// Lien magique à usage unique (connexion d'un contact client, invitation).
+/// Seul le hachage SHA-256 du jeton est stocké.
+model JetonConnexion {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  type      TypeJeton @default(CONNEXION)
+  expireLe  DateTime
+  utiliseLe DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("jetons_connexion")
+}
+
+// ───────────────────────── Clients et canaux ─────────────────────────
+
+/// Une marque = un client (ou une entité d'un client). Libellé d'interface : « Client ».
+model Marque {
+  id                String   @id @default(cuid())
+  nom               String
+  slug              String   @unique
+  /// Regroupement libre (ex. « Clémo Immo » pour l'agence et ses courtiers).
+  groupe            String?
+  description       String?
+  fuseau            String   @default("Europe/Zurich")
+  /// Couleur d'affichage dans le calendrier (hex, ex. #7c5cfc).
+  couleur           String   @default("#2f4470")
+  logoUrl           String?
+  siteWeb           String?
+  /// true : chaque publication doit être approuvée avant de partir.
+  validationRequise Boolean  @default(true)
+  /// Sans réponse du client : null = rien ne part sans son accord ; N = la publication
+  /// est approuvée d'office N heures avant sa date (au moins 24 h après l'envoi en validation).
+  validationTaciteHeures Int?
+  archive           Boolean  @default(false)
+  /// Identifiant de la fiche correspondante dans le CRM (Prospect.id), si reliée.
+  crmProspectId     String?
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  canaux        Canal[]
+  appartenances Appartenance[]
+  publications  Publication[]
+  medias        Media[]
+  liensPartage  LienPartage[]
+  evenements    Evenement[]
+
+  @@index([archive, nom])
+  @@map("marques")
+}
+
+/// Un compte social (ou un site) d'une marque. Plusieurs canaux du même réseau sont permis.
+model Canal {
+  id                 String          @id @default(cuid())
+  marqueId           String
+  reseau             Reseau
+  /// LinkedIn : PAGE ou PROFIL. Libre pour les autres réseaux.
+  sousType           String?
+  libelle            String
+  identifiantExterne String?
+  urlPublique        String?
+  fournisseur        Fournisseur     @default(MANUEL)
+  statutConnexion    StatutConnexion @default(NON_CONNECTE)
+  /// Marque Metricool qui porte ce canal (fournisseur METRICOOL).
+  metricoolBlogId    String?
+  /// Fenêtre connectée qui publie ce canal (fournisseur NAVIGATEUR).
+  sessionId          String?
+  /// Essai à blanc sur ce canal seul, même en mode réel : tout est rempli dans la fenêtre, rien ne part.
+  aBlanc             Boolean         @default(false)
+  /// Jetons et réglages du fournisseur, chiffrés (AES-256-GCM, voir lib/chiffrement.ts).
+  configChiffree     String?
+  jetonExpireLe      DateTime?
+  derniereVerifLe    DateTime?
+  erreurConnexion    String?
+  actif              Boolean         @default(true)
+  ordre              Int             @default(0)
+  /// Suivi des activités du compte (contrat, section 25) : passages par jour et règles, validés par `SchemaSuiviActivite`. Absent : pas de suivi.
+  suiviActivite      Json?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  marque    Marque             @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+  session   SessionNavigateur? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  cibles    Cible[]
+  releves   ReleveCanal[]
+  activites Activite[]
+  resultats ResultatPost[]
+
+  @@index([marqueId, reseau])
+  @@index([sessionId])
+  @@map("canaux")
+}
+
+// ───────────────────────── Suivi des activités (section 25) ─────────────────────────
+
+enum TypeActivite {
+  COMMENTAIRE
+  ABONNE
+}
+
+/// Un commentaire reçu ou un nouvel abonné, lu sur le réseau à un passage de suivi.
+/// Les actions demandées (par une règle du compte ou par une personne) sont faites au passage suivant.
+model Activite {
+  id          String       @id @default(cuid())
+  canalId     String
+  type        TypeActivite
+  /// Empreinte de l'activité (auteur, texte, publication) : pas de doublon d'un passage à l'autre.
+  cle         String
+  /// Nom affiché par le réseau, ou identifiant public (@nom).
+  auteur      String
+  auteurUrl   String?
+  texte       String?      @db.Text
+  /// Publication commentée : le début de son texte, tel que le réseau l'affiche.
+  publication String?      @db.Text
+  /// Identifiant du commentaire chez le réseau, quand la voie officielle en donne un.
+  idExterne   String?
+  /// Premier passage qui l'a vue (les réseaux n'affichent qu'une date relative).
+  vueLe       DateTime     @default(now())
+  /// Dernier passage qui l'a encore vue.
+  revueLe     DateTime     @default(now())
+  /// À aimer au prochain passage ; `aimeLe` : fait.
+  aAimer      Boolean      @default(false)
+  aimeLe      DateTime?
+  /// Réponse à envoyer au prochain passage ; `reponduLe` : envoyée.
+  reponse     String?      @db.Text
+  reponduLe   DateTime?
+  /// S'abonner en retour au prochain passage ; `suiviLe` : fait.
+  aSuivre     Boolean      @default(false)
+  suiviLe     DateTime?
+  /// Qui a demandé l'action : « regle » ou le nom de la personne.
+  demandePar  String?
+  /// Dernière action manquée, en clair.
+  incident    String?
+  /// Rangée par une personne : ne s'affiche plus dans « À traiter ».
+  classeeLe   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  canal Canal @relation(fields: [canalId], references: [id], onDelete: Cascade)
+
+  @@unique([canalId, cle])
+  @@index([canalId, vueLe])
+  @@map("activites")
+}
+
+// ───────────────────────── Fenêtres connectées (section 14) ─────────────────────────
+
+/// Une connexion à un réseau dans un profil de navigateur dédié, sur la machine
+/// du poste de publication. Aucun mot de passe ni cookie n'est stocké ici : la
+/// session vit dans le dossier du profil, sur cette machine.
+model SessionNavigateur {
+  id              String          @id @default(cuid())
+  reseau          Reseau
+  libelle         String
+  /// Nom du compte connecté, tel que lu dans la fenêtre (facultatif).
+  compte          String?
+  statut          StatutConnexion @default(NON_CONNECTE)
+  derniereVerifLe DateTime?
+  /// Dernier incident en clair (contrôle de sécurité, déconnexion…).
+  incident        String?
+  fenetreOuverte  Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  canaux  Canal[]
+  travaux TravailPoste[]
+
+  @@index([reseau])
+  @@map("sessions_navigateur")
+}
+
+/// File de travail du poste de publication : une publication à faire dans une
+/// fenêtre, ou un ordre (ouvrir la fenêtre pour se connecter, vérifier la session).
+model TravailPoste {
+  id          String             @id @default(cuid())
+  type        TypeTravailPoste
+  sessionId   String
+  /// Cible concernée (type PUBLIER). Pas de clé étrangère : la trace survit à la publication.
+  cibleId     String?
+  /// Numéro de l'essai de la cible : avec cibleId, rend la mise en file idempotente.
+  tentative   Int                @default(0)
+  /// Compte dont les chiffres sont à lire (type LIRE_STATISTIQUES). Pas de clé étrangère.
+  canalId     String?
+  /// true : tout remplir sans cliquer sur le bouton final.
+  aBlanc      Boolean            @default(true)
+  /// Ne pas exécuter avant cet instant (heure prévue de la publication).
+  pasAvant    DateTime?
+  /// Tout ce dont le poste a besoin (texte, médias, format, compte visé).
+  charge      Json?
+  statut      StatutTravailPoste @default(EN_ATTENTE)
+  prisLe      DateTime?
+  termineLe   DateTime?
+  /// Issue rendue par le poste : publie | a_blanc | intervention | a_verifier | erreur | fait.
+  issue       String?
+  message     String?            @db.Text
+  urlPublique String?
+  /// Capture d'écran prise à la fin (JPEG).
+  preuve      Bytes?
+  /// Données rendues par le poste (sons trouvés, activités lues).
+  resultat    Json?
+  createdAt   DateTime           @default(now())
+
+  session SessionNavigateur @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([cibleId, tentative])
+  @@index([statut, pasAvant])
+  @@index([sessionId, statut])
+  @@index([canalId, createdAt])
+  @@map("travaux_poste")
+}
+
+/// Envoi d'une vidéo par la connexion officielle YouTube (contrat, section 15) :
+/// un envoi par cible et par essai, repris d'un passage du moteur à l'autre.
+/// La vidéo n'existe sur YouTube qu'une fois le dernier morceau envoyé.
+model EnvoiYoutube {
+  id              String    @id @default(cuid())
+  /// Cible concernée. Pas de clé étrangère : la trace survit à la publication.
+  cibleId         String
+  /// Numéro de l'essai de la cible : avec cibleId, rend la création idempotente.
+  tentative       Int
+  /// Adresse de reprise donnée par YouTube, chiffrée (elle suffit à poursuivre l'envoi).
+  sessionChiffree String    @db.Text
+  /// Taille du fichier, en octets.
+  taille          BigInt
+  /// Octets déjà reçus par YouTube.
+  envoyes         BigInt    @default(0)
+  /// Le dernier morceau n'est pas envoyé avant cet instant (heure prévue de la publication).
+  pasAvant        DateTime
+  /// true : envoyée en privé (essai), quel que soit le réglage de la publication.
+  enPrive         Boolean   @default(false)
+  /// EN_COURS | TERMINE | ANNULE | ECHEC
+  statut          String    @default("EN_COURS")
+  videoId         String?
+  message         String?   @db.Text
+  termineLe       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([cibleId, tentative])
+  @@index([statut])
+  @@map("envois_youtube")
+}
+
+/// Battement du poste de publication : une seule ligne, mise à jour à chaque appel.
+model BattementPoste {
+  id      String   @id @default("poste")
+  vuLe    DateTime
+  version String?
+
+  @@map("battements_poste")
+}
+
+// ───────────────────────── Publications ─────────────────────────
+
+model Publication {
+  id                    String            @id @default(cuid())
+  marqueId              String
+  /// Libellé interne facultatif (jamais publié).
+  titre                 String?
+  texte                 String            @default("") @db.Text
+  /// Instant de publication, en UTC. Null tant qu'aucune date n'est choisie.
+  dateProgrammee        DateTime?
+  /// Heure murale saisie, au format « 2026-12-07T09:00 », dans `fuseau`.
+  heureLocale           String?
+  fuseau                String            @default("Europe/Zurich")
+  statut                StatutPublication @default(BROUILLON)
+  validation            EtatValidation    @default(A_ENVOYER)
+  validationEnvoyeeLe   DateTime?
+  valideeLe             DateTime?
+  valideeParNom         String?
+  /// Alerte « validation en retard » déjà envoyée (évite les doublons).
+  alerteRetardEnvoyeeLe DateTime?
+  /// Alerte « échec de publication » déjà envoyée.
+  alerteErreurEnvoyeeLe DateTime?
+  premierCommentaire    String?           @db.Text
+  creeParId             String?
+  publieLe              DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  marque       Marque             @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+  creePar      User?              @relation("PublicationCreateur", fields: [creeParId], references: [id], onDelete: SetNull)
+  cibles       Cible[]
+  medias       PublicationMedia[]
+  commentaires Commentaire[]
+  evenements   Evenement[]
+
+  @@index([marqueId, dateProgrammee])
+  @@index([statut, dateProgrammee])
+  @@index([validation])
+  @@map("publications")
+}
+
+/// Une cible = une publication sur un canal. C'est aussi la ligne de file d'attente du moteur.
+model Cible {
+  id                   String       @id @default(cuid())
+  publicationId        String
+  canalId              String
+  format               FormatCible  @default(PUBLICATION)
+  /// Texte propre à ce canal ; null = texte commun de la publication.
+  texte                String?      @db.Text
+  /// Titre (vidéo YouTube, article, événement ou offre de fiche Google).
+  titre                String?
+  /// Options propres au réseau (voir lib/reseaux.ts, type OptionsCible).
+  options              Json?
+  statut               StatutCible  @default(EN_ATTENTE)
+  /// Fournisseur effectivement utilisé (figé au moment de l'envoi).
+  fournisseur          Fournisseur?
+  idExterne            String?
+  urlPublique          String?
+  erreur               String?      @db.Text
+  erreurCode           String?
+  tentatives           Int          @default(0)
+  prochaineTentativeLe DateTime?
+  /// Bail : la cible est prise par un passage du moteur jusqu'à cet instant.
+  verrouJusqua         DateTime?
+  envoyeLe             DateTime?
+  publieLe             DateTime?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  publication Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  canal       Canal       @relation(fields: [canalId], references: [id], onDelete: Restrict)
+
+  @@unique([publicationId, canalId])
+  @@index([statut, prochaineTentativeLe])
+  @@index([canalId])
+  @@map("cibles")
+}
+
+model Media {
+  id             String    @id @default(cuid())
+  marqueId       String
+  url            String
+  /// Clé de stockage (chemin local ou clé d'objet), utile pour la suppression.
+  cle            String
+  nom            String
+  type           TypeMedia
+  mime           String
+  tailleOctets   BigInt
+  largeur        Int?
+  hauteur        Int?
+  dureeSecondes  Float?
+  vignetteUrl    String?
+  televerseParId String?
+  createdAt      DateTime  @default(now())
+
+  marque       Marque             @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+  televersePar User?              @relation(fields: [televerseParId], references: [id], onDelete: SetNull)
+  publications PublicationMedia[]
+
+  @@index([marqueId, createdAt])
+  @@map("medias")
+}
+
+model PublicationMedia {
+  id            String @id @default(cuid())
+  publicationId String
+  mediaId       String
+  position      Int    @default(0)
+
+  publication Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  media       Media       @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([publicationId, mediaId])
+  @@index([publicationId, position])
+  @@map("publications_medias")
+}
+
+model Commentaire {
+  id            String   @id @default(cuid())
+  publicationId String
+  auteurId      String?
+  auteurNom     String
+  texte         String   @db.Text
+  /// true : visible de l'équipe seulement, jamais du client.
+  interne       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  publication Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  auteur      User?       @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  @@index([publicationId, createdAt])
+  @@map("commentaires")
+}
+
+/// Historique lisible d'une publication ou d'une marque.
+model Evenement {
+  id            String   @id @default(cuid())
+  publicationId String?
+  marqueId      String?
+  auteurId      String?
+  auteurNom     String?
+  /// Code d'action (voir lib/labels.ts, LIBELLES_EVENEMENT).
+  action        String
+  detail        Json?
+  createdAt     DateTime @default(now())
+
+  publication Publication? @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  marque      Marque?      @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+  auteur      User?        @relation(fields: [auteurId], references: [id], onDelete: SetNull)
+
+  @@index([publicationId, createdAt])
+  @@index([marqueId, createdAt])
+  @@map("evenements")
+}
+
+/// Lien de validation sans compte, par marque. Révocable, à durée limitée.
+model LienPartage {
+  id             String      @id @default(cuid())
+  marqueId       String
+  libelle        String
+  /// SHA-256 du jeton : sert à retrouver le lien à partir de l'adresse.
+  tokenHash      String      @unique
+  /// Jeton chiffré, pour pouvoir recopier le lien depuis la fiche client.
+  tokenChiffre   String
+  droit          DroitClient @default(VALIDATION)
+  expireLe       DateTime?
+  revoqueLe      DateTime?
+  dernierAccesLe DateTime?
+  creeParId      String?
+  createdAt      DateTime    @default(now())
+
+  marque  Marque @relation(fields: [marqueId], references: [id], onDelete: Cascade)
+  creePar User?  @relation(fields: [creeParId], references: [id], onDelete: SetNull)
+
+  @@index([marqueId])
+  @@map("liens_partage")
+}
+
+// ───────────────────────── Journaux et réglages ─────────────────────────
+
+model EmailLog {
+  id           String    @id @default(cuid())
+  destinataire String
+  sujet        String
+  html         String    @db.Text
+  mode         ModeEmail
+  ok           Boolean   @default(true)
+  erreur       String?
+  resendId     String?
+  createdAt    DateTime  @default(now())
+
+  @@index([createdAt])
+  @@map("emails_log")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entite    String?
+  entiteId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entite, entiteId])
+  @@map("audit_logs")
+}
+
+/// Battement du moteur : une ligne par passage, pour voir qu'il tourne.
+model PassageMoteur {
+  id           String    @id @default(cuid())
+  demarreLe    DateTime  @default(now())
+  termineLe    DateTime?
+  source       String    @default("cron")
+  ciblesPrises Int       @default(0)
+  publiees     Int       @default(0)
+  erreurs      Int       @default(0)
+  message      String?
+
+  @@index([demarreLe])
+  @@map("passages_moteur")
+}
+
+/// Réglages choisis à l'écran par l'administrateur (mode de publication, mode des e-mails).
+/// Une clé absente laisse la valeur du fichier de configuration du serveur.
+model Reglage {
+  cle       String   @id
+  valeur    String
+  majParId  String?
+  updatedAt DateTime @updatedAt
+
+  @@map("reglages")
+}
+
+/// Relevé des chiffres d'un compte (écran « Statistiques », contrat section 19).
+/// Un relevé par canal et par jour ; le relevé du jour remplace le précédent.
+model ReleveCanal {
+  id           String   @id @default(cuid())
+  canalId      String
+  /// Jour du relevé, en heure suisse.
+  jour         DateTime @db.Date
+  /// D'où viennent les chiffres : YOUTUBE, META, FENETRE (lus dans la fenêtre connectée) ou MANUEL (saisis par l'équipe).
+  source       String
+  abonnes      Int?
+  /// Vues comptées depuis la création du compte (YouTube).
+  vuesTotales  BigInt?
+  /// Nombre de contenus en ligne sur le compte.
+  contenus     Int?
+  /// J'aime, commentaires et partages des contenus publiés sur les 28 derniers jours.
+  interactions Int?
+  /// Vues de ce jour-là (Facebook, Instagram, YouTube), telles que la plateforme les compte.
+  vuesJour     Int?
+  /// Comptes touchés ce jour-là (Facebook, Instagram). Ne s'additionne pas d'un jour à l'autre.
+  portee       Int?
+  releveLe     DateTime @default(now())
+
+  canal Canal @relation(fields: [canalId], references: [id], onDelete: Cascade)
+
+  @@unique([canalId, jour])
+  @@index([jour])
+  @@map("releves_canaux")
+}
+
+/// Résultat d'un contenu paru sur un compte (contrat, section 41), d'où qu'il vienne :
+/// une ligne par contenu, mise à jour à chaque relevé. Un chiffre inconnu reste vide, jamais zéro.
+model ResultatPost {
+  id              String   @id @default(cuid())
+  canalId         String
+  /// Identifiant du contenu tiré de son adresse publique (lib/resultats/cle.ts).
+  cle             String
+  url             String
+  texte           String   @default("") @db.Text
+  publieLe        DateTime
+  vues            Int?
+  /// Comptes touchés (Facebook, Instagram).
+  portee          Int?
+  jaime           Int?
+  commentaires    Int?
+  partages        Int?
+  enregistrements Int?
+  /// Vues totales à chaque jour de relevé : { "2026-12-18": 723 }.
+  vuesParJour     Json     @default("{}")
+  releveLe        DateTime
+
+  canal Canal @relation(fields: [canalId], references: [id], onDelete: Cascade)
+
+  @@unique([canalId, cle])
+  @@index([canalId, publieLe])
+  @@map("resultats_posts")
+}

@@ -46,6 +46,8 @@ const nextConfig: NextConfig = {
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https:",
+              // Vidéos de la production (Vercel Blob) et aperçus avant envoi.
+              "media-src 'self' blob: https:",
               "font-src 'self' data: https:",
               "connect-src 'self' https: blob: data:",
               "frame-src 'self' https://docs.google.com",
@@ -62,6 +64,12 @@ const nextConfig: NextConfig = {
     ];
   },
 
+  // Production (ex-Planner) : le service d'images de Next ne retravaille que les
+  // fichiers de Vercel Blob (planner/lib/images.ts affiche les autres tels quels).
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "**.public.blob.vercel-storage.com" }],
+  },
+
   // Packages serveur exclus du bundling Next (PDF à fonts natives + driver
   // serverless Neon : `ws` a des deps natives optionnelles à ne pas bundler).
   serverExternalPackages: [
@@ -71,6 +79,8 @@ const nextConfig: NextConfig = {
     "@prisma/adapter-neon",
     "@neondatabase/serverless",
     "ws",
+    // Client Prisma de la production (ex-Planner), généré dans node_modules.
+    "@myc/planner-prisma",
   ],
 
   // Reverse proxy (Caddy/Traefik) terminera le TLS, on doit accepter le X-Forwarded-Host
