@@ -9,8 +9,12 @@ export const VUES_MIN = 200_000;
 export const DEPOT_MAX = 50;
 export const VIDEOS_GARDEES = 200;
 export const HASHTAGS_MAX = 30;
-/** Vidéos regardées par jour et par client, pour ne pas alerter TikTok : trois montages de quatre vidéos, plus une marge. */
-export const REGARDS_PAR_JOUR = 16;
+/**
+ * Vidéos regardées par jour et par client, pour ne pas alerter TikTok : trois montages de quatre vidéos, plus une marge.
+ * 24 et non 16 (20.12, demande d'Arthur) : chez Media GTA6, beaucoup de vidéos sont inutilisables (joueur filmé,
+ * gros texte, nom d'un autre compte) et l'agent n'en trouvait que deux propres sur trois.
+ */
+export const REGARDS_PAR_JOUR = 24;
 
 export const CHAMPS_RECETTE = ["accroche", "montage", "musique", "couverture", "aReprendre"] as const;
 export const LIBELLES_RECETTE: Record<(typeof CHAMPS_RECETTE)[number], string> = {

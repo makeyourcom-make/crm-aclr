@@ -19,8 +19,8 @@ export const MONTAGE_PASSAGES = 24;
 export const MONTAGE_VOITURES = { min: 3, max: 6 } as const;
 
 /**
- * Les façons de monter (section 54). Pour varier : un format n'est jamais repris dans les
- * deux montages suivants, et un son repris attend six montages avant de revenir.
+ * Les façons de monter (section 54). Pour varier : un format n'est jamais repris dans le
+ * montage suivant, et un son repris attend six montages avant de revenir.
  */
 export const FORMATS_MONTAGE = {
   rafale: { voitures: [3, 6], passages: [24, 24], parcours: 0.6, description: "3 à 6 voitures, 24 plans très courts, une voiture après l'autre (le format d'origine)." },
@@ -37,8 +37,12 @@ export const FORMATS_MONTAGE = {
 } as const satisfies Record<string, { voitures: readonly [number, number]; passages: readonly [number, number]; parcours: number; description: string }>;
 export type FormatMontage = keyof typeof FORMATS_MONTAGE;
 export const LISTE_FORMATS = Object.keys(FORMATS_MONTAGE) as [FormatMontage, ...FormatMontage[]];
-/** Un format ne revient pas dans les montages suivants (sauf ceux de `FORMATS_LIBRES`). */
-export const FORMAT_REPOS = 2;
+/**
+ * Un format ne revient pas dans le montage suivant (sauf ceux de `FORMATS_LIBRES`).
+ * 1 et non 2 (20.12, demande d'Arthur) : avec quatre formats permis (trio écarté),
+ * un repos de 2 n'en laissait que deux, et les trois vidéos du jour étaient impossibles.
+ */
+export const FORMAT_REPOS = 1;
 /** Formats qui échappent à la rotation : « clip » (comptes de séquences) et les créations à partir des images du client. */
 export const FORMATS_LIBRES: readonly FormatMontage[] = ["clip", "livre", "lecture", "carrousel", "visuel", "story"];
 /** Créés à partir des images de la médiathèque du client (champ `planches`), sans vidéo reprise. */
