@@ -80,3 +80,5 @@ next-env.d.ts
 # PDFs de test ponctuels
 cgv-test.pdf
 *-test.pdf
+# Code du Planner (pas un fichier d identifiants)
+!planner/lib/pilotage/acces.ts
