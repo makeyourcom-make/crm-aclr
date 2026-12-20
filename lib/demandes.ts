@@ -34,6 +34,54 @@ export const LIBELLES_STATUT_DEMANDE: Record<StatutDemande, string> = {
   CLOTUREE: "Close",
 };
 
+/** Fichier joint par le client à une demande (Vercel Blob public). */
+export interface PieceJointe {
+  url: string;
+  nom: string;
+  taille: number;
+  type: string;
+}
+export const PIECES_MAX = 5;
+
+/**
+ * Valide les pièces jointes envoyées par le navigateur : seulement des URL de
+ * notre Blob public, rangées sous `client-demandes/<prospectId>/` (la route
+ * d'envoi n'en délivre pas d'autres). Tout le reste est ignoré.
+ */
+export function validerPieces(brut: unknown, prospectId: string): PieceJointe[] {
+  if (!Array.isArray(brut)) return [];
+  const ok: PieceJointe[] = [];
+  for (const p of brut.slice(0, PIECES_MAX)) {
+    if (!p || typeof p !== "object") continue;
+    const { url, nom, taille, type } = p as Record<string, unknown>;
+    if (typeof url !== "string" || url.length > 600) continue;
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      continue;
+    }
+    if (u.protocol !== "https:" || !u.hostname.endsWith(".public.blob.vercel-storage.com")) continue;
+    if (!u.pathname.startsWith(`/client-demandes/${prospectId}/`)) continue;
+    ok.push({
+      url: u.toString(),
+      nom: (typeof nom === "string" && nom.trim() ? nom.trim() : "fichier").slice(0, 160),
+      taille: typeof taille === "number" && taille >= 0 ? Math.round(taille) : 0,
+      type: typeof type === "string" ? type.slice(0, 100) : "",
+    });
+  }
+  return ok;
+}
+
+/** Relit la colonne JSON (tolérant : une ligne abîmée donne une liste vide). */
+export function lirePieces(json: unknown): PieceJointe[] {
+  if (!Array.isArray(json)) return [];
+  return json.filter(
+    (p): p is PieceJointe =>
+      !!p && typeof p === "object" && typeof (p as PieceJointe).url === "string" && typeof (p as PieceJointe).nom === "string",
+  );
+}
+
 export function statutDepuisTache(
   t: PlanningTacheStatut | null | undefined,
   stocke: string,
@@ -73,6 +121,7 @@ export async function creerTacheDemande(demande: {
   prospectId: string;
   type: TypeDemande;
   message: string;
+  pieces?: PieceJointe[];
 }): Promise<string | null> {
   const service = TYPES_DEMANDE[demande.type].service as ServiceCode;
   const lignes = await prisma.planningLigne.findMany({
@@ -141,7 +190,12 @@ export async function creerTacheDemande(demande: {
         ),
       date: prochainJourOuvre(),
       dureeMin: 30,
-      notes: demande.message.slice(0, 4000),
+      notes: [
+        demande.message.slice(0, 3000),
+        ...(demande.pieces?.length
+          ? ["", "Pièces jointes :", ...demande.pieces.map((p) => `- ${p.nom} : ${p.url}`)]
+          : []),
+      ].join("\n"),
     },
     select: { id: true },
   });
@@ -158,8 +212,7 @@ export interface DemandeVue {
   type: TypeDemande;
   typeLibelle: string;
   message: string;
-  pieceJointeUrl: string | null;
-  pieceJointeNom: string | null;
+  pieces: PieceJointe[];
   statut: StatutDemande;
   statutLibelle: string;
   reponse: string | null;
@@ -172,8 +225,7 @@ const SELECT = {
   createdAt: true,
   type: true,
   message: true,
-  pieceJointeUrl: true,
-  pieceJointeNom: true,
+  piecesJointes: true,
   statut: true,
   reponse: true,
   termineeLe: true,
@@ -185,8 +237,7 @@ type Ligne = {
   createdAt: Date;
   type: string;
   message: string;
-  pieceJointeUrl: string | null;
-  pieceJointeNom: string | null;
+  piecesJointes: unknown;
   statut: string;
   reponse: string | null;
   termineeLe: Date | null;
@@ -207,8 +258,7 @@ export function versVue(d: Ligne): DemandeVue {
     type,
     typeLibelle: TYPES_DEMANDE[type].libelle,
     message: d.message,
-    pieceJointeUrl: d.pieceJointeUrl,
-    pieceJointeNom: d.pieceJointeNom,
+    pieces: lirePieces(d.piecesJointes),
     statut,
     statutLibelle: LIBELLES_STATUT_DEMANDE[statut],
     reponse: d.reponse,

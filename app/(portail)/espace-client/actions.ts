@@ -8,6 +8,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
 
@@ -34,7 +35,7 @@ import {
   requirePortalClient,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
-import { creerTacheDemande, TYPES_DEMANDE, type TypeDemande } from "@/lib/demandes";
+import { creerTacheDemande, TYPES_DEMANDE, validerPieces, type TypeDemande } from "@/lib/demandes";
 import { gestePlanner } from "@/lib/planner-espace";
 import { sendPushToUser } from "@/lib/push";
 
@@ -415,12 +416,14 @@ export async function gestePublicationAction(
 export async function creerDemandeAction(
   type: string,
   message: string,
+  piecesBrutes: unknown = [],
 ): Promise<{ ok?: boolean; error?: string }> {
   const client = await requirePortalClient();
   if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
   if (!(type in TYPES_DEMANDE)) return { error: "Choisissez ce que concerne votre demande." };
   const texte = (message ?? "").trim();
   if (texte.length < 5) return { error: "Décrivez votre demande en quelques mots." };
+  const pieces = validerPieces(piecesBrutes, client.prospectId);
 
   // Garde-fou anti-doublon : même texte envoyé deux fois en 2 minutes.
   const recent = await prisma.clientDemande.findFirst({
@@ -439,6 +442,7 @@ export async function creerDemandeAction(
       clientAccountId: client.id,
       type,
       message: texte.slice(0, 5000),
+      ...(pieces.length ? { piecesJointes: pieces as unknown as Prisma.InputJsonValue } : {}),
     },
     select: { id: true },
   });
@@ -448,6 +452,7 @@ export async function creerDemandeAction(
       prospectId: client.prospectId,
       type: type as TypeDemande,
       message: texte,
+      pieces,
     });
   } catch (e) {
     // La demande reste enregistrée (visible dans la boîte « Demandes clients »).

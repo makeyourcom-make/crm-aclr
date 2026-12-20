@@ -2374,6 +2374,8 @@ model ClientDemande {
 
   pieceJointeUrl String?
   pieceJointeNom String?
+  /// Fichiers joints par le client : [{ url, nom, taille, type }] (5 au plus).
+  piecesJointes  Json?
 
   /// RECUE | EN_COURS | TERMINEE | CLOTUREE (repris de la tâche quand elle existe)
   statut     String    @default("RECUE")

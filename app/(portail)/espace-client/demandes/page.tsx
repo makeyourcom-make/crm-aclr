@@ -1,3 +1,4 @@
+import { PiecesJointes } from "@/components/demandes/pieces-jointes";
 import { DemandeForm } from "@/components/portal/demande-form";
 import { PortalHeader } from "@/components/portal/portal-header";
 import { demandesDuClient, TYPES_DEMANDE } from "@/lib/demandes";
@@ -49,7 +50,7 @@ export default async function PortalDemandes() {
         </p>
       </div>
 
-      <DemandeForm types={types} readOnly={client.preview} />
+      <DemandeForm types={types} readOnly={client.preview} prospectId={client.prospectId} />
 
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">Suivi</h3>
@@ -73,6 +74,7 @@ export default async function PortalDemandes() {
                   </span>
                 </div>
                 <p className="whitespace-pre-line text-sm">{d.message}</p>
+                <PiecesJointes pieces={d.pieces} />
                 <p className="text-xs text-muted-foreground">
                   Envoyée le {jour(d.createdAt)}
                   {d.termineeLe ? ` · terminée le ${jour(d.termineeLe)}` : ""}

@@ -1,3 +1,4 @@
+import { PiecesJointes } from "@/components/demandes/pieces-jointes";
 import { Inbox } from "lucide-react";
 import Link from "next/link";
 
@@ -106,6 +107,7 @@ export default async function DemandesPage({
               }`}
             >
               <p className="whitespace-pre-line text-sm">{d.message}</p>
+              <PiecesJointes pieces={d.pieces} />
               <DemandeActions id={d.id} statut={d.statut} reponse={d.reponse} />
             </SectionCard>
           ))}
