@@ -107,7 +107,7 @@ export function ChoixMusique({
           licence : sans elle, Meta peut couper le son ou retirer le Reel.
           Choisis un titre dont l&apos;usage commercial est permis.
           {surFacebook &&
-            " Sur Facebook, la musique est posée par une fenêtre connectée, sur le Reel d'une page."}
+            " Pour une page, Facebook n'accepte que ses musiques libres de droits : la recherche ne montre que celles-là. Elles sont posées par une fenêtre connectée."}
         </p>
       </div>
 
@@ -158,7 +158,7 @@ export function ChoixMusique({
               <input
                 id={`${id}-mot`}
                 type="search"
-                placeholder="Titre ou artiste (vide : titres du moment)"
+                placeholder={surFacebook ? "Mot, titre ou artiste, par exemple piano" : "Titre ou artiste (vide : titres du moment)"}
                 maxLength={100}
                 value={recherche}
                 onChange={(e) => setRecherche(e.target.value)}
@@ -202,7 +202,11 @@ export function ChoixMusique({
               <p className="text-[13px] font-bold text-alert-700">{erreur}</p>
             )}
             {trouvees?.length === 0 && (
-              <p className={CLASSE_AIDE}>Aucune musique trouvée.</p>
+              <p className={CLASSE_AIDE}>
+                {surFacebook
+                  ? "Aucune musique que Facebook accepte pour une page. Essaie un autre mot, en anglais de préférence : piano, christmas, jazz."
+                  : "Aucune musique trouvée."}
+              </p>
             )}
           </div>
           {trouvees && trouvees.length > 0 && (

@@ -1492,7 +1492,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Chercher une musique pour un Reel Instagram ou Facebook",
       description:
-        "Cherche dans le catalogue que Meta ouvre aux outils de publication (il peut différer de celui de l'application). Pour un compte Instagram : il doit être relié par la connexion officielle Meta, et la musique trouvée se met telle quelle dans options.instagram.musique. Pour une page Facebook : la recherche passe par le compte Instagram du même client relié par Meta, et la musique trouvée se met dans options.facebook.musique (posée par une fenêtre connectée, sur un Reel). Une musique connue demande en général une licence pour un usage commercial : faire choisir la personne et le lui rappeler.",
+        "Cherche dans le catalogue que Meta ouvre aux outils de publication (il peut différer de celui de l'application). Pour un compte Instagram : il doit être relié par la connexion officielle Meta, et la musique trouvée se met telle quelle dans options.instagram.musique. Pour une page Facebook : la recherche passe par le compte Instagram du même client relié par Meta, la réponse ne garde que les musiques libres de droits, les seules que Facebook accepte pour une page, et la musique trouvée se met dans options.facebook.musique (posée par une fenêtre connectée, sur un Reel). Une musique du moment choisie pour Instagram n'existe donc en général pas pour Facebook. Une musique connue demande en général une licence pour un usage commercial : faire choisir la personne et le lui rappeler.",
       inputSchema: z.object({
         canalId: z
           .string()

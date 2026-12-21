@@ -1,8 +1,11 @@
 /**
  * Musique d'un Reel Instagram ou Facebook : recherche dans le catalogue que Meta
  * ouvre aux outils de publication (« Audio API », contrat, section 22). L'écran du
- * Reel d'une page Facebook propose le même catalogue : la recherche y sert aussi,
- * par le compte Instagram du client relié à Meta.
+ * Reel d'une page Facebook n'en propose qu'une partie, les musiques libres de droits
+ * de Meta : la recherche y sert aussi, par le compte Instagram du client relié à Meta,
+ * mais n'y garde que celles-là. Meta donne un extrait à écouter pour elles seules
+ * (relevé du 21 décembre 2026 : « Vintage Joy » et « Christmas Piano » présentes sur
+ * l'écran de la page ; « Last Christmas » et « December Lights », sans extrait, absentes).
  *
  * Lecture seule. Le catalogue peut différer de celui de l'application, et le
  * fait qu'un titre y figure ne donne pas le droit de l'utiliser pour une
@@ -113,7 +116,12 @@ export async function chercherMusique(
       requeteur,
     );
     const lignes = Array.isArray(json.audio) ? json.audio : [];
-    return lignes.flatMap((ligne) => lire(ligne) ?? []).slice(0, 30);
+    const trouvees = lignes.flatMap((ligne) => lire(ligne) ?? []);
+    return (
+      canal.reseau === "FACEBOOK"
+        ? trouvees.filter((musique) => musique.extrait !== null)
+        : trouvees
+    ).slice(0, 30);
   } catch (erreur) {
     if (erreur instanceof ErreurConnexionMeta) {
       throw new ErreurMetier(
