@@ -165,7 +165,7 @@ export async function createLigne(
           jours: t.fixe && t.jour ? [t.jour] : [],
           moisAncre:
             t.frequence === "BIMESTRIELLE"
-              ? plusMois(1) // 1er rapport SEO le mois suivant le démarrage
+              ? plusMois(1) // 1re occurrence le mois suivant le démarrage
               : t.frequence === "TRIMESTRIELLE"
                 ? plusMois(3) // 1re revue 3 mois après
                 : t.frequence === "ANNUELLE"

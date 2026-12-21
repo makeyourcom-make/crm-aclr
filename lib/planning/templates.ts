@@ -83,7 +83,6 @@ export const TEMPLATES: Record<string, RegleTemplate[]> = {
   SITE: [
     { code: "SITE_ARTICLE", titre: "Rédiger et publier l'article / la page du mois", court: "Article", frequence: "MENSUELLE", fenetreDebut: 1, fenetreFin: 22, dureeMin: 15 },
     { code: "SITE_POINT_SEO", titre: "Point SEO mensuel (positions, optimisations, contrôle du site, mises à jour techniques) - rapport interne", court: "Point SEO", frequence: "MENSUELLE", fenetreDebut: 1, fenetreFin: 22, dureeMin: 60 },
-    { code: "SEO_RAPPORT", titre: "Envoyer le rapport SEO au client", court: "Rapport client", frequence: "BIMESTRIELLE", fenetreDebut: 15, fenetreFin: 22, dureeMin: 30 },
     { code: "SEO_GBP", titre: "Post Google Business", court: "Post Google", frequence: "MENSUELLE", fenetreDebut: 1, fenetreFin: 22, dureeMin: 15 },
   ],
   RS: [
@@ -113,11 +112,13 @@ export const TEMPLATES: Record<string, RegleTemplate[]> = {
   ],
 };
 
-const COURT_BY_CODE = new Map(
-  Object.values(TEMPLATES)
+const COURT_BY_CODE = new Map([
+  ...Object.values(TEMPLATES)
     .flat()
-    .map((t) => [t.code, t.court]),
-);
+    .map((t): [string, string] => [t.code, t.court]),
+  // Modèle retiré le 21.12.2026 : libellé gardé pour les tâches déjà faites.
+  ["SEO_RAPPORT", "Rapport client"],
+]);
 
 /** Libellé court d'une tâche dans une case du calendrier. */
 export function libelleCourt(code: string | null | undefined, titre: string): string {
