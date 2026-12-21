@@ -21,7 +21,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import type { FormatCible, Reseau } from "@myc/planner-prisma";
 import { z } from "zod";
 
-import { contexteAgent, listerRetouches, proposerPublications } from "@planner/lib/agent";
+import { agentsEnMarche, contexteAgent, listerRetouches, proposerPublications } from "@planner/lib/agent";
 import { FORMAT_REPOS, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as FORMATS_DE_MONTAGE, PROPOSITIONS_PAR_JOUR, SON_REPOS, TEXTE_PROPOSE_MAX } from "@planner/lib/agent/regles";
 import { ficheGooglePourAgent, fichesARevoir, proposerModifications } from "@planner/lib/fiches-google/profil";
 import { CHAMPS_A_LA_MAIN } from "@planner/lib/fiches-google/profil-regles";
@@ -827,6 +827,18 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
       annotations: LECTURE,
     },
     ({ marqueId }) => executer("lire_agent", () => contexteAgent(acteur, marqueId)),
+  );
+
+  serveur.registerTool(
+    "lister_agents",
+    {
+      title: "Lister les agents en marche",
+      description:
+        "Les clients dont l'agent est en marche. `aPrendreEnCharge` vrai : aucun robot n'a été créé pour ce client, les robots communs font son travail ; faux : `robotsDedies` dit ceux qui s'en occupent, n'y touche pas. `ficheRelue` faux : aucune proposition n'est acceptée tant que l'équipe n'a pas enregistré la fiche de marque.",
+      inputSchema: z.object({}),
+      annotations: LECTURE,
+    },
+    () => executer("lister_agents", () => agentsEnMarche(acteur)),
   );
 
   serveur.registerTool(

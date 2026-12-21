@@ -11,6 +11,9 @@
  *   integrerMontage(travailId)                le poste a fini : la vidéo entre dans la médiathèque et la proposition
  *   activerAutonomie(acteur, marqueId, actif) une personne : « Publier tout seul » (section 50)
  *   programmerSeul(marqueId, propositionId)   le Planner, quand la vidéo est prête : programme si toutes les règles sont remplies
+ *   activerStories(acteur, marqueId, actif)   une personne : story Instagram après chaque vidéo (section 77)
+ *   publierStories()                          le moteur : crée la story d'une vidéo de l'agent parue sur Instagram
+ *   agentsEnMarche(acteur)                    les robots communs : quels clients prendre en charge (section 77)
  *   surveillerAutonomie()                     le moteur : coupe « Publier tout seul » après un échec ou un compte à reconnecter
  *
  * Rangé dans `Reglage`, clé `agent:<marqueId>`, sans changer le schéma Prisma.
@@ -35,8 +38,12 @@ import {
   sansMentions,
   SchemaAgent,
   SEUL_AVANCE_MINUTES,
+  STORY_DELAI_MINUTES,
+  STORY_FENETRE_HEURES,
+  STORY_VIDEO_MAX_SECONDES,
   TEXTE_PROPOSE_MAX,
   TITRE_AGENT,
+  TITRE_STORY,
   type Agent,
   type EtatMontage,
   type PropositionAgent,
@@ -172,6 +179,8 @@ export async function activerAgent(acteur: Acteur, marqueId: string, actif: bool
   await changer(membre, marqueId, (avant) => ({
     propositions: avant?.propositions ?? [],
     autonome: avant?.autonome ?? null,
+    stories: avant?.stories ?? null,
+    robots: avant?.robots ?? null,
     actif,
     changeLe: maintenant.toISOString(),
     changePar: membre.nom,
@@ -210,16 +219,19 @@ export interface EtatAgent {
   fuseau: string;
   /** Heure du client, pour reconnaître ce qui est périmé. */
   maintenantLocal: string;
+  /** Sans fiche de marque relue, aucune proposition n'est acceptée. */
+  ficheRelue: boolean;
 }
 
 export async function etatAgent(acteur: Acteur, marqueId: string, maintenant: Date = new Date()): Promise<EtatAgent | null> {
   const { marque } = await exigerEquipeSur(acteur, marqueId, "lecture");
   const agent = await lire(marqueId);
   if (!agent) return null;
-  const [canaux, medias, montages] = await Promise.all([
+  const [canaux, medias, montages, fiche] = await Promise.all([
     prisma.canal.findMany({ where: { marqueId, actif: true }, select: { id: true, reseau: true, libelle: true, statutConnexion: true }, orderBy: { reseau: "asc" } }),
     prisma.media.findMany({ where: { marqueId, id: { in: agent.propositions.flatMap((p) => [...p.mediaIds, ...(p.montage?.couvertureId ? [p.montage.couvertureId] : [])]) } } }),
     etatsMontage(agent.propositions),
+    lireFicheMarque(acteur, marqueId),
   ]);
   return {
     agent,
@@ -228,7 +240,31 @@ export async function etatAgent(acteur: Acteur, marqueId: string, maintenant: Da
     montages,
     maintenantLocal: utcVersLocal(maintenant, marque.fuseau),
     fuseau: marque.fuseau,
+    ficheRelue: fiche?.relue ?? false,
   };
+}
+
+/** Pour les robots communs (section 77) : les agents en marche, et ceux qui n'ont pas de robots à eux. */
+export async function agentsEnMarche(acteur: Acteur) {
+  if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "L'agent est réservé à l'équipe.");
+  const reglages = await prisma.reglage.findMany({ where: { cle: { startsWith: "agent:" } }, select: { cle: true, valeur: true }, orderBy: { cle: "asc" } });
+  const sortie = [];
+  for (const r of reglages) {
+    const agent = lireValeur(r.valeur);
+    const marqueId = r.cle.slice("agent:".length);
+    const marque = agent?.actif ? await exigerAccesMarque(acteur, marqueId, "lecture").catch(() => null) : null;
+    if (!agent || !marque || marque.archive) continue;
+    sortie.push({
+      marqueId,
+      client: marque.nom,
+      robotsDedies: agent.robots,
+      aPrendreEnCharge: agent.robots === null,
+      ficheRelue: (await lireFicheMarque(acteur, marqueId))?.relue ?? false,
+      publieToutSeul: agent.autonome?.actif ?? false,
+      enMarcheDepuis: agent.changeLe,
+    });
+  }
+  return sortie;
 }
 
 const exigerAgent = (agent: Agent | null): Agent => {
@@ -391,6 +427,7 @@ export async function proposerPublications(acteur: Acteur, saisie: unknown, main
     youtube: p.youtube ?? null,
     montage: montages[i],
     seul: null,
+    story: null,
     id: randomUUID(),
     creeLe: maintenant.toISOString(),
     jour,
@@ -776,6 +813,85 @@ export async function programmerSeul(marqueId: string, propositionId: string, ma
   // Un contrôle bloque : pas de brouillon laissé derrière, la proposition revient à l'équipe avec la raison.
   for (const idCree of publicationIds) await supprimerPublication(membre, idCree);
   await decider(membre, marqueId, propositionId, (avant) => ({ ...avant, statut: "a_decider", decideLe: null, decidePar: null, publicationId: null, publicationIds: [], seul: blocage }), "acceptee");
+}
+
+// ───────────────────────── Story après chaque vidéo (contrat, section 77) ─────────────────────────
+
+export async function activerStories(acteur: Acteur, marqueId: string, actif: boolean, maintenant: Date = new Date()): Promise<void> {
+  const { membre } = await exigerEquipeSur(acteur, marqueId, "ecriture");
+  await changer(membre, marqueId, (avant) => ({ ...exigerAgent(avant), stories: { actif, parId: membre.id, parNom: membre.nom, changeLe: maintenant.toISOString() } }));
+  await audit(actif ? "agent.stories_allumees" : "agent.stories_eteintes", { userId: membre.id, entite: "Marque", entiteId: marqueId });
+}
+
+/**
+ * Appelé par le moteur : une vidéo de l'agent vient de paraître sur Instagram, sa story suit quelques minutes après.
+ * Créée après la parution, elle n'annonce jamais une vidéo annulée ou en échec. Par la connexion officielle, la story
+ * est la vidéo ; par une fenêtre, Instagram ne prend qu'une image : c'est la couverture. Un seul essai par vidéo.
+ */
+export async function publierStories(maintenant: Date = new Date(), marqueIds?: readonly string[]): Promise<number> {
+  const lignes = await prisma.reglage.findMany({
+    where: { cle: marqueIds ? { in: marqueIds.map(cleAgent) } : { startsWith: "agent:" }, valeur: { contains: '"stories":{"actif":true' } },
+    select: { cle: true, valeur: true },
+  });
+  let creees = 0;
+  for (const l of lignes) {
+    const marqueId = l.cle.slice("agent:".length);
+    const agent = lireValeur(l.valeur);
+    if (!agent?.actif || !agent.stories?.actif) continue;
+    const attendues = agent.propositions.filter((p) => p.statut === "acceptee" && !p.story && p.montage && !FORMATS_IMAGES.includes(p.montage.plan.format));
+    if (attendues.length === 0) continue;
+    const depuis = new Date(Math.max(maintenant.getTime() - STORY_FENETRE_HEURES * 3_600_000, new Date(agent.stories.changeLe).getTime()));
+    const parues = await prisma.cible.findMany({
+      where: { publicationId: { in: attendues.flatMap((p) => p.publicationIds) }, statut: "PUBLIE", publieLe: { gte: depuis }, canal: { reseau: "INSTAGRAM", actif: true } },
+      select: {
+        publicationId: true,
+        options: true,
+        canal: { select: { id: true, fournisseur: true } },
+        publication: { select: { fuseau: true, medias: { orderBy: { position: "asc" }, take: 1, select: { media: { select: { id: true, type: true, dureeSecondes: true } } } } } },
+      },
+    });
+    if (parues.length === 0) continue;
+    const membre = await membreAutonome(agent.stories.parId);
+    if (!membre) continue;
+    for (const c of parues) {
+      const p = attendues.find((x) => x.publicationIds.includes(c.publicationId))!;
+      const video = c.publication.medias[0]?.media;
+      const enVideo = c.canal.fournisseur === "META" && video?.type === "VIDEO" && (video.dureeSecondes ?? Infinity) <= STORY_VIDEO_MAX_SECONDES;
+      const mediaId = enVideo ? video.id : ((c.options as OptionsCible | null)?.instagram?.couverture?.mediaId ?? p.montage?.couvertureId ?? null);
+      const noter = (story: NonNullable<PropositionAgent["story"]>, attendue: boolean) =>
+        decider(membre, marqueId, p.id, (avant) => {
+          if (attendue && avant.story) throw new ErreurMetier("Cette vidéo a déjà sa story.");
+          return { ...avant, story };
+        }, "acceptee");
+      // Réservée d'abord : jamais deux stories pour une vidéo, même si la suite s'interrompt.
+      try {
+        await noter({ publicationId: null, raison: mediaId ? "Création interrompue." : "Pas d'image de couverture." }, true);
+      } catch (erreur) {
+        if (erreur instanceof ErreurMetier) continue;
+        throw erreur;
+      }
+      if (!mediaId) continue;
+      let publicationId: string | null = null;
+      try {
+        ({ id: publicationId } = await creerPublication(membre, {
+          marqueId,
+          titre: `${TITRE_STORY}${p.idee}`.slice(0, 200),
+          texte: "",
+          heureLocale: utcVersLocal(new Date(maintenant.getTime() + STORY_DELAI_MINUTES * 60_000), c.publication.fuseau),
+          mediaIds: [mediaId],
+          cibles: [{ canalId: c.canal.id, format: "STORY" }],
+        }));
+        await programmer(membre, publicationId);
+        await noter({ publicationId, raison: null }, false);
+        creees += 1;
+      } catch (erreur) {
+        if (publicationId) await supprimerPublication(membre, publicationId).catch(() => undefined);
+        await noter({ publicationId: null, raison: erreur instanceof ErreurMetier ? erreur.message : "La story n'a pas pu être créée." }, false);
+        if (!(erreur instanceof ErreurMetier)) console.error("[agent] story", erreur);
+      }
+    }
+  }
+  return creees;
 }
 
 /** Appelé par le moteur : coupe « Publier tout seul » dès qu'un envoi de l'agent échoue ou qu'un compte visé est à reconnecter. */

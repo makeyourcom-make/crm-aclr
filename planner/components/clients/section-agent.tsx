@@ -4,6 +4,7 @@
  * Fiche d'un client, onglet « Propositions » (contrat, section 44) : ce que
  * l'agent propose, à accepter, corriger ou refuser, et son bouton d'arrêt.
  * Accepter crée un brouillon ; « Accepter et programmer » n'existe que devant une vidéo prête.
+ * « Story Instagram après chaque vidéo » et robots du client : section 77.
  * « Publier tout seul » (section 50) : le Planner programme lui-même ce qui remplit toutes les règles.
  */
 import { CalendarCheck, Check, Clapperboard, Loader2, PencilLine, RotateCcw, Sparkles, X } from "lucide-react";
@@ -12,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { accepterPropositionDeLAgent, changerAgent, changerAutonomie, demanderRetoucheDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
+import { accepterPropositionDeLAgent, changerAgent, changerAutonomie, changerStories, demanderRetoucheDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
 import { InterrupteurExplique } from "@planner/components/clients/champs";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
@@ -56,6 +57,14 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
       router.refresh();
     });
   }
+  function basculerStories(actif: boolean) {
+    demarrer(async () => {
+      const resultat = await changerStories({ marqueId, actif });
+      if (!resultat.ok) return void toast.error(resultat.erreur);
+      toast.success(actif ? "Une story Instagram suivra chaque vidéo de l'agent." : "Plus de story automatique.");
+      router.refresh();
+    });
+  }
   const seul = agent.autonome;
 
   return (
@@ -68,6 +77,18 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
         onChange={basculer}
         disabled={enCours}
       />
+      {agent.actif && (
+        <p className={CLASSE_AIDE}>
+          {agent.robots
+            ? `Ses robots : ${agent.robots}`
+            : "Pris en charge automatiquement par les robots communs, chaque matin dès le prochain passage : recherche de vidéos vers 8h, préparation des publications vers 9h30."}
+        </p>
+      )}
+      {agent.actif && !etat.ficheRelue && (
+        <Encart teinte="or" titre="Il manque la fiche de marque">
+          L&apos;agent ne peut rien préparer tant que la fiche de marque de ce client n&apos;est pas remplie et enregistrée.
+        </Encart>
+      )}
       <InterrupteurExplique
         id={`${id}-seul`}
         libelle={seul?.actif ? `Publier tout seul : allumé par ${seul.parNom}` : "Publier tout seul : éteint"}
@@ -76,6 +97,16 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
         onChange={basculerSeul}
         disabled={enCours || (!agent.actif && !seul?.actif)}
       />
+      {comptes.some((c) => c.reseau === "INSTAGRAM") && (
+        <InterrupteurExplique
+          id={`${id}-stories`}
+          libelle={agent.stories?.actif ? `Story après chaque vidéo : allumée par ${agent.stories.parNom}` : "Story après chaque vidéo : éteinte"}
+          explication="Une dizaine de minutes après la parution d'une vidéo de l'agent sur Instagram, une story part toute seule : la vidéo si le compte est relié par la connexion officielle de Meta, son image de couverture s'il publie par une fenêtre."
+          actif={agent.stories?.actif ?? false}
+          onChange={basculerStories}
+          disabled={enCours || (!agent.actif && !agent.stories?.actif)}
+        />
+      )}
       {seul && !seul.actif && seul.arret && (
         <Encart teinte="or" titre="L'agent ne publie plus seul">
           {`${seul.arret} Il est revenu aux propositions. Les vidéos déjà programmées restent prévues : regarde-les dans le calendrier. Règle le problème, puis rallume l'interrupteur.`}

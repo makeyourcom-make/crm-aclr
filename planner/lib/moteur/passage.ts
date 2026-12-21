@@ -944,6 +944,12 @@ export async function executerPassageAvec(
     await surveillerAutonomie(p.instant(), p.marqueIds);
   });
 
+  // Une vidéo de l'agent parue sur Instagram : sa story suit (section 77).
+  await etape(p, "stories de l'agent", async () => {
+    const { publierStories } = await import("@planner/lib/agent");
+    await publierStories(p.instant(), p.marqueIds);
+  });
+
   await etape(p, "alertes d'échec", async () => {
     p.compteurs.alertesEchec = await alerterEchecs(p.instant(), p.marqueIds, deps.destinataireAutorise);
   });

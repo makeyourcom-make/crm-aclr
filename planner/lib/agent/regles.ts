@@ -60,6 +60,13 @@ export const MONTAGE_PARCOURS = 0.6;
 export const SEUL_AVANCE_MINUTES = 15;
 /** Début du titre des publications programmées par l'agent : c'est ainsi que le calendrier les montre. */
 export const TITRE_AGENT = "Agent · ";
+/** Début du titre des stories automatiques (section 77) : leur échec ne coupe pas « Publier tout seul ». */
+export const TITRE_STORY = "Story · ";
+/** La story part ce temps après la vidéo parue ; une vidéo parue depuis plus longtemps que la fenêtre n'en a plus. */
+export const STORY_DELAI_MINUTES = 10;
+export const STORY_FENETRE_HEURES = 3;
+/** Une story vidéo dure 60 secondes au plus ; au-delà, c'est la couverture qui part. */
+export const STORY_VIDEO_MAX_SECONDES = 60;
 
 export const SchemaPlanMontage = z.object({
   /** Absent dans les montages d'avant la section 54 : « rafale ». */
@@ -135,6 +142,8 @@ export const SchemaPropositionAgent = z.object({
   remplaceePar: z.string().nullable().default(null),
   /** Les lignes de « Matière du jour » sur lesquelles l'idée s'appuie (section 65). */
   matiereIds: z.array(z.string()).default([]),
+  /** La story Instagram qui a suivi la vidéo (section 77) ; `raison` : pourquoi il n'y en a pas eu. */
+  story: z.object({ publicationId: z.string().nullable(), raison: z.string().nullable() }).nullable().default(null),
 });
 export type PropositionAgent = z.infer<typeof SchemaPropositionAgent>;
 
@@ -147,6 +156,10 @@ export const SchemaAgent = z.object({
     .object({ actif: z.boolean(), parId: z.string(), parNom: z.string(), changeLe: z.string(), arret: z.string().nullable() })
     .nullable()
     .default(null),
+  /** Story Instagram après chaque vidéo parue (section 77). */
+  stories: z.object({ actif: z.boolean(), parId: z.string(), parNom: z.string(), changeLe: z.string() }).nullable().default(null),
+  /** Les robots créés pour ce client, en une phrase ; null : les robots communs s'en chargent (section 77). */
+  robots: z.string().nullable().default(null),
   propositions: z.array(SchemaPropositionAgent),
 });
 export type Agent = z.infer<typeof SchemaAgent>;
