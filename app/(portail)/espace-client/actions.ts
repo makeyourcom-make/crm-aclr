@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
+import { z } from "zod";
 
 import { preparerEmails } from "@/lib/coordonnees-email";
 import { decryptPassword, encryptPassword } from "@/lib/caldav";
@@ -38,6 +39,7 @@ import {
 import { prisma } from "@/lib/db";
 import { creerTacheDemande, TYPES_DEMANDE, validerPieces, type TypeDemande } from "@/lib/demandes";
 import { gestePlanner } from "@/lib/planner-espace";
+import { gesteActiviteClient } from "@/lib/portal-activites";
 import { sendPushToUser } from "@/lib/push";
 
 const PORTAL_FROM = "contact@makeyourcom.ch";
@@ -410,6 +412,45 @@ export async function gestePublicationAction(
   if (!r.ok) return { error: r.erreur };
   revalidatePath("/espace-client");
   revalidatePath("/espace-client/publications");
+  return { ok: true };
+}
+
+// ===========================================================================
+// MON ACTIVITÉ : avis, commentaires et nouveaux abonnés
+// ===========================================================================
+
+const SchemaGesteActivite = z.object({
+  activiteId: z.string().trim().min(1).max(80),
+  geste: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("repondre"), texte: z.string().max(5000) }),
+    z.object({ type: z.literal("aimer") }),
+    z.object({ type: z.literal("suivre") }),
+    z.object({ type: z.literal("ignorer") }),
+    z.object({ type: z.literal("remettre") }),
+    z.object({ type: z.literal("annuler") }),
+    z.object({ type: z.literal("reessayer") }),
+  ]),
+});
+
+export async function gesteActiviteAction(saisie: unknown): Promise<{ ok?: boolean; error?: string }> {
+  const client = await requirePortalClient();
+  if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
+  const lu = SchemaGesteActivite.safeParse(saisie);
+  if (!lu.success) return { error: "Demande illisible. Actualisez la page et réessayez." };
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: client.prospectId },
+    select: { contactPrenom: true, contactNom: true, raisonSociale: true },
+  });
+  const nom =
+    [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || prospect?.raisonSociale || null;
+  try {
+    const r = await gesteActiviteClient(client.prospectId, nom, lu.data.activiteId, lu.data.geste);
+    if (!r.ok) return { error: r.erreur };
+  } catch (erreur) {
+    console.error("[espace client : activité]", erreur);
+    return { error: "L'action n'a pas abouti. Réessayez dans un instant." };
+  }
+  revalidatePath("/espace-client/activite");
   return { ok: true };
 }
 

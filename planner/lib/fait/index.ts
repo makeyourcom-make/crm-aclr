@@ -139,7 +139,8 @@ export async function chargerFait(acteur: Acteur, marqueId: string, debut: Date,
     }),
     // `demandePar` : seulement nos réponses. Un avis déjà répondu à sa découverte porte la date de la découverte, sans demande.
     prisma.activite.findMany({
-      where: { reponduLe: periode, demandePar: { not: null }, canal: { marqueId } },
+      // Une réponse écrite par le client dans son espace (« Nom (client) ») n'est pas notre travail.
+      where: { reponduLe: periode, demandePar: { not: null }, NOT: { demandePar: { endsWith: " (client)" } }, canal: { marqueId } },
       select: { publication: true, canal: { select: { reseau: true } } },
     }),
   ]);

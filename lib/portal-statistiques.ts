@@ -42,7 +42,8 @@ export function marquesDuClient(prospectId: string): Promise<MarqueClient[]> {
   });
 }
 
-async function acteurSysteme(): Promise<ActeurUtilisateur> {
+/** Lecture au nom de l'agence, une fois la marque du client vérifiée. */
+export async function acteurSysteme(): Promise<ActeurUtilisateur> {
   const admin = await prisma.user.findFirstOrThrow({
     where: { role: "ADMIN", actif: true },
     orderBy: { createdAt: "asc" },

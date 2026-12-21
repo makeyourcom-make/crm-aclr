@@ -12,6 +12,7 @@ import {
   FileSignature,
   LogOut,
   Menu,
+  MessagesSquare,
   Receipt,
   ShieldCheck,
   UserRound,
@@ -30,11 +31,15 @@ const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
   { href: "/espace-client/coordonnees", libelle: "Mes coordonnées", icone: UserRound },
   { href: "/espace-client/demandes", libelle: "Mes demandes", icone: ClipboardList },
   { href: "/espace-client/publications", libelle: "Mes publications", icone: CalendarDays },
+  { href: "/espace-client/activite", libelle: "Mon activité", icone: MessagesSquare },
   { href: "/espace-client/statistiques", libelle: "Mes statistiques", icone: BarChart3 },
   { href: "/espace-client/factures", libelle: "Mes factures", icone: Receipt },
   { href: "/espace-client", libelle: "Mon contrat", icone: FileSignature },
   { href: "/espace-client/securite", libelle: "Ma sécurité", icone: ShieldCheck },
 ];
+
+/** Rubriques à plusieurs colonnes. */
+const PAGES_LARGES = ["/espace-client/activite", "/espace-client/statistiques"];
 
 interface Identite {
   raisonSociale: string;
@@ -144,7 +149,7 @@ export function PortalShell({ client, children }: { client: Identite; children: 
       </aside>
 
       <main className="min-w-0 flex-1">
-        <div className={cn("w-full px-4 py-6 md:px-10 md:py-10", chemin === "/espace-client/statistiques" ? "max-w-6xl" : "max-w-4xl")}>{children}</div>
+        <div className={cn("w-full px-4 py-6 md:px-10 md:py-10", PAGES_LARGES.includes(chemin) ? "max-w-6xl" : "max-w-4xl")}>{children}</div>
       </main>
     </div>
   );
