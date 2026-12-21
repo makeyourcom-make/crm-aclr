@@ -9,7 +9,7 @@
  * vingtaine de clients, ceux qui ont de l'activité ressortent d'eux-mêmes.
  *
  * Pour l'administrateur, un interrupteur « Tout est configuré » qu'il actionne
- * lui-même : cadre vert quand c'est fait, rouge sinon (contrat, section 78).
+ * lui-même : cadre vert quand c'est fait, cadre habituel sinon (contrat, section 78).
  */
 import { Archive, CalendarClock, Hourglass, Megaphone, TriangleAlert } from "lucide-react";
 import Link from "next/link";
@@ -60,7 +60,6 @@ export function CarteClient({
           "group flex h-full min-w-0 flex-col justify-center gap-3 rounded-[16px] border border-border bg-card p-4 shadow-arena transition-colors outline-none hover:border-border-strong hover:bg-navy-50/40 focus-visible:border-navy-700 focus-visible:ring-4 focus-visible:ring-navy-100",
           client.archive && "bg-card/60",
           configure === true && "border-win-500 ring-1 ring-win-500 hover:border-win-500",
-          configure === false && "border-coral-500 ring-1 ring-coral-500 hover:border-coral-500",
         )}
       >
       <div className="flex min-w-0 items-center gap-3 pr-9">
