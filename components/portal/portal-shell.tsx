@@ -48,7 +48,17 @@ interface Identite {
   preview: boolean;
 }
 
-function MenuEspace({ client, chemin, onNavigate }: { client: Identite; chemin: string; onNavigate?: () => void }) {
+function MenuEspace({
+  client,
+  chemin,
+  aValider,
+  onNavigate,
+}: {
+  client: Identite;
+  chemin: string;
+  aValider: ReactNode;
+  onNavigate?: () => void;
+}) {
   return (
     <div className="flex flex-col gap-5 px-3.5 pb-5">
       <div className="px-3">
@@ -72,6 +82,7 @@ function MenuEspace({ client, chemin, onNavigate }: { client: Identite; chemin: 
                 >
                   <Icone aria-hidden="true" className={cn("size-[18px] shrink-0", actif ? "text-coral-400" : "text-navy-300")} />
                   <span className="flex-1">{libelle}</span>
+                  {href === "/espace-client/publications" && aValider}
                   {actif && <span aria-hidden="true" className="h-[18px] w-1 shrink-0 rounded-full bg-coral-400" />}
                 </Link>
               </li>
@@ -94,7 +105,16 @@ function MenuEspace({ client, chemin, onNavigate }: { client: Identite; chemin: 
   );
 }
 
-export function PortalShell({ client, children }: { client: Identite; children: ReactNode }) {
+export function PortalShell({
+  client,
+  aValider,
+  children,
+}: {
+  client: Identite;
+  /** Pastille « à valider », montrée sur « Mes publications ». */
+  aValider: ReactNode;
+  children: ReactNode;
+}) {
   const chemin = usePathname();
   const tiroir = useRef<HTMLDialogElement>(null);
   const actuelle = RUBRIQUES.find((r) => r.href === chemin)?.libelle ?? "Espace client";
@@ -112,6 +132,7 @@ export function PortalShell({ client, children }: { client: Identite; children: 
         >
           <Menu aria-hidden="true" className="size-5" />
           Menu
+          {aValider}
         </button>
         <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-navy-200">{actuelle}</span>
       </header>
@@ -135,7 +156,7 @@ export function PortalShell({ client, children }: { client: Identite; children: 
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <MenuEspace client={client} chemin={chemin} onNavigate={fermer} />
+        <MenuEspace client={client} chemin={chemin} aValider={aValider} onNavigate={fermer} />
       </dialog>
 
       {/* Ordinateur : menu à gauche */}
@@ -144,7 +165,7 @@ export function PortalShell({ client, children }: { client: Identite; children: 
           <div className="px-6 pt-6 pb-5">
             <Logo variant="wordmark" tone="dark" size={38} />
           </div>
-          <MenuEspace client={client} chemin={chemin} />
+          <MenuEspace client={client} chemin={chemin} aValider={aValider} />
         </div>
       </aside>
 
