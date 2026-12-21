@@ -21,7 +21,8 @@ export async function ImpersonationBanner() {
       <Icon name="Eye" className="size-4 shrink-0" aria-hidden="true" />
       <span>
         Vue support · tu consultes le CRM en tant que{" "}
-        <b className="font-extrabold">{imp.asUser.name}</b>.
+        <b className="font-extrabold">{imp.asUser.name}</b>. Ce que tu modifies dans le CRM est
+        vraiment enregistré.
       </span>
       <form action={stopImpersonating}>
         <button

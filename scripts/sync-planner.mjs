@@ -179,6 +179,9 @@ const PATCHS = [
   ["lib/stockage.ts", "await del(url);", "await del(url, { token: process.env.PLANNER_BLOB_READ_WRITE_TOKEN });"],
   ["lib/stockage.ts", "const infos = await head(url);", "const infos = await head(url, { token: process.env.PLANNER_BLOB_READ_WRITE_TOKEN });"],
   ["lib/agent/montage.ts", "    pathname: chemin,\n    allowedContentTypes: [format.mime],", "    token: process.env.PLANNER_BLOB_READ_WRITE_TOKEN,\n    pathname: chemin,\n    allowedContentTypes: [format.mime],"],
+  // L'œil « Voir comme » : la vue complète (espace client ou CRM), pas seulement le Planner.
+  ["components/equipe/bouton-voir-comme.tsx", 'from "@/app/(app)/planner/equipe/actions";', 'from "@/app/(app)/planner/crm-voir-comme";'],
+  ["components/equipe/bouton-voir-comme.tsx", "`Voir le Planner comme ${nom}`", "`Voir tout ce que voit ${nom}`"],
   // Le CRM a déjà son client Prisma dans globalThis.prisma.
   ["lib/db.ts", "prisma: PrismaClient | undefined;", "prismaPlanner: PrismaClient | undefined;"],
   ["lib/db.ts", "globalPourPrisma.prisma ??", "globalPourPrisma.prismaPlanner ??"],

@@ -11,7 +11,10 @@
  * APERÇU ADMIN : un admin du CRM peut « voir en tant que » un client via un
  * cookie `portal_preview` signé. Il n'est honoré QUE si la requête porte AUSSI
  * une session staff ADMIN valide (double contrôle) → lecture seule, les
- * mutations (ex. demande de résiliation) sont bloquées côté action.
+ * mutations (ex. demande de résiliation) sont bloquées côté action. L'aperçu
+ * vise une ENTREPRISE, même si son espace n'est pas encore ouvert : on voit ce
+ * que le client verra. Il passe avant une éventuelle session cliente ouverte
+ * dans le même navigateur, sinon l'admin verrait un autre client.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -23,6 +26,9 @@ import { getRealSessionUser } from "@/lib/session";
 
 const COOKIE = "portal_session";
 const PREVIEW_COOKIE = "portal_preview";
+const PREVIEW_DOMAIN = "portal-preview-entreprise";
+/** Page du CRM d'où l'aperçu a été ouvert : on y revient en le quittant. */
+const PREVIEW_RETURN_COOKIE = "portal_preview_retour";
 const TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 const PREVIEW_TTL_MS = 60 * 60 * 1000; // 1 heure
 
@@ -57,12 +63,15 @@ function makeToken(domain: string, id: string, ttlMs: number): string {
 }
 
 export interface PortalClient {
+  /** Vide en aperçu d'une entreprise dont l'espace n'est pas encore ouvert. */
   id: string;
   email: string;
   prospectId: string;
   raisonSociale: string;
   /** true = aperçu admin (lecture seule). */
   preview: boolean;
+  /** Où en est l'accès du client. */
+  acces: "ouvert" | "invite" | "desactive" | "aucun";
 }
 
 // ── Session client normale ────────────────────────────────────────────────
@@ -83,27 +92,38 @@ export async function destroyPortalSession(): Promise<void> {
 
 // ── Aperçu admin ──────────────────────────────────────────────────────────
 
-export async function createPortalPreview(clientAccountId: string): Promise<void> {
-  (await cookies()).set(
-    PREVIEW_COOKIE,
-    makeToken("portal-preview", clientAccountId, PREVIEW_TTL_MS),
-    {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: Math.floor(PREVIEW_TTL_MS / 1000),
-    },
-  );
+export async function createPortalPreview(prospectId: string, retour: string): Promise<void> {
+  const store = await cookies();
+  const options = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: Math.floor(PREVIEW_TTL_MS / 1000),
+  } as const;
+  store.set(PREVIEW_COOKIE, makeToken(PREVIEW_DOMAIN, prospectId, PREVIEW_TTL_MS), options);
+  store.set(PREVIEW_RETURN_COOKIE, retour, options);
 }
 
-export async function clearPortalPreview(): Promise<void> {
-  (await cookies()).set(PREVIEW_COOKIE, "", { path: "/", maxAge: 0 });
+/** Ferme l'aperçu et rend la page du CRM où revenir. */
+export async function clearPortalPreview(): Promise<string> {
+  const store = await cookies();
+  const retour = store.get(PREVIEW_RETURN_COOKIE)?.value ?? "";
+  store.set(PREVIEW_COOKIE, "", { path: "/", maxAge: 0 });
+  store.set(PREVIEW_RETURN_COOKIE, "", { path: "/", maxAge: 0 });
+  return retourSur(retour);
+}
+
+/** Uniquement une page connue du CRM : jamais une adresse extérieure. */
+export function retourSur(retour: string): string {
+  return /^\/(planner\/clients|planner\/equipe|prospects)(\/[A-Za-z0-9_-]{1,80})?(\?onglet=[a-z-]{1,30})?$/.test(retour)
+    ? retour
+    : "/prospects";
 }
 
 // ── Résolution ─────────────────────────────────────────────────────────────
 
-async function loadClient(id: string, preview: boolean): Promise<PortalClient | null> {
+async function loadClient(id: string): Promise<PortalClient | null> {
   const acc = await prisma.clientAccount.findUnique({
     where: { id },
     select: {
@@ -113,35 +133,53 @@ async function loadClient(id: string, preview: boolean): Promise<PortalClient | 
       prospect: { select: { id: true, raisonSociale: true } },
     },
   });
-  // En aperçu admin, on autorise même un compte non encore activé/désactivé
-  // (l'admin veut justement pouvoir regarder). En session cliente, compte actif.
-  if (!acc) return null;
-  if (!preview && !acc.isActive) return null;
+  if (!acc || !acc.isActive) return null;
   return {
     id: acc.id,
     email: acc.email,
     prospectId: acc.prospect.id,
     raisonSociale: acc.prospect.raisonSociale,
-    preview,
+    preview: false,
+    acces: "ouvert",
+  };
+}
+
+/** Aperçu admin : l'entreprise, que son espace soit ouvert, en attente, coupé ou pas encore créé. */
+async function loadPreview(prospectId: string): Promise<PortalClient | null> {
+  const p = await prisma.prospect.findUnique({
+    where: { id: prospectId },
+    select: {
+      id: true,
+      email: true,
+      raisonSociale: true,
+      clientAccount: { select: { id: true, email: true, isActive: true, passwordHash: true } },
+    },
+  });
+  if (!p) return null;
+  const acc = p.clientAccount;
+  return {
+    id: acc?.id ?? "",
+    email: acc?.email ?? p.email ?? "",
+    prospectId: p.id,
+    raisonSociale: p.raisonSociale,
+    preview: true,
+    acces: !acc ? "aucun" : !acc.isActive ? "desactive" : acc.passwordHash ? "ouvert" : "invite",
   };
 }
 
 export async function getPortalClient(): Promise<PortalClient | null> {
   const store = await cookies();
 
-  // 1. Session cliente normale.
-  const id = verifySigned("portal-session", store.get(COOKIE)?.value);
-  if (id) return loadClient(id, false);
-
-  // 2. Aperçu admin : cookie preview valide ET session staff ADMIN réelle.
-  const previewId = verifySigned("portal-preview", store.get(PREVIEW_COOKIE)?.value);
+  // 1. Aperçu admin : cookie preview valide ET session staff ADMIN réelle.
+  const previewId = verifySigned(PREVIEW_DOMAIN, store.get(PREVIEW_COOKIE)?.value);
   if (previewId) {
     const staff = await getRealSessionUser();
-    if (staff && staff.role === "ADMIN") {
-      return loadClient(previewId, true);
-    }
+    if (staff && staff.role === "ADMIN") return loadPreview(previewId);
   }
-  return null;
+
+  // 2. Session cliente normale.
+  const id = verifySigned("portal-session", store.get(COOKIE)?.value);
+  return id ? loadClient(id) : null;
 }
 
 export async function requirePortalClient(): Promise<PortalClient> {

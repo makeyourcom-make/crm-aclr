@@ -8,7 +8,7 @@ import { useTransition } from "react";
 import { Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { voirComme } from "@/app/(app)/planner/equipe/actions";
+import { voirComme } from "@/app/(app)/planner/crm-voir-comme";
 
 export function BoutonVoirComme({
   userId,
@@ -21,7 +21,7 @@ export function BoutonVoirComme({
   marqueId?: string;
 }) {
   const [enCours, demarrer] = useTransition();
-  const libelle = `Voir le Planner comme ${nom}`;
+  const libelle = `Voir tout ce que voit ${nom}`;
 
   return (
     <button

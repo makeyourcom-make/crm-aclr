@@ -16,6 +16,7 @@ import {
   createPortalPreview,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { requireAdmin } from "@/lib/session";
 
 const PORTAL_FROM = "contact@makeyourcom.ch";
@@ -121,20 +122,18 @@ export async function reactivateClientAccess(
  */
 export async function previewClientPortal(prospectId: string): Promise<void> {
   await requireAdmin();
-  const acc = await prisma.clientAccount.findUnique({
-    where: { prospectId },
+  const prospect = await prisma.prospect.findUnique({
+    where: { id: prospectId },
     select: { id: true },
   });
-  if (!acc) {
-    // Pas de compte à prévisualiser : on reste sur la fiche.
-    redirect(`/prospects/${prospectId}`);
-  }
-  await createPortalPreview(acc.id);
+  if (!prospect) redirect("/prospects");
+  // Une seule vue à la fois ; l'espace peut ne pas être encore ouvert.
+  await effacerApercuPlanner();
+  await createPortalPreview(prospect.id, `/prospects/${prospect.id}`);
   redirect("/espace-client");
 }
 
-/** Quitte l'aperçu admin et revient au CRM. */
+/** Quitte l'aperçu admin et revient à la page du CRM d'où il a été ouvert. */
 export async function stopClientPortalPreview(): Promise<void> {
-  await clearPortalPreview();
-  redirect("/prospects");
+  redirect(await clearPortalPreview());
 }

@@ -29,3 +29,20 @@ describe("gardes de la rubrique Production", () => {
     }
   });
 });
+
+describe("vue complète « Voir comme »", () => {
+  const lire = (f: string) => fs.readFileSync(path.resolve(__dirname, "../..", f), "utf8");
+
+  it("les témoins portent les mêmes noms que dans le Planner", () => {
+    const crm = lire("lib/apercu-cookies.ts");
+    const planner = lire("planner/lib/session.ts") + lire("planner/lib/constants.ts");
+    const noms = [...crm.matchAll(/= "(myc_[a-z_]+)"/g)].map((m) => m[1]);
+    expect(noms).toHaveLength(3);
+    for (const nom of noms) expect(planner).toContain(`"${nom}"`);
+  });
+
+  it("l'œil ouvre la vue du CRM, même après une recopie du Planner", () => {
+    expect(lire("planner/components/equipe/bouton-voir-comme.tsx")).toContain("planner/crm-voir-comme");
+    expect(lire("scripts/sync-planner.mjs")).toContain("planner/crm-voir-comme");
+  });
+});

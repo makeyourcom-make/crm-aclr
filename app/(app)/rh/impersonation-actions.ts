@@ -9,6 +9,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import { getRealSessionUser, IMPERSONATE_COOKIE } from "@/lib/session";
@@ -32,6 +33,7 @@ export async function impersonateUser(
     return { ok: false, error: "Collaborateur introuvable ou inactif." };
   }
 
+  await effacerApercuPlanner();
   (await cookies()).set(IMPERSONATE_COOKIE, target.id, {
     httpOnly: true,
     sameSite: "lax",
@@ -50,6 +52,8 @@ export async function stopImpersonating(): Promise<never> {
   // Anodin : retirer le cookie ne fait que rendre l'admin à lui-même.
   const real = await getRealSessionUser();
   (await cookies()).delete(IMPERSONATE_COOKIE);
+  // Ouverte depuis l'œil de la Production, la vue porte aussi l'aperçu du Planner.
+  await effacerApercuPlanner();
   if (real) {
     await audit("user.impersonate.stop", {
       userId: real.id,

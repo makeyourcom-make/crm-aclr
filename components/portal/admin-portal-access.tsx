@@ -63,16 +63,14 @@ export function AdminPortalAccess({
       )}
 
       <div className="flex flex-wrap gap-2">
-        {status !== "none" && (
-          <button
-            type="button"
-            disabled={pending}
-            className={btnOutline}
-            onClick={() => start(() => previewClientPortal(prospectId))}
-          >
-            Voir son espace
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={pending}
+          className={btnOutline}
+          onClick={() => start(() => previewClientPortal(prospectId))}
+        >
+          Voir son espace
+        </button>
         {status === "none" && email && (
           <button
             type="button"
