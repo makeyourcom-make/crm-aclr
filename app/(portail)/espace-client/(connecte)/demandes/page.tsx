@@ -5,7 +5,7 @@ import { requirePortalClient } from "@/lib/portal-session";
 
 /**
  * Espace client - « Mes demandes » : le client demande une modification
- * (site, fiche Google, réseaux, publicité) et suit son avancement.
+ * (site, référencement, blog, fiche Google, réseaux, publicité) et suit son avancement.
  */
 const TON: Record<string, string> = {
   RECUE: "bg-muted text-foreground",
@@ -36,9 +36,9 @@ export default async function PortalDemandes() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Mes demandes</h1>
         <p className="text-sm text-muted-foreground">
-          Une modification à faire sur votre site, votre fiche Google, vos
-          réseaux ou votre publicité ? Écrivez-la ici, elle arrive directement
-          dans notre planning.
+          Une modification à faire sur votre site, votre référencement, votre blog,
+          votre fiche Google, vos réseaux ou votre publicité ? Écrivez-la ici,
+          elle arrive directement dans notre planning.
         </p>
       </div>
 

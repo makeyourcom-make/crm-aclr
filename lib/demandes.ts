@@ -20,6 +20,8 @@ import type { ServiceCode } from "@/lib/planning/templates";
 export const TYPES_DEMANDE = {
   SITE: { libelle: "Mon site internet", service: "SITE" },
   FICHE_GOOGLE: { libelle: "Ma fiche Google", service: "SITE" },
+  REFERENCEMENT: { libelle: "Mon référencement", service: "SITE" },
+  BLOG: { libelle: "Mon blog, mes actualités", service: "SITE" },
   RESEAUX: { libelle: "Mes réseaux sociaux", service: "RS" },
   PUBLICITE: { libelle: "Ma publicité (Google / Meta)", service: "ADS" },
   AUTRE: { libelle: "Autre chose", service: "AUTRE" },

@@ -20,7 +20,7 @@ const SANS_ABONNES: readonly Reseau[] = ["GBP", "SITE_WEB"];
 
 /** Écart sur la période : flèche + chiffre signé. La couleur n'est jamais seule à porter le sens. */
 export function Ecart({ valeur, suffixe, className }: { valeur: number | null; suffixe?: string; className?: string }) {
-  if (valeur === null) return <span className={cn("text-muted-foreground", className)}>—</span>;
+  if (valeur === null) return <span className={cn("text-muted-foreground", className)}>-</span>;
   const Icone = valeur > 0 ? TrendingUp : valeur < 0 ? TrendingDown : null;
   return (
     <span
@@ -145,7 +145,7 @@ export function EtiquetteMode({ compte }: { compte: Pick<LigneCompte, "mode" | "
 }
 
 function Chiffre({ valeur }: { valeur: number | null }) {
-  return valeur === null ? <span className="text-muted-foreground">—</span> : <>{formatNombre(valeur)}</>;
+  return valeur === null ? <span className="text-muted-foreground">-</span> : <>{formatNombre(valeur)}</>;
 }
 
 /**

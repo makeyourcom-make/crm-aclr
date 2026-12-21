@@ -10,7 +10,6 @@ import {
   CalendarDays,
   ClipboardList,
   FileSignature,
-  FileText,
   LogOut,
   Menu,
   Receipt,
@@ -28,14 +27,13 @@ import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
 const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
-  { href: "/espace-client", libelle: "Mon contrat", icone: FileSignature },
-  { href: "/espace-client/publications", libelle: "Mes publications", icone: CalendarDays },
-  { href: "/espace-client/demandes", libelle: "Mes demandes", icone: ClipboardList },
-  { href: "/espace-client/statistiques", libelle: "Mes statistiques", icone: BarChart3 },
-  { href: "/espace-client/rapports", libelle: "Mes rapports", icone: FileText },
-  { href: "/espace-client/factures", libelle: "Mes factures", icone: Receipt },
   { href: "/espace-client/coordonnees", libelle: "Mes coordonnées", icone: UserRound },
-  { href: "/espace-client/securite", libelle: "Sécurité", icone: ShieldCheck },
+  { href: "/espace-client/demandes", libelle: "Mes demandes", icone: ClipboardList },
+  { href: "/espace-client/publications", libelle: "Mes publications", icone: CalendarDays },
+  { href: "/espace-client/statistiques", libelle: "Mes statistiques", icone: BarChart3 },
+  { href: "/espace-client/factures", libelle: "Mes factures", icone: Receipt },
+  { href: "/espace-client", libelle: "Mon contrat", icone: FileSignature },
+  { href: "/espace-client/securite", libelle: "Ma sécurité", icone: ShieldCheck },
 ];
 
 interface Identite {
@@ -146,7 +144,7 @@ export function PortalShell({ client, children }: { client: Identite; children: 
       </aside>
 
       <main className="min-w-0 flex-1">
-        <div className="w-full max-w-4xl px-4 py-6 md:px-10 md:py-10">{children}</div>
+        <div className={cn("w-full px-4 py-6 md:px-10 md:py-10", chemin === "/espace-client/statistiques" ? "max-w-6xl" : "max-w-4xl")}>{children}</div>
       </main>
     </div>
   );

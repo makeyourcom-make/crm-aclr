@@ -25,7 +25,7 @@ const PAR_PAS = { jour: "Par jour", semaine: "Par semaine", mois: "Par mois" } a
 
 /** « 12 », « 12,5 » : une conversion peut être partagée entre plusieurs annonces. */
 function formatConversions(valeur: number | null): string {
-  if (valeur === null) return "—";
+  if (valeur === null) return "-";
   const arrondi = Math.round(valeur * 10) / 10;
   return Number.isInteger(arrondi) ? formatNombre(arrondi) : `${formatNombre(Math.trunc(arrondi))},${Math.round((arrondi % 1) * 10)}`;
 }

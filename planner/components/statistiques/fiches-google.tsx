@@ -31,7 +31,7 @@ const TUILES = [
   { mesure: "clicsSite", libelle: "Clics vers le site", detail: "depuis la fiche, comptés à part", teinte: "or", icone: MousePointerClick },
 ] as const;
 
-const ecrire = (valeur: number | null) => (valeur === null ? "—" : formatNombre(valeur));
+const ecrire = (valeur: number | null) => (valeur === null ? "-" : formatNombre(valeur));
 
 function Tableau({ stats, seul }: { stats: StatistiquesFiches; seul: boolean }) {
   return (
@@ -123,7 +123,7 @@ export function SectionFichesGoogle({
               <TuileStat
                 key={t.mesure}
                 libelle={t.libelle}
-                valeur={stats.totaux[t.mesure] ?? "—"}
+                valeur={stats.totaux[t.mesure] ?? "-"}
                 teinte={t.teinte}
                 icone={t.icone}
                 detail={

@@ -55,7 +55,7 @@ export function SectionSite({
   const tauxBing = bing ? tauxDeClic(bing.clics, bing.impressions) : null;
 
   return (
-    <section id={`site-${compte.id}`} aria-label={`${compte.libelle} — ${compte.marque.nom}`} className="flex scroll-mt-5 flex-col gap-5">
+    <section id={`site-${compte.id}`} aria-label={`${compte.libelle} - ${compte.marque.nom}`} className="flex scroll-mt-5 flex-col gap-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-5">
         <h2 className="flex items-center gap-2 font-display text-lg leading-tight font-extrabold text-foreground">
           <Globe aria-hidden="true" className="size-5 text-info-700" />
@@ -163,7 +163,7 @@ export function SectionSite({
           {bing && (
             <Encart icone={Search} teinte="turquoise" titre="Avec Bing, en additionnant les deux moteurs">
               <p>
-                {`Sur la période, le site reçoit au total ${pluriel(totaux.clics + bing.clics, "clic")} et ${formatNombre(totaux.impressions + bing.impressions)} impressions en comptant Google et Bing ensemble — `}
+                {`Sur la période, le site reçoit au total ${pluriel(totaux.clics + bing.clics, "clic")} et ${formatNombre(totaux.impressions + bing.impressions)} impressions en comptant Google et Bing ensemble : `}
                 {`${formatNombre(totaux.clics)} clics et ${formatNombre(totaux.impressions)} impressions par Google, ${formatNombre(bing.clics)} clics et ${formatNombre(bing.impressions)} impressions par Bing. Le détail Bing est juste en dessous.`}
               </p>
             </Encart>
@@ -240,7 +240,7 @@ export function SectionSite({
             titre="Recherche Bing"
             icone={Search}
             teinte="turquoise"
-            description={`En plus de Google — les passages du site dans la recherche Bing (qui alimente aussi Copilot), ${duree}. Dernière lecture le ${formatDateHeure(new Date(bing.majLe))}.`}
+            description={`En plus de Google : les passages du site dans la recherche Bing (qui alimente aussi Copilot), ${duree}. Dernière lecture le ${formatDateHeure(new Date(bing.majLe))}.`}
           >
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
               <TuileStat

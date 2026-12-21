@@ -72,7 +72,7 @@ export function ComparaisonDecimale({
 }
 
 function Nombre({ valeur }: { valeur: number | null | undefined }) {
-  return valeur === null || valeur === undefined ? <span className="text-muted-foreground">—</span> : <>{formatNombre(valeur)}</>;
+  return valeur === null || valeur === undefined ? <span className="text-muted-foreground">-</span> : <>{formatNombre(valeur)}</>;
 }
 
 /** Un site par ligne ; le nom ouvre le détail du site. */

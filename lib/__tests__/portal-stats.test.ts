@@ -1,25 +1,37 @@
 import { describe, expect, it } from "vitest";
 
-import { derniersMois, ecart, evolution, libelleMois, nombre } from "../portal-stats";
+import { derniersMois, libelleMois, moisParDefaut, periodeDuMois, totalCompare } from "../portal-stats";
 
 describe("portal-stats", () => {
-  it("formate les nombres à la suisse", () => {
-    expect(nombre(8050)).toBe("8'050");
-    expect(nombre(-1234567)).toBe("-1'234'567");
-    expect(nombre(null)).toBe("-");
-  });
-  it("écart signé", () => {
-    expect(ecart(12)).toBe("+12");
-    expect(ecart(-3)).toBe("-3");
-    expect(ecart(0)).toBeNull();
-  });
-  it("évolution en % seulement avec une base", () => {
-    expect(evolution(150, 100)).toBe(50);
-    expect(evolution(10, 0)).toBeNull();
-    expect(evolution(10, null)).toBeNull();
-  });
   it("mois", () => {
     expect(libelleMois("2026-12")).toBe("décembre 2026");
-    expect(derniersMois(new Date(Date.UTC(2027, 0, 15)), 3)).toEqual(["2027-01", "2026-12", "2026-11"]);
+    expect(derniersMois("2027-01-15", 3)).toEqual(["2027-01", "2026-12", "2026-11"]);
+  });
+  it("ouvre sur le mois écoulé les trois premiers jours", () => {
+    expect(moisParDefaut("2027-01-03")).toBe("2026-12");
+    expect(moisParDefaut("2027-01-04")).toBe("2027-01");
+  });
+  it("mois fini : comparé au mois d'avant en entier", () => {
+    expect(periodeDuMois("2026-11", "2026-12-21")).toEqual({
+      du: "2026-11-01",
+      au: "2026-11-30",
+      enCours: false,
+      moisAvant: "2026-10",
+      avant: { du: "2026-10-01", au: "2026-10-31" },
+    });
+  });
+  it("mois en cours : comparé au même nombre de jours déjà comptés", () => {
+    expect(periodeDuMois("2026-12", "2026-12-21").avant).toEqual({ du: "2026-11-01", au: "2026-11-20" });
+    expect(periodeDuMois("2026-12", "2026-12-21", 2).avant).toEqual({ du: "2026-11-01", au: "2026-11-19" });
+    expect(periodeDuMois("2027-03", "2027-03-31").avant).toEqual({ du: "2027-02-01", au: "2027-02-28" });
+    expect(periodeDuMois("2026-12", "2026-12-03").avant).toBeNull();
+  });
+  it("ne compare que si tous les comptes ont le chiffre en entier avant", () => {
+    const a = { actuel: 100, avant: 50, complet: true };
+    expect(totalCompare([a, { actuel: 10, avant: 5, complet: true }])).toEqual({ actuel: 110, avant: 55 });
+    expect(totalCompare([a, { actuel: 10, avant: null, complet: true }])).toEqual({ actuel: 110, avant: null });
+    expect(totalCompare([{ ...a, complet: false }])).toEqual({ actuel: 100, avant: null });
+    expect(totalCompare([a, { actuel: null, avant: null, complet: false }])).toEqual({ actuel: 100, avant: 50 });
+    expect(totalCompare([])).toEqual({ actuel: null, avant: null });
   });
 });

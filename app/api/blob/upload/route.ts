@@ -27,14 +27,12 @@ export async function POST(request: Request): Promise<NextResponse> {
         // Auth : seul un utilisateur connecté peut obtenir un token d'upload.
         const user = await getSessionUser();
         if (!user) throw new Error("Non authentifié.");
-        // On restreint strictement le chemin : contrats signés, rapports
-        // clients (espace client, droits vérifiés dans `publishClientReport`) + documents
+        // On restreint strictement le chemin : contrats signés + documents
         // de la bibliothèque d'équipe (dépôt réservé à l'admin, vérifié dans
         // le Server Action `createDocument`).
         if (
           !pathname.startsWith("signed-contracts/") &&
-          !pathname.startsWith("documents/") &&
-          !pathname.startsWith("client-reports/")
+          !pathname.startsWith("documents/")
         ) {
           throw new Error("Chemin d'upload non autorisé.");
         }

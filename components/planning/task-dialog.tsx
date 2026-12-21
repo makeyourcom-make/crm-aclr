@@ -5,7 +5,7 @@
  * durée, notes, abandon (tâche récurrente, annulable) ou suppression (tâche
  * ponctuelle).
  */
-import { CalendarDays, Clock, FileUp, Flag, X } from "lucide-react";
+import { CalendarDays, Clock, Flag, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -23,7 +23,6 @@ import {
   visuelTache,
   type Statut,
 } from "@/components/planning/shared";
-import { PublishReportDialog } from "@/components/rapports/publish-report-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,7 +33,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { REPORT_TASK_CODES, moisFromDate } from "@/lib/client-reports";
 import type { PlanningLigneDTO, PlanningTacheDTO } from "@/lib/planning/queries";
 import { cn } from "@/lib/utils";
 
@@ -72,8 +70,6 @@ export function TaskDialog({
   const [duree, setDuree] = useState(String(tache.dureeMin));
   const [notes, setNotes] = useState(tache.notes ?? "");
   const [confirmAb, setConfirmAb] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const reportCfg = tache.code ? REPORT_TASK_CODES[tache.code] : undefined;
   const etat = etatTache(tache, today);
   const v = visuelTache(tache, today);
   const svc = serviceStyle(ligne?.service ?? "AUTRE");
@@ -200,18 +196,6 @@ export function TaskDialog({
           ))}
         </div>
 
-        {reportCfg && ligne && (
-          <div className="flex flex-col gap-2 rounded-[14px] border border-info-500/30 bg-info-50 p-3">
-            <p className="text-[13px] text-foreground">
-              Ce rapport peut être publié dans l&apos;espace client de {client}. La tâche passe alors en « Fait ».
-            </p>
-            <Button className="self-start" onClick={() => setPublishing(true)} disabled={pending}>
-              <FileUp aria-hidden="true" />
-              Publier le rapport client
-            </Button>
-          </div>
-        )}
-
         <div className="flex flex-col gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="t-titre">Tâche</Label>
@@ -283,17 +267,6 @@ export function TaskDialog({
             {pending ? "Enregistrement..." : "Enregistrer"}
           </Button>
         </div>
-        {publishing && reportCfg && ligne && (
-          <PublishReportDialog
-            prospectId={ligne.prospectId}
-            client={client}
-            defaultService={reportCfg.service}
-            defaultMois={moisFromDate(tache.date, reportCfg.moisOffset)}
-            planningTacheId={tache.id}
-            onClose={() => setPublishing(false)}
-            onPublished={onClose}
-          />
-        )}
       </DialogContent>
     </Dialog>
   );

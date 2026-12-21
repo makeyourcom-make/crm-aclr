@@ -77,12 +77,12 @@ export function seriesRecherche(jours: readonly string[], lus: readonly JourRech
 
 /** « 3,4 % » ; tiret sans chiffre. */
 export function formatTaux(taux: number | null): string {
-  return taux === null ? "—" : `${taux.toFixed(1).replace(".", ",")} %`;
+  return taux === null ? "-" : `${taux.toFixed(1).replace(".", ",")} %`;
 }
 
 /** « 12,3 » ; tiret sans chiffre. */
 export function formatPosition(position: number | null): string {
-  return position === null ? "—" : position.toFixed(1).replace(".", ",");
+  return position === null ? "-" : position.toFixed(1).replace(".", ",");
 }
 
 /**

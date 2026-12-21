@@ -402,13 +402,13 @@ export function Graphique({ points, forme, mesure, pas = "jour", comparaison, ha
                     <tr key={p.jour} className="border-t border-border">
                       <td className="px-3 py-1.5 font-medium text-foreground">{periodeDuPoint(p)}</td>
                       <td className="px-3 py-1.5 text-right font-bold text-foreground tabular-nums">
-                        {p.valeur === null ? "—" : ecrire(p.valeur)}
+                        {p.valeur === null ? "-" : ecrire(p.valeur)}
                       </td>
                       {compares && (
                         <>
-                          <td className="px-3 py-1.5 font-medium text-muted-foreground">{avant ? periodeDuPoint(avant, false) : "—"}</td>
+                          <td className="px-3 py-1.5 font-medium text-muted-foreground">{avant ? periodeDuPoint(avant, false) : "-"}</td>
                           <td className="px-3 py-1.5 text-right font-bold text-foreground tabular-nums">
-                            {avant === null || avant.valeur === null ? "—" : ecrire(avant.valeur)}
+                            {avant === null || avant.valeur === null ? "-" : ecrire(avant.valeur)}
                           </td>
                         </>
                       )}
