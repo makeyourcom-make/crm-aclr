@@ -23,10 +23,11 @@ type ResultatDate = ResultatAction<{ id: string; heureLocale: string | null }>;
 
 const SAISIE_INVALIDE = "Cette date n'a pas pu être lue. Recharge la page, puis réessaie.";
 
-function rafraichir(id: string) {
+function rafraichir(id: string, marqueId: string) {
   revalidatePath("/planner/calendrier");
   revalidatePath("/planner/publications");
   revalidatePath(`/planner/publications/${id}`);
+  revalidatePath(`/planner/clients/${marqueId}`);
   revalidatePath("/planner");
 }
 
@@ -43,7 +44,7 @@ export async function replanifierPublication(saisie: unknown): Promise<ResultatD
 
   try {
     const publication = await replanifier(acteur, lu.data.id, lu.data.heureLocale);
-    rafraichir(publication.id);
+    rafraichir(publication.id, publication.marqueId);
     return { ok: true, id: publication.id, heureLocale: publication.heureLocale };
   } catch (erreur) {
     if (!(erreur instanceof ErreurMetier)) console.error("[replanifierPublication]", erreur);
@@ -63,7 +64,7 @@ export async function daterPublication(saisie: unknown): Promise<ResultatDate> {
     const publication = await modifierPublication(acteur, lu.data.id, {
       heureLocale: lu.data.heureLocale,
     });
-    rafraichir(publication.id);
+    rafraichir(publication.id, publication.marqueId);
     return { ok: true, id: publication.id, heureLocale: publication.heureLocale };
   } catch (erreur) {
     if (!(erreur instanceof ErreurMetier)) console.error("[daterPublication]", erreur);

@@ -878,7 +878,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                   format: z
                     .enum(FORMATS_DE_MONTAGE)
                     .describe(
-                      `La façon de monter : ${FORMATS_DE_MONTAGE.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f].description}`).join(" ")} Jamais le format d'un des ${FORMAT_REPOS} derniers montages (sauf « clip » et les formats créés) : varie.`,
+                      `La façon de monter : ${FORMATS_DE_MONTAGE.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f].description}`).join(" ")} Jamais le format ${FORMAT_REPOS === 1 ? "du dernier montage" : `d'un des ${FORMAT_REPOS} derniers montages`} (sauf « clip » et les formats créés) : varie.`,
                     ),
                   titre: z.string().describe("Grand titre de la couverture (formats créés : le titre de la première planche), dans la langue de la fiche, 16 caractères au plus (40 pour les formats créés), sans émoji : court et fort."),
                   sousTitre: z.string().optional().describe("Deuxième ligne de la couverture, 24 caractères au plus."),

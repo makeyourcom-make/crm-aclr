@@ -26,6 +26,13 @@ import { formaterJour, jourCibleClavier } from "./calcul";
 
 const PREFIXE_JOUR = "jour:";
 
+/**
+ * Défilement pendant un déplacement : seulement tout au bord, et lentement.
+ * Avec les réglages d'origine (20 % de l'écran), la grille glissait sous la
+ * carte alors qu'on visait une case bien visible.
+ */
+export const DEFILEMENT_DOUX = { threshold: { x: 0, y: 0.06 }, acceleration: 6 };
+
 /** Identifiant de la zone de dépôt d'un jour. */
 export function idJour(jour: string): string {
   return `${PREFIXE_JOUR}${jour}`;
@@ -52,6 +59,20 @@ export class CapteurPointeur extends PointerSensor {
       },
     },
   ];
+}
+
+/**
+ * Lâcher une carte sur elle-même (petit déplacement) produit aussi un clic sur
+ * son lien : sans ce garde, le navigateur ouvrirait la publication. À appeler
+ * à la fin d'un déplacement ; le garde s'enlève tout seul.
+ */
+export function bloquerClicApresGlisser(): void {
+  const bloquer = (evenement: MouseEvent) => {
+    evenement.preventDefault();
+    evenement.stopPropagation();
+  };
+  window.addEventListener("click", bloquer, { capture: true });
+  setTimeout(() => window.removeEventListener("click", bloquer, { capture: true }), 50);
 }
 
 /**
@@ -121,6 +142,19 @@ export const ANNONCES: Announcements = {
   onDragCancel({ active }) {
     return `Déplacement annulé. ${nomGlisse(active.data.current)} reste à sa place.`;
   },
+};
+
+/** Semaine heure par heure : l'écran annonce lui-même le jour et l'heure visés. */
+export const ANNONCES_HORAIRE: Announcements = {
+  onDragStart: () => undefined,
+  onDragOver: () => undefined,
+  onDragEnd: () => undefined,
+  onDragCancel: () => undefined,
+};
+
+export const CONSIGNES_HORAIRE: ScreenReaderInstructions = {
+  draggable:
+    "Entrée ouvre la publication. Pour la déplacer, appuie sur Espace, choisis l'heure et le jour avec les flèches, puis appuie de nouveau sur Espace pour la déposer, ou sur Échap pour annuler.",
 };
 
 export const CONSIGNES: ScreenReaderInstructions = {

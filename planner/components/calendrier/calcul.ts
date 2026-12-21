@@ -11,6 +11,7 @@
  *   bornesRequete(jours)                instants à passer à listerPublications
  *   repartirParJour(publications, jours)
  *   heureApresDepot(publication, jour)  nouvelle heure murale après un dépôt
+ *   heureApresGlisser(publication, jour, minutes)  nouveau jour et nouvelle heure
  *   lireParametres / hrefCalendrier     état de l'écran dans l'adresse
  */
 import type { EtatValidation, Reseau, StatutPublication } from "@myc/planner-prisma";
@@ -42,6 +43,9 @@ export const CARTES_PAR_CASE = 3;
 
 /** Nombre de publications chargées au plus pour une période (limite de la fondation). */
 export const LIMITE_PERIODE = 500;
+
+/** Pas du glisser-déposer dans la semaine heure par heure, en minutes. */
+export const PAS_MINUTES = 15;
 
 const MOTIF_JOUR = /^\d{4}-\d{2}-\d{2}$/;
 const HEURE = 60 * 60 * 1000;
@@ -211,6 +215,27 @@ export function heureApresDepot(
   const voulue = `${jour}T${actuelle ? actuelle.slice(11, 16) : HEURE_PAR_DEFAUT}`;
   const retenue = utcVersLocal(localVersUtc(voulue, publication.fuseau), publication.fuseau);
   return retenue === actuelle ? null : retenue;
+}
+
+/**
+ * Heure murale d'une carte tirée dans la semaine heure par heure : le jour
+ * survolé, et l'heure décalée de `minutes`, calée au quart d'heure (de 00:00 à
+ * 23:45). Un décalage de moins d'un demi-pas garde l'heure exacte : changer
+ * seulement de jour ne touche pas à 10:07. Heure inexistante (passage à l'heure
+ * d'été) : même règle que `heureApresDepot`. Null si rien n'est calculable.
+ */
+export function heureApresGlisser(publication: PublicationPlacee, jour: string, minutes: number): string | null {
+  const actuelle = heureLocaleDe(publication);
+  if (!actuelle || !estJourValide(jour) || !estFuseauValide(publication.fuseau)) return null;
+  const depart = Number(actuelle.slice(11, 13)) * 60 + Number(actuelle.slice(14, 16));
+  const pas = Math.round(minutes / PAS_MINUTES);
+  const visee =
+    pas === 0
+      ? depart
+      : Math.min(24 * 60 - PAS_MINUTES, Math.max(0, Math.round((depart + pas * PAS_MINUTES) / PAS_MINUTES) * PAS_MINUTES));
+  const deux = (n: number) => String(n).padStart(2, "0");
+  const voulue = `${jour}T${deux(Math.floor(visee / 60))}:${deux(visee % 60)}`;
+  return utcVersLocal(localVersUtc(voulue, publication.fuseau), publication.fuseau);
 }
 
 /** La publication avec sa nouvelle date (affichage immédiat, avant la réponse du serveur). */

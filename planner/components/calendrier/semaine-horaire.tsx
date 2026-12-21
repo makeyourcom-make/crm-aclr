@@ -12,11 +12,23 @@
  * n'affiche rien, et la raison est écrite sous la barre.
  *
  * Un clic sur une publication l'ouvre ; un clic sur une heure à venir ouvre
- * une nouvelle publication à ce jour et à cette heure.
+ * une nouvelle publication à ce jour et à cette heure. Tirer une publication
+ * la déplace : autre jour, autre heure, au quart d'heure (contrat, section 71).
  */
+import {
+  DndContext,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragMoveEvent,
+} from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Clock, Info, Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { toast } from "sonner";
 
 import { BadgeStatut } from "@planner/components/commun/badge-statut";
 import { MiniatureMedia } from "@planner/components/commun/miniature-media";
@@ -39,8 +51,30 @@ import type { PublicationVue } from "@planner/lib/publications/vues";
 import { RESEAUX } from "@planner/lib/reseaux";
 import { cn } from "@planner/lib/utils";
 
-import { formaterJour, heureLocaleDe, titrePeriode } from "./calcul";
-import { CarteCalendrier } from "./carte-calendrier";
+import {
+  ajouterJours,
+  avecNouvelleHeure,
+  estDeplacable,
+  estJourPasse,
+  formaterJour,
+  heureApresGlisser,
+  heureLocaleDe,
+  PAS_MINUTES,
+  titrePeriode,
+} from "./calcul";
+import { CarteCalendrier, idGlisser } from "./carte-calendrier";
+import { useChangerHeure, type Deplacement } from "./changer-heure";
+import { quandEnClair } from "./dialogue-date";
+import {
+  ANNONCES_HORAIRE,
+  bloquerClicApresGlisser,
+  CapteurPointeur,
+  CONSIGNES_HORAIRE,
+  DEFILEMENT_DOUX,
+  detecterJour,
+  idJour,
+  jourDepuisId,
+} from "./glisser";
 
 /** Hauteur d'une heure, en pixels. */
 const HAUTEUR_HEURE = 52;
@@ -50,6 +84,13 @@ const HAUTEUR_CARTE = 46;
 const PREMIERE_HEURE_VISIBLE = 6;
 const HEURES = Array.from({ length: 24 }, (_, heure) => heure);
 const AUCUN = "aucun";
+/** Déplacement au clavier : jours et minutes de chaque flèche. */
+const FLECHES: Record<string, { jours: number; minutes: number }> = {
+  ArrowUp: { jours: 0, minutes: -PAS_MINUTES },
+  ArrowDown: { jours: 0, minutes: PAS_MINUTES },
+  ArrowLeft: { jours: -1, minutes: 0 },
+  ArrowRight: { jours: 1, minutes: 0 },
+};
 
 export interface SemaineHoraireProps {
   marque: { id: string; nom: string };
@@ -112,13 +153,154 @@ function teinte(couleur: string, pourcentage: number): string | undefined {
   return `rgba(${r}, ${v}, ${b}, ${(0.05 + (pourcentage / 100) * 0.5).toFixed(3)})`;
 }
 
+/** Minutes depuis minuit d'une heure murale (« 2026-12-11T17:05 »). */
+const minutesDe = (local: string) => Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+
+/** Affichage immédiat d'un déplacement, avant la réponse du serveur. */
+function appliquerDeplacement(publications: PublicationVue[], { id, heureLocale }: Deplacement): PublicationVue[] {
+  return publications.map((p) => (p.id === id ? avecNouvelleHeure(p, heureLocale) : p));
+}
+
+function publicationGlissee(donnees: unknown): PublicationVue | null {
+  return (donnees as { publication?: PublicationVue } | undefined)?.publication ?? null;
+}
+
+/** Où tomberait la carte tirée si on la lâchait maintenant. */
+interface Cible {
+  publication: PublicationVue;
+  heureLocale: string;
+  /** Heure déjà passée : le dépôt sera refusé. */
+  passee: boolean;
+  /** Déplacement au clavier : la grille suit l'aperçu. */
+  auClavier: boolean;
+}
+
+/** Colonne d'un jour ; un jour passé n'accepte pas de dépôt. */
+function ColonneJour({ jour, aujourdhui, children }: { jour: string; aujourdhui: string; children: ReactNode }) {
+  const { setNodeRef } = useDroppable({ id: idJour(jour), data: { jour }, disabled: estJourPasse(jour, aujourdhui) });
+  return (
+    <div
+      ref={setNodeRef}
+      data-jour={jour}
+      className={cn("relative border-l border-border", jour === aujourdhui && "ring-1 ring-navy-700/40 ring-inset")}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Carte posée à son heure : un clic l'ouvre, la tirer la déplace (si elle peut encore l'être). */
+function CarteHoraire({
+  carte,
+  retour,
+  deplacable,
+  saisie,
+  onTouche,
+  onQuitter,
+}: {
+  carte: CartePlacee;
+  retour: string;
+  deplacable: boolean;
+  /** Tenue au clavier. */
+  saisie: boolean;
+  onTouche(evenement: KeyboardEvent, publication: PublicationVue): void;
+  onQuitter(): void;
+}) {
+  const { publication, minutes, heure, colonne, colonnes } = carte;
+  const vignette = publication.medias[0];
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: idGlisser(publication.id),
+    data: { publication },
+    disabled: !deplacable,
+  });
+  return (
+    <Link
+      ref={setNodeRef}
+      href={lienPublication(publication.id, retour)}
+      draggable={false}
+      data-publication={publication.id}
+      aria-label={`${heure} · ${nomPublication(publication, 80)}`}
+      {...(deplacable
+        ? {
+            ...listeners,
+            "aria-describedby": attributes["aria-describedby"],
+            onKeyDown: (evenement: KeyboardEvent) => onTouche(evenement, publication),
+            onBlur: onQuitter,
+          }
+        : {})}
+      title={deplacable ? "Clique pour ouvrir, tire pour changer le jour et l'heure" : undefined}
+      style={{
+        top: (minutes / 60) * HAUTEUR_HEURE + 1,
+        height: HAUTEUR_CARTE,
+        left: `calc(${(colonne / colonnes) * 100}% + 3px)`,
+        width: `calc(${100 / colonnes}% - 6px)`,
+      }}
+      className={cn(
+        "absolute z-10 flex min-w-0 items-stretch gap-1.5 overflow-hidden rounded-[8px] bg-card px-1.5 py-1 shadow-[0_1px_6px_rgba(15,23,42,0.18)] ring-1 ring-border transition-transform outline-none hover:z-[11] hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-ring",
+        deplacable && "cursor-grab select-none",
+        publication.statut === "ANNULE" && "opacity-60",
+        (isDragging || saisie) && "opacity-40",
+      )}
+    >
+      {vignette && colonnes <= 2 && (
+        <MiniatureMedia media={vignette} tailles="36px" avecDuree={false} className="h-full w-8 rounded-[6px]" />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col justify-between">
+        <span className="flex min-w-0 items-center gap-1">
+          <PastillesReseaux reseaux={publication.cibles.map((c) => c.reseau)} taille="xs" max={colonnes > 1 ? 2 : 4} />
+          <span className="ml-auto shrink-0 text-[11px] leading-none font-extrabold text-foreground tabular-nums">
+            {heure}
+          </span>
+          <BadgeStatut etat={publication.etat} variante="icone" taille="sm" />
+        </span>
+        <span
+          className={cn(
+            "truncate text-[11px] leading-tight font-medium text-muted-foreground",
+            publication.statut === "ANNULE" && "line-through",
+          )}
+        >
+          {nomPublication(publication, 90)}
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** Place visée pendant un déplacement, avec l'heure qui sera enregistrée. */
+function ApercuDepot({ cible }: { cible: Cible }) {
+  const place = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (cible.auClavier) place.current?.scrollIntoView({ block: "nearest" });
+  }, [cible]);
+  return (
+    <span
+      ref={place}
+      aria-hidden="true"
+      data-apercu-depot={cible.heureLocale}
+      style={{ top: (minutesDe(cible.heureLocale) / 60) * HAUTEUR_HEURE + 1, height: HAUTEUR_CARTE }}
+      className={cn(
+        "pointer-events-none absolute inset-x-[3px] z-[13] flex scroll-mt-12 flex-col justify-center overflow-hidden rounded-[8px] bg-card px-2 shadow-arena-lg ring-2",
+        cible.passee ? "ring-destructive" : "ring-navy-700",
+      )}
+    >
+      <span className={cn("text-[13px] leading-tight font-extrabold tabular-nums", cible.passee ? "text-destructive" : "text-foreground")}>
+        {cible.heureLocale.slice(11, 16)}
+        {cible.passee && " · déjà passé"}
+      </span>
+      <span className="truncate text-[11px] leading-tight font-medium text-muted-foreground">
+        {nomPublication(cible.publication, 90)}
+      </span>
+    </span>
+  );
+}
+
 const deuxChiffres = (n: number) => String(n).padStart(2, "0");
 
 export function SemaineHoraire({
   marque,
   jours,
   maintenantLocal,
-  publications,
+  publications: publicationsServeur,
   moments,
   baseSemaine,
   jourPrecedent,
@@ -126,11 +308,14 @@ export function SemaineHoraire({
   peutPublier,
   erreurLecture,
 }: SemaineHoraireProps) {
+  const [publications, deplacer] = useOptimistic(publicationsServeur, appliquerDeplacement);
+  const { enCours: enDeplacement, changerHeure } = useChangerHeure(deplacer);
+  const [cible, setCible] = useState<Cible | null>(null);
   const aujourdhui = maintenantLocal.slice(0, 10);
   const hrefSemaine = (jour: string) => `${baseSemaine}${jour}`;
   // Depuis une publication, on revient à la semaine affichée ici.
   const retour = hrefSemaine(jours[0]);
-  const minutesMaintenant = Number(maintenantLocal.slice(11, 13)) * 60 + Number(maintenantLocal.slice(14, 16));
+  const minutesMaintenant = minutesDe(maintenantLocal);
 
   const [choix, setChoix] = useState<string>(() => moments.find((m) => m.pourcentages)?.canalId ?? AUCUN);
   const [enPourcentage, setEnPourcentage] = useState(true);
@@ -176,6 +361,71 @@ export function SemaineHoraire({
       ]),
     );
   }, [jours, publications]);
+
+  const capteurs = useSensors(useSensor(CapteurPointeur, { activationConstraint: { distance: 6 } }));
+
+  // Hors de la grille visible, aucun jour n'est visé : lâcher là annule le déplacement.
+  const detecter = useCallback<CollisionDetection>((args) => {
+    const cadre = defilement.current?.getBoundingClientRect();
+    const pointeur = args.pointerCoordinates;
+    if (
+      cadre &&
+      pointeur &&
+      (pointeur.x < cadre.left || pointeur.x > cadre.right || pointeur.y < cadre.top || pointeur.y > cadre.bottom)
+    ) {
+      return [];
+    }
+    return detecterJour(args);
+  }, []);
+
+  /** `delta` tient compte du défilement de la grille pendant le déplacement. */
+  function cibleDe({ active, over, delta }: Pick<DragMoveEvent, "active" | "over" | "delta">): Cible | null {
+    const publication = publicationGlissee(active.data.current);
+    const jour = jourDepuisId(over?.id);
+    if (!publication || !jour) return null;
+    const heureLocale = heureApresGlisser(publication, jour, (delta.y / HAUTEUR_HEURE) * 60);
+    return heureLocale ? { publication, heureLocale, passee: heureLocale <= maintenantLocal, auClavier: false } : null;
+  }
+
+  /** Espace saisit puis dépose, les flèches déplacent, Échap annule ; Entrée ouvre tant que rien n'est saisi. */
+  function auClavier(evenement: KeyboardEvent, publication: PublicationVue) {
+    const tenue = cible?.auClavier && cible.publication.id === publication.id ? cible : null;
+    if (!tenue) {
+      const heureLocale = heureLocaleDe(publication);
+      if (evenement.code !== "Space" || !heureLocale) return;
+      evenement.preventDefault();
+      setCible({ publication, heureLocale, passee: false, auClavier: true });
+      return;
+    }
+    if (evenement.code === "Escape") {
+      setCible(null);
+    } else if (evenement.code === "Space" || evenement.code === "Enter") {
+      evenement.preventDefault();
+      deposer(tenue);
+    } else if (FLECHES[evenement.code]) {
+      evenement.preventDefault();
+      const fleche = FLECHES[evenement.code];
+      const jour = ajouterJours(tenue.heureLocale.slice(0, 10), fleche.jours);
+      if (!jours.includes(jour) || estJourPasse(jour, aujourdhui)) return;
+      const heureLocale = heureApresGlisser(avecNouvelleHeure(publication, tenue.heureLocale), jour, fleche.minutes);
+      if (heureLocale) setCible({ ...tenue, heureLocale, passee: heureLocale <= maintenantLocal });
+    }
+  }
+
+  function auDepot(evenement: DragEndEvent) {
+    bloquerClicApresGlisser();
+    deposer(cibleDe(evenement));
+  }
+
+  function deposer(visee: Cible | null) {
+    setCible(null);
+    if (!visee || visee.heureLocale === heureLocaleDe(visee.publication)) return;
+    if (visee.passee) {
+      toast.error("Cette heure est déjà passée. Choisis une heure à venir.");
+      return;
+    }
+    changerHeure(visee.publication, visee.heureLocale, true);
+  }
 
   const nouvelle = (jour: string, heure: number) =>
     `/planner/publications/nouvelle?marque=${encodeURIComponent(marque.id)}&date=${jour}&heure=${deuxChiffres(heure)}:00`;
@@ -270,145 +520,127 @@ export function SemaineHoraire({
       )}
 
       {/* ── Grille (ordinateur) ── */}
-      <div className="hidden overflow-hidden rounded-[18px] bg-card shadow-arena md:block">
-        <div ref={defilement} className="max-h-[min(74dvh,820px)] overflow-auto">
-          <div className="min-w-[880px]">
-            {/* En-tête des jours, collée en haut */}
-            <div className="sticky top-0 z-20 grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-border bg-card">
-              <span />
-              {jours.map((jour) => {
-                const estAujourdhui = jour === aujourdhui;
-                const nom = formaterJour(jour, "EEEE d");
-                return (
-                  <span
-                    key={jour}
-                    aria-current={estAujourdhui ? "date" : undefined}
-                    className={cn(
-                      "flex h-10 items-center justify-center border-l border-border text-[13px] font-bold first-letter:uppercase",
-                      estAujourdhui ? "bg-navy-700 text-white" : "text-foreground",
-                    )}
-                  >
-                    {nom.charAt(0).toUpperCase() + nom.slice(1)}
-                  </span>
-                );
-              })}
-            </div>
-
-            <div className="relative grid grid-cols-[52px_repeat(7,minmax(0,1fr))]">
-              {/* Colonne des heures */}
-              <div>
-                {HEURES.map((heure) => (
-                  <div
-                    key={heure}
-                    style={{ height: HAUTEUR_HEURE }}
-                    className="border-b border-border/60 pt-1 pr-2 text-right text-[11px] font-semibold text-muted-foreground tabular-nums"
-                  >
-                    {`${heure}:00`}
-                  </div>
-                ))}
+      <p role="status" className="sr-only">
+        {enDeplacement ? "Enregistrement de la nouvelle date…" : cible ? quandEnClair(cible.heureLocale) : ""}
+      </p>
+      <DndContext
+        id="semaine-glisser"
+        sensors={capteurs}
+        collisionDetection={detecter}
+        // Seule la grille défile, jamais la page autour.
+        autoScroll={{ ...DEFILEMENT_DOUX, canScroll: (element) => element === defilement.current }}
+        accessibility={{ announcements: ANNONCES_HORAIRE, screenReaderInstructions: CONSIGNES_HORAIRE }}
+        onDragMove={(evenement) => {
+          const visee = cibleDe(evenement);
+          setCible((avant) => (avant?.heureLocale === visee?.heureLocale ? avant : visee));
+        }}
+        onDragEnd={auDepot}
+        onDragCancel={() => setCible(null)}
+      >
+        <div className="hidden overflow-hidden rounded-[18px] bg-card shadow-arena md:block">
+          <div ref={defilement} className="max-h-[min(74dvh,820px)] overflow-auto">
+            <div className="min-w-[880px]">
+              {/* En-tête des jours, collée en haut */}
+              <div className="sticky top-0 z-20 grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-border bg-card">
+                <span />
+                {jours.map((jour) => {
+                  const estAujourdhui = jour === aujourdhui;
+                  const nom = formaterJour(jour, "EEEE d");
+                  return (
+                    <span
+                      key={jour}
+                      aria-current={estAujourdhui ? "date" : undefined}
+                      className={cn(
+                        "flex h-10 items-center justify-center border-l border-border text-[13px] font-bold first-letter:uppercase",
+                        estAujourdhui ? "bg-navy-700 text-white" : "text-foreground",
+                      )}
+                    >
+                      {nom.charAt(0).toUpperCase() + nom.slice(1)}
+                    </span>
+                  );
+                })}
               </div>
 
-              {jours.map((jour, indexJour) => {
-                const estAujourdhui = jour === aujourdhui;
-                const cartes = parJour.get(jour) ?? [];
-                const pourcentages = compte?.pourcentages?.[indexJour] ?? null;
-                return (
-                  <div
-                    key={jour}
-                    className={cn("relative border-l border-border", estAujourdhui && "ring-1 ring-navy-700/40 ring-inset")}
-                  >
-                    {HEURES.map((heure) => {
-                      const valeur = pourcentages?.[heure] ?? 0;
-                      const aVenir = jour > aujourdhui || (estAujourdhui && heure * 60 + 59 >= minutesMaintenant);
-                      const contenu =
-                        pourcentages && enPourcentage ? (
-                          <span className="text-[11px] font-semibold text-foreground/45 italic tabular-nums">{`${valeur}%`}</span>
-                        ) : null;
-                      const classes = "flex items-center justify-center border-b border-border/60";
-                      const style = {
-                        height: HAUTEUR_HEURE,
-                        backgroundColor: couleur && pourcentages ? teinte(couleur, valeur) : undefined,
-                      };
-                      return peutPublier && aVenir ? (
-                        <Link
-                          key={heure}
-                          href={nouvelle(jour, heure)}
-                          tabIndex={-1}
-                          aria-label={`Nouvelle publication ${formaterJour(jour, "EEEE d MMMM")} à ${heure} h`}
-                          title="Nouvelle publication à cette heure"
-                          style={style}
-                          className={cn(classes, "transition-shadow hover:shadow-[inset_0_0_0_2px_var(--color-navy-300)]")}
-                        >
-                          {contenu}
-                        </Link>
-                      ) : (
-                        <div key={heure} style={style} className={classes}>
-                          {contenu}
-                        </div>
-                      );
-                    })}
+              <div className="relative grid grid-cols-[52px_repeat(7,minmax(0,1fr))]">
+                {/* Colonne des heures */}
+                <div>
+                  {HEURES.map((heure) => (
+                    <div
+                      key={heure}
+                      style={{ height: HAUTEUR_HEURE }}
+                      className="border-b border-border/60 pt-1 pr-2 text-right text-[11px] font-semibold text-muted-foreground tabular-nums"
+                    >
+                      {`${heure}:00`}
+                    </div>
+                  ))}
+                </div>
 
-                    {cartes.map(({ publication, minutes, heure, colonne, colonnes }) => {
-                      const vignette = publication.medias[0];
-                      return (
-                        <Link
-                          key={publication.id}
-                          href={lienPublication(publication.id, retour)}
-                          aria-label={`${heure} · ${nomPublication(publication, 80)}`}
-                          style={{
-                            top: (minutes / 60) * HAUTEUR_HEURE + 1,
-                            height: HAUTEUR_CARTE,
-                            left: `calc(${(colonne / colonnes) * 100}% + 3px)`,
-                            width: `calc(${100 / colonnes}% - 6px)`,
-                          }}
-                          className={cn(
-                            "absolute z-10 flex min-w-0 items-stretch gap-1.5 overflow-hidden rounded-[8px] bg-card px-1.5 py-1 shadow-[0_1px_6px_rgba(15,23,42,0.18)] ring-1 ring-border transition-transform outline-none hover:z-[11] hover:scale-[1.02] focus-visible:ring-2 focus-visible:ring-ring",
-                            publication.statut === "ANNULE" && "opacity-60",
-                          )}
-                        >
-                          {vignette && colonnes <= 2 && (
-                            <MiniatureMedia
-                              media={vignette}
-                              tailles="36px"
-                              avecDuree={false}
-                              className="h-full w-8 rounded-[6px]"
-                            />
-                          )}
-                          <span className="flex min-w-0 flex-1 flex-col justify-between">
-                            <span className="flex min-w-0 items-center gap-1">
-                              <PastillesReseaux reseaux={publication.cibles.map((c) => c.reseau)} taille="xs" max={colonnes > 1 ? 2 : 4} />
-                              <span className="ml-auto shrink-0 text-[11px] leading-none font-extrabold text-foreground tabular-nums">
-                                {heure}
-                              </span>
-                              <BadgeStatut etat={publication.etat} variante="icone" taille="sm" />
-                            </span>
-                            <span
-                              className={cn(
-                                "truncate text-[11px] leading-tight font-medium text-muted-foreground",
-                                publication.statut === "ANNULE" && "line-through",
-                              )}
-                            >
-                              {nomPublication(publication, 90)}
-                            </span>
-                          </span>
-                        </Link>
-                      );
-                    })}
+                {jours.map((jour, indexJour) => {
+                  const estAujourdhui = jour === aujourdhui;
+                  const cartes = parJour.get(jour) ?? [];
+                  const pourcentages = compte?.pourcentages?.[indexJour] ?? null;
+                  return (
+                    <ColonneJour key={jour} jour={jour} aujourdhui={aujourdhui}>
+                      {HEURES.map((heure) => {
+                        const valeur = pourcentages?.[heure] ?? 0;
+                        const aVenir = jour > aujourdhui || (estAujourdhui && heure * 60 + 59 >= minutesMaintenant);
+                        const contenu =
+                          pourcentages && enPourcentage ? (
+                            <span className="text-[11px] font-semibold text-foreground/45 italic tabular-nums">{`${valeur}%`}</span>
+                          ) : null;
+                        const classes = "flex items-center justify-center border-b border-border/60";
+                        const style = {
+                          height: HAUTEUR_HEURE,
+                          backgroundColor: couleur && pourcentages ? teinte(couleur, valeur) : undefined,
+                        };
+                        return peutPublier && aVenir ? (
+                          <Link
+                            key={heure}
+                            href={nouvelle(jour, heure)}
+                            tabIndex={-1}
+                            aria-label={`Nouvelle publication ${formaterJour(jour, "EEEE d MMMM")} à ${heure} h`}
+                            title="Nouvelle publication à cette heure"
+                            style={style}
+                            className={cn(classes, "transition-shadow hover:shadow-[inset_0_0_0_2px_var(--color-navy-300)]")}
+                          >
+                            {contenu}
+                          </Link>
+                        ) : (
+                          <div key={heure} style={style} className={classes}>
+                            {contenu}
+                          </div>
+                        );
+                      })}
 
-                    {estAujourdhui && (
-                      <span
-                        aria-hidden="true"
-                        style={{ top: (minutesMaintenant / 60) * HAUTEUR_HEURE }}
-                        className="pointer-events-none absolute inset-x-0 z-[12] h-0.5 bg-navy-700"
-                      />
-                    )}
-                  </div>
-                );
-              })}
+                      {cartes.map((carte) => (
+                        <CarteHoraire
+                          key={carte.publication.id}
+                          carte={carte}
+                          retour={retour}
+                          deplacable={peutPublier && estDeplacable(carte.publication)}
+                        saisie={cible?.auClavier === true && cible.publication.id === carte.publication.id}
+                        onTouche={auClavier}
+                        onQuitter={() => setCible((avant) => (avant?.auClavier ? null : avant))}
+                        />
+                      ))}
+
+                      {cible?.heureLocale.slice(0, 10) === jour && <ApercuDepot cible={cible} />}
+
+                      {estAujourdhui && (
+                        <span
+                          aria-hidden="true"
+                          style={{ top: (minutesMaintenant / 60) * HAUTEUR_HEURE }}
+                          className="pointer-events-none absolute inset-x-0 z-[12] h-0.5 bg-navy-700"
+                        />
+                      )}
+                    </ColonneJour>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </DndContext>
 
       {/* ── Téléphone : agenda en liste, jour par jour (pas la grille 880px) ── */}
       <div className="flex flex-col gap-5 md:hidden">

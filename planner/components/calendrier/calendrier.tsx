@@ -21,16 +21,13 @@ import { CalendarPlus, Globe, Plus, SearchX, TriangleAlert } from "lucide-react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useOptimistic, useState, useTransition } from "react";
-import { toast } from "sonner";
 
-import { daterPublication, replanifierPublication } from "@/app/(app)/planner/calendrier/actions";
 import { Encart } from "@planner/components/commun/encart";
 import { EtatVide } from "@planner/components/commun/etat-vide";
 import { buttonVariants } from "@planner/components/ui/button";
 import { FUSEAU_PAR_DEFAUT } from "@planner/lib/constants";
 import { villeDuFuseau } from "@planner/lib/dates";
 import { formatNombre } from "@planner/lib/format";
-import { nomPublication } from "@planner/lib/publications/nom";
 import type { PublicationVue } from "@planner/lib/publications/vues";
 import { cn } from "@planner/lib/utils";
 
@@ -39,7 +36,6 @@ import { BarreOutils } from "./barre-outils";
 import {
   avecNouvelleHeure,
   heureApresDepot,
-  heureLocaleDe,
   hrefCalendrier,
   hrefNouvellePublication,
   jourPourNouvelle,
@@ -48,9 +44,10 @@ import {
   type ParametresCalendrier,
 } from "./calcul";
 import { CarteFantome } from "./carte-calendrier";
-import { DialogueDate, quandEnClair } from "./dialogue-date";
+import { useChangerHeure, type Deplacement } from "./changer-heure";
+import { DialogueDate } from "./dialogue-date";
 import { DialogueJour } from "./dialogue-jour";
-import { ANNONCES, CapteurPointeur, CONSIGNES, coordonneesClavier, detecterJour, jourDepuisId } from "./glisser";
+import { ANNONCES, bloquerClicApresGlisser, CapteurPointeur, CONSIGNES, coordonneesClavier, DEFILEMENT_DOUX, detecterJour, jourDepuisId } from "./glisser";
 import { GrilleMois, GrilleSemaine } from "./grille";
 import { Legende } from "./legende";
 import { SansDate } from "./sans-date";
@@ -81,11 +78,6 @@ interface Listes {
 /** Liste vide partagée : une référence stable pour un jour sans publication. */
 const AUCUNE: PublicationVue[] = [];
 
-interface Deplacement {
-  id: string;
-  heureLocale: string;
-}
-
 /** Affichage immédiat d'un déplacement, avant la réponse du serveur. */
 function appliquerDeplacement(listes: Listes, deplacement: Deplacement): Listes {
   const source =
@@ -114,11 +106,11 @@ export function Calendrier({
 }: PropsCalendrier) {
   const router = useRouter();
   const [enNavigation, demarrerNavigation] = useTransition();
-  const [enDeplacement, demarrerDeplacement] = useTransition();
   const [listes, deplacerDansListes] = useOptimistic<Listes, Deplacement>(
     { datees: publications, sansDate },
     appliquerDeplacement,
   );
+  const { enCours: enDeplacement, changerHeure } = useChangerHeure(deplacerDansListes);
   const [glissee, setGlissee] = useState<PublicationVue | null>(null);
   const [jourOuvert, setJourOuvert] = useState<string | null>(null);
   const [aDater, setADater] = useState<PublicationVue | null>(null);
@@ -149,40 +141,13 @@ export function Calendrier({
     useSensor(KeyboardSensor, { coordinateGetter: coordonneesClavier }),
   );
 
-  /** Enregistre une nouvelle date ; `annulable` propose de revenir en arrière. */
-  function changerHeure(publication: PublicationVue, heureLocale: string, annulable: boolean) {
-    const avant = heureLocaleDe(publication);
-    const nom = nomPublication(publication, 40);
-    demarrerDeplacement(async () => {
-      deplacerDansListes({ id: publication.id, heureLocale });
-      const saisie = { id: publication.id, heureLocale };
-      const resultat = publication.dateProgrammee
-        ? await replanifierPublication(saisie)
-        : await daterPublication(saisie);
-      if (!resultat.ok) {
-        // La carte revient d'elle-même à sa place : l'affichage immédiat est abandonné.
-        toast.error(resultat.erreur);
-        return;
-      }
-      const retenue = resultat.heureLocale ?? heureLocale;
-      toast.success(`« ${nom} » : ${quandEnClair(retenue)}.`, {
-        action:
-          annulable && avant
-            ? {
-                label: "Annuler",
-                onClick: () => changerHeure(avecNouvelleHeure(publication, retenue), avant, false),
-              }
-            : undefined,
-      });
-    });
-  }
-
   function auDebut({ active }: DragStartEvent) {
     const publication = (active.data.current as { publication?: PublicationVue } | undefined)?.publication;
     setGlissee(publication ?? null);
   }
 
   function auDepot({ active, over }: DragEndEvent) {
+    bloquerClicApresGlisser();
     setGlissee(null);
     const publication = (active.data.current as { publication?: PublicationVue } | undefined)?.publication;
     const jour = jourDepuisId(over?.id);
@@ -276,6 +241,7 @@ export function Calendrier({
         id="calendrier-glisser"
         sensors={capteurs}
         collisionDetection={detecterJour}
+        autoScroll={DEFILEMENT_DOUX}
         accessibility={{ announcements: ANNONCES, screenReaderInstructions: CONSIGNES }}
         onDragStart={auDebut}
         onDragEnd={auDepot}
