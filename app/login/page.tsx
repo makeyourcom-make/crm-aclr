@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { Logo } from "@/components/brand/logo";
+import { ORIGINE_CRM } from "@/lib/adresses-planner";
+import { accueilProduction } from "@/lib/production/jeton-session";
+import { cheminDepuisRetour } from "@planner/lib/comptes/suite";
+import { acteurCourant } from "@planner/lib/session";
 
 import { LoginForm } from "./form";
 
@@ -16,12 +22,32 @@ const HIGHLIGHTS: { label: string; detail: string }[] = [
   { label: "Tes commissions", detail: "Ce que tu as gagné, en CHF" },
 ];
 
+/** Page demandée avant la connexion ; l'accueil du CRM n'a pas besoin d'être demandé. */
+function lireSuite(callbackUrl: string | string[] | undefined): string | null {
+  if (typeof callbackUrl !== "string") return null;
+  const suite = cheminDepuisRetour(callbackUrl, [ORIGINE_CRM, "http://localhost:3000"]);
+  try {
+    return new URL(callbackUrl, ORIGINE_CRM).pathname === "/" ? null : suite;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Page de connexion : panneau de marque navy (logo Make Your Com, devise)
  * + formulaire clair et accessible.
  * La logique d'authentification (LoginForm → loginAction) est inchangée.
  */
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ callbackUrl?: string | string[] }>;
+}) {
+  // Déjà connecté avec un compte de production (la session du CRM, elle, est renvoyée par le proxy).
+  const acteur = await acteurCourant();
+  if (acteur) redirect(accueilProduction(acteur.role));
+  const suite = lireSuite((await searchParams).callbackUrl);
+
   return (
     <main className="min-h-dvh bg-ground text-foreground lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Panneau de marque */}
@@ -92,12 +118,15 @@ export default function LoginPage() {
             </p>
 
             <div className="mt-6">
-              <LoginForm />
+              <LoginForm suite={suite} />
             </div>
           </div>
 
           <p className="mt-6 text-center text-xs font-medium text-muted-foreground">
-            Application interne · accès réservé.
+            Application interne · accès réservé. Vous êtes client ?{" "}
+            <Link href="/connexion" className="font-bold text-info-700 underline-offset-4 hover:underline">
+              Recevoir un lien de connexion
+            </Link>
           </p>
         </div>
       </section>

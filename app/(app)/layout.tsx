@@ -3,6 +3,7 @@ import { CallInProgressWidget } from "@/components/call/call-in-progress-widget"
 import { CallResultModal } from "@/components/call/call-result-modal";
 import { CallSessionProvider } from "@/components/call/call-session-provider";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { CadreProductionSeule } from "@/components/layout/cadre-production";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
 import { Sidebar } from "@/components/layout/sidebar";
 import { SidebarAside } from "@/components/layout/sidebar-aside";
@@ -13,7 +14,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { prisma } from "@/lib/db";
 import { getPlayerHeader } from "@/lib/gamification";
 import type { PlayerHeader } from "@/lib/gamification/rules";
-import { requireUser } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 
 /**
  * Layout des pages authentifiées (sidebar navy + topbar).
@@ -22,8 +23,9 @@ import { requireUser } from "@/lib/session";
  * Le route group `(app)` n'apparaît PAS dans l'URL : par ex.
  *   `app/(app)/prospects/page.tsx` → URL = `/prospects`.
  *
- * requireUser() est défensif : le proxy.ts a déjà filtré, mais on garantit
- * ici aussi qu'un utilisateur valide existe.
+ * Le proxy.ts a déjà filtré ; ici aussi, sans utilisateur du CRM, le menu du
+ * CRM ne s'affiche pas : une personne qui n'a qu'un compte de production reçoit
+ * son propre cadre (CadreProductionSeule), toute autre part vers /login.
  *
  * CallSessionProvider enveloppe TOUT pour que le widget d'appel survive aux
  * navigations internes (la commerciale peut continuer à naviguer pendant
@@ -48,7 +50,8 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await requireUser();
+  const user = await getSessionUser();
+  if (!user) return <CadreProductionSeule>{children}</CadreProductionSeule>;
 
   // Badge non-lus : strictement scopé à l'utilisateur connecté (mailbox privée).
   // Exclut les archivés (qui ne sont plus dans l'inbox active).

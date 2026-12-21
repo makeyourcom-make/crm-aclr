@@ -7,13 +7,29 @@ const nextConfig: NextConfig = {
   // Ne pas révéler la techno serveur (retire l'en-tête X-Powered-By: Next.js).
   poweredByHeader: false,
 
-  // En-têtes de sécurité appliqués à TOUTES les réponses.
+  // Le blog d'un site est relayé par le site du client, avec ou sans barre à la
+  // fin de l'adresse : on répond aux deux écritures, sans renvoi.
+  skipTrailingSlashRedirect: true,
+
+  // Ce que le proxy ne voit pas (voir son matcher) sur l'ancien domaine du Planner.
+  async redirects() {
+    return ["/espace-client/:reste*", "/sign/:reste*"].map((source) => ({
+      source,
+      has: [{ type: "host" as const, value: "planner.makeyourcom.ch" }],
+      destination: `https://crm.makeyourcom.ch${source}`,
+      permanent: false,
+    }));
+  },
+
+  // En-têtes de sécurité appliqués à toutes les réponses, sauf aux pages de blog
+  // (/blog, aperçu d'un article) : elles portent le HTML du site du client et
+  // posent leur propre politique.
   // (CSP volontairement laissée pour une passe dédiée — elle nécessite des
   //  nonces côté Next et un test applicatif pour ne rien casser.)
   async headers() {
     return [
       {
-        source: "/:path*",
+        source: "/((?!blog/|api/planner/blog/).*)",
         headers: [
           // Force HTTPS pendant 2 ans (navigateur refuse le HTTP ensuite).
           {

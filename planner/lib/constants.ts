@@ -37,4 +37,4 @@ export const ACCUEIL_CLIENT = "/planner/espace";
  */
 export const COOKIE_APERCU_VISIBLE = "myc_voir_comme_vu";
 export const PAGE_CONNEXION = "/planner-acces";
-export const ROUTE_DECONNEXION = "/planner-acces";
+export const ROUTE_DECONNEXION = "/api/auth/logout";

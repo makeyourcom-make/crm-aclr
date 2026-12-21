@@ -11,14 +11,16 @@
  *               @/auth                         -> @planner/auth-crm (session du CRM)
  *   - adresses  "/clients", "/publications"…   -> "/planner/clients"…
  *               "/api/medias"…                  -> "/api/planner/medias"…
- *               connexions Google / Meta        -> restent sur planner.makeyourcom.ch
+ *               moteur, poste, connecteur, blog -> mêmes adresses que dans le Planner
  *   - variables process.env.X                  -> process.env.PLANNER_X
  *
- * Ce qui reste dans le Planner (moteur, poste, cron, MCP, liens /p, blog) n'est
- * pas copié : il continue de tourner sur planner.makeyourcom.ch, sur la même base.
+ * Depuis le 21.12.2026, le CRM porte TOUT : écrans, moteur, liens /p, blog et
+ * page /connexion. Le domaine planner.makeyourcom.ch mène au CRM (proxy.ts,
+ * lib/adresses-planner.ts). Le dossier Planner reste la source du code.
  *
  * Les fichiers écrits à la main pour le CRM ne sont jamais effacés :
- * planner/auth-crm.ts, app/(app)/planner/layout.tsx, app/(app)/planner/crm-*.
+ * planner/auth-crm.ts, app/(app)/planner/layout.tsx, app/(app)/planner/crm-*,
+ * app/p/layout.tsx, et les autres routes de app/api/cron et app/api/google.
  * Après la copie, les retouches de PATCHS (ci-dessous) sont appliquées ; une
  * retouche qui ne trouve plus son texte arrête le script (à revoir à la main).
  */
@@ -28,8 +30,6 @@ import { fileURLToPath } from "node:url";
 
 const CRM = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.resolve(process.argv[2] ?? path.join(CRM, "..", "Planner"));
-
-const ORIGINE_PLANNER = "https://planner.makeyourcom.ch";
 
 /** Racines des pages de l'équipe du Planner, servies sous /planner dans le CRM. */
 const RACINES = [
@@ -46,13 +46,29 @@ const RACINES = [
   "activites",
 ];
 
-/** Routes API recopiées (appelées par les écrans) ; les autres restent au Planner. */
+/** Routes appelées par les écrans : sous /api/planner. */
 const API_COPIEES = ["medias", "statistiques", "blog/apercu", "poste/preuve"];
-/** Routes API qui restent au Planner (connexions OAuth : leurs adresses de retour y sont déclarées). */
-const API_DISTANTES = ["google/connexion", "meta/connexion"];
+/** Routes du moteur : même adresse que dans le Planner (déclarée chez Google, Meta, dans le poste, l'extension et Claude). */
+const API_MOTEUR = [
+  "cron/tick",
+  "cron/statistiques",
+  "crm",
+  "fiches-google",
+  "google/connexion",
+  "google/retour",
+  "mcp",
+  "meta",
+  "poste/accord",
+  "poste/depot",
+  "poste/resultat",
+  "poste/session",
+  "poste/travail",
+];
+/** Pages et routes publiques, hors du menu du CRM : même adresse que dans le Planner. */
+const PUBLIQUES = ["connexion", "blog", path.join("p", "[jeton]")];
 
 /** Variables d'environnement du Planner, préfixées PLANNER_ dans le CRM. */
-const ENV_GARDEES = new Set(["NODE_ENV", "VITEST", "APPDATA", "VERCEL", "VERCEL_ENV", "VERCEL_URL", "NEXT_RUNTIME"]);
+const ENV_GARDEES = new Set(["NODE_ENV", "VITEST", "APPDATA", "VERCEL", "VERCEL_ENV", "VERCEL_URL", "NEXT_RUNTIME", "CRM_ESPACE_SECRET", "CRM_STATS_SECRET"]);
 
 function rmrf(p) {
   fs.rmSync(p, { recursive: true, force: true });
@@ -74,9 +90,6 @@ function adapter(code) {
   s = s.replace(/(["'])@prisma\/client(\/[^"']*)?\1/g, (_m, q, sous) => `${q}@myc/planner-prisma${sous ?? ""}${q}`);
 
   // Routes API.
-  for (const r of API_DISTANTES) {
-    s = s.replace(new RegExp(`(["\`'])/api/${r}`, "g"), `$1${ORIGINE_PLANNER}/api/${r}`);
-  }
   for (const r of API_COPIEES) {
     s = s.replace(new RegExp(`(["\`'])/api/${r}`, "g"), `$1/api/planner/${r}`);
   }
@@ -152,6 +165,18 @@ for (const r of API_COPIEES) {
   compte.api += copier(path.join(SRC, "app", "api", ...r.split("/")), path.join(API, ...r.split("/")));
 }
 
+compte.moteur = 0;
+for (const r of API_MOTEUR) {
+  const dest = path.join(CRM, "app", "api", ...r.split("/"));
+  rmrf(dest);
+  compte.moteur += copier(path.join(SRC, "app", "api", ...r.split("/")), dest);
+}
+compte.publiques = 0;
+for (const r of PUBLIQUES) {
+  rmrf(path.join(CRM, "app", r));
+  compte.publiques += copier(path.join(SRC, "app", r), path.join(CRM, "app", r));
+}
+
 // Schéma Prisma : client à part, variables PLANNER_.
 const schema = fs
   .readFileSync(path.join(SRC, "prisma", "schema.prisma"), "utf8")
@@ -170,7 +195,7 @@ fs.writeFileSync(
 const PATCHS = [
   ["lib/constants.ts", 'export const ACCUEIL_EQUIPE = "/";', 'export const ACCUEIL_EQUIPE = "/planner";'],
   ["lib/constants.ts", 'export const PAGE_CONNEXION = "/connexion";', 'export const PAGE_CONNEXION = "/planner-acces";'],
-  ["lib/constants.ts", 'export const ROUTE_DECONNEXION = "/api/auth/logout";', 'export const ROUTE_DECONNEXION = "/planner-acces";'],
+  ["lib/constants.ts", 'export const ROUTE_DECONNEXION = "/api/auth/logout";', 'export const ROUTE_DECONNEXION = "/api/auth/logout";'],
   ["lib/routes.ts", '    href: "/",\n    libelle: "Tableau de bord",', '    href: "/planner",\n    libelle: "Tableau de bord",'],
   ["lib/routes.ts", '.filter((r) => r.href !== "/" && chemin.startsWith(`${r.href}/`))', '.filter((r) => r.href !== "/planner" && chemin.startsWith(`${r.href}/`))'],
   ["lib/routes.ts", 'return role === "CLIENT" ? "/planner/espace" : "/";', 'return role === "CLIENT" ? "/planner/espace" : "/planner";'],
@@ -182,6 +207,11 @@ const PATCHS = [
   // L'œil « Voir comme » : la vue complète (espace client ou CRM), pas seulement le Planner.
   ["components/equipe/bouton-voir-comme.tsx", 'from "@/app/(app)/planner/equipe/actions";', 'from "@/app/(app)/planner/crm-voir-comme";'],
   ["components/equipe/bouton-voir-comme.tsx", "`Voir le Planner comme ${nom}`", "`Voir tout ce que voit ${nom}`"],
+  // Page demandée avant la connexion : les anciennes adresses mènent à leur place dans le CRM.
+  ["lib/comptes/suite.ts", 'import { accueilPourRole, roleAutorise } from "@planner/lib/routes";', 'import { cheminDansLeCrm } from "@/lib/adresses-planner";\nimport { accueilPourRole, roleAutorise } from "@planner/lib/routes";'],
+  ["lib/comptes/suite.ts", "  return `${url.pathname}${url.search}${url.hash}`;", "  return `${cheminDansLeCrm(url.pathname)}${url.search}${url.hash}`;"],
+  // Les tâches planifiées du CRM portent son secret, pas celui de l'ancien projet.
+  ["lib/cron.ts", "= process.env.PLANNER_CRON_SECRET,", "= process.env.CRON_SECRET,"],
   // Le CRM a déjà son client Prisma dans globalThis.prisma.
   ["lib/db.ts", "prisma: PrismaClient | undefined;", "prismaPlanner: PrismaClient | undefined;"],
   ["lib/db.ts", "globalPourPrisma.prisma ??", "globalPourPrisma.prismaPlanner ??"],
@@ -190,6 +220,13 @@ const PATCHS = [
 // Retouches des routes recopiées : [fichier relatif au CRM, avant, après].
 const PATCHS_APP = [
   ["app/api/planner/medias/blob/route.ts", "      body: corps,\n      request: requete,", "      body: corps,\n      request: requete,\n      token: process.env.PLANNER_BLOB_READ_WRITE_TOKEN,"],
+  // Un seul moteur à la fois (lib/production/moteur.ts).
+  ...["tick", "statistiques"].flatMap((r) => [
+    [`app/api/cron/${r}/route.ts`, 'import { secretCronValide } from "@planner/lib/cron";', 'import { moteurIci } from "@/lib/production/moteur";\nimport { secretCronValide } from "@planner/lib/cron";'],
+    [`app/api/cron/${r}/route.ts`, "  try {\n", "  if (!(await moteurIci())) return Response.json({ ok: true, veille: true });\n  try {\n"],
+  ]),
+  // Équipe avec un compte CRM protégé par un code : la connexion du CRM le demande.
+  ["app/connexion/page.tsx", "Mot de passe oublié ?", 'Code de double authentification ? <a href="/login" className="font-bold underline">Passe par ici</a>. Mot de passe oublié ?'],
 ];
 let patchs = 0;
 for (const [fichier, avant, apres] of [...PATCHS.map(([f, a, b]) => [path.join("planner", f), a, b]), ...PATCHS_APP]) {

@@ -4,7 +4,11 @@
  * planner/lib/session.ts) : elle lit la session du CRM (y compris « Voir en
  * tant que » d'un admin) et retrouve le compte du Planner qui porte la même
  * adresse e-mail. Sans compte Planner actif, personne : la page renvoie vers
- * /planner/crm-sans-acces.
+ * /planner-acces.
+ *
+ * Sans session CRM : la session « Production seule »
+ * (lib/production/jeton-session.ts), pour les personnes qui n'ont qu'un compte
+ * de production, collaborateurs et contacts clients.
  *
  * Vue complète d'un collaborateur (l'œil, app/(app)/planner/crm-voir-comme.ts) :
  * le CRM l'endosse, mais ici on garde la session de l'administrateur et c'est
@@ -16,12 +20,21 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 
 import { APERCU_PLANNER } from "@/lib/apercu-cookies";
+import { compteDeLaSessionProduction } from "@/lib/production/connexion";
 import { getRealSessionUser, getSessionUser } from "@/lib/session";
 import { prisma } from "@planner/lib/db";
 
+export { signIn } from "@/lib/production/connexion";
+
 export const auth = cache(async (): Promise<{ user: { id: string } } | null> => {
   const reel = await getRealSessionUser();
-  const enApercu = reel?.role === "ADMIN" && Boolean((await cookies()).get(APERCU_PLANNER)?.value);
+  if (!reel) {
+    const id = await compteDeLaSessionProduction();
+    if (!id) return null;
+    const compte = await prisma.user.findUnique({ where: { id }, select: { id: true, actif: true } });
+    return compte?.actif ? { user: { id: compte.id } } : null;
+  }
+  const enApercu = reel.role === "ADMIN" && Boolean((await cookies()).get(APERCU_PLANNER)?.value);
   const crm = enApercu ? reel : await getSessionUser();
   if (!crm?.email) return null;
   const compte = await prisma.user.findFirst({

@@ -25,7 +25,7 @@ import { cn } from "@planner/lib/utils";
 
 /** Adresse qui lance l'écran d'accord de Google pour Search Console, puis ramène sur cette fiche. */
 function adresseLiaison(canalId: string, marqueId: string): string {
-  return `https://planner.makeyourcom.ch/api/google/connexion?canal=${encodeURIComponent(canalId)}&client=${encodeURIComponent(marqueId)}&pour=recherche`;
+  return `/api/google/connexion?canal=${encodeURIComponent(canalId)}&client=${encodeURIComponent(marqueId)}&pour=recherche`;
 }
 
 const CLASSE_BLOC = "flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[12px] bg-navy-50 px-3 py-2";

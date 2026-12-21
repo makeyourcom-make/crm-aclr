@@ -5,7 +5,7 @@
  * section 15). Google refuse la connexion dans une fenêtre pilotée : chaque
  * chaîne se connecte ici, par l'écran d'accord de Google.
  *
- * « Connecter » est un vrai lien (`https://planner.makeyourcom.ch/api/google/connexion`) : il quitte le
+ * « Connecter » est un vrai lien (`/api/google/connexion`) : il quitte le
  * Planner pour l'écran de Google, puis revient sur cette page.
  */
 import type { StatutConnexion } from "@myc/planner-prisma";
@@ -139,7 +139,7 @@ export function CarteYoutube({ etat, retour, mode }: Props) {
                   {(!canal.connecte || canal.statut === "A_RECONNECTER") &&
                     (etat.regle ? (
                       <a
-                        href={`https://planner.makeyourcom.ch/api/google/connexion?canal=${encodeURIComponent(canal.id)}`}
+                        href={`/api/google/connexion?canal=${encodeURIComponent(canal.id)}`}
                         className={cn(buttonVariants({ variant: canal.connecte ? "default" : "outline", size: "sm" }))}
                       >
                         <Link2 aria-hidden /> {canal.connecte ? "Reconnecter" : "Connecter"}
@@ -152,7 +152,7 @@ export function CarteYoutube({ etat, retour, mode }: Props) {
                   {/* Redonner l'accord sans déconnecter : utile quand l'application Google change d'état (test, production). */}
                   {canal.connecte && canal.statut === "CONNECTE" && etat.regle && (
                     <a
-                      href={`https://planner.makeyourcom.ch/api/google/connexion?canal=${encodeURIComponent(canal.id)}`}
+                      href={`/api/google/connexion?canal=${encodeURIComponent(canal.id)}`}
                       className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
                       title="Redonne l'accord sur l'écran de Google, sans rien changer aux réglages du canal."
                     >

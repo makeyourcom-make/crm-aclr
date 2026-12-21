@@ -11,9 +11,13 @@
  *   - Les AuthError sont capturés et convertis en message utilisateur FR
  */
 import { AuthError } from "next-auth";
+import { redirect } from "next/navigation";
 
 import { signIn } from "@/auth";
+import { compteCrmExiste, fermerSessionProduction, ouvrirSessionProduction } from "@/lib/production/connexion";
 import { LoginSchema } from "@/lib/schemas/auth";
+import { verifierMotDePasse } from "@planner/lib/auth/connexion";
+import { cheminApresConnexion, cheminInterne } from "@planner/lib/comptes/suite";
 
 export interface LoginActionState {
   ok: boolean;
@@ -45,13 +49,34 @@ export async function loginAction(
     return { ok: false, error: "Formulaire invalide.", fieldErrors };
   }
 
-  // 2. Tentative de connexion
+  // Page demandée avant la connexion, si elle est interne (sinon l'accueil).
+  const suite = cheminInterne(formData.get("suite"));
+
+  // 2. Pas de compte CRM à cette adresse : c'est peut-être un compte de
+  //    production (ex-Planner), avec le mot de passe qu'il a déjà.
+  if (!(await compteCrmExiste(parsed.data.email))) {
+    const resultat = await verifierMotDePasse(parsed.data.email, parsed.data.password);
+    if (!resultat.ok) {
+      return {
+        ok: false,
+        error:
+          resultat.motif === "bloque"
+            ? "Trop d'essais avec un mauvais mot de passe : ce compte est bloqué pendant 15 minutes."
+            : "Email ou mot de passe incorrect.",
+      };
+    }
+    await ouvrirSessionProduction(resultat.compte);
+    redirect(cheminApresConnexion(resultat.compte.role, suite));
+  }
+
+  // 3. Tentative de connexion au CRM
   try {
+    await fermerSessionProduction();
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
       totp: parsed.data.totp ?? "",
-      redirectTo: "/",
+      redirectTo: suite ?? "/",
     });
     return { ok: true };
   } catch (error) {

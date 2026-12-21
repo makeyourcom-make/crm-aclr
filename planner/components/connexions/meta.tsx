@@ -5,7 +5,7 @@
  * (contrat, section 17). Une page Facebook ou un compte Instagram professionnel peut
  * publier par le service officiel de Meta : rien à laisser allumé, pas de fenêtre pilotée.
  *
- * « Connecter » est un vrai lien (`https://planner.makeyourcom.ch/api/meta/connexion`) : il quitte le Planner
+ * « Connecter » est un vrai lien (`/api/meta/connexion`) : il quitte le Planner
  * pour l'écran de Meta, puis revient sur cette page.
  */
 import type { StatutConnexion } from "@myc/planner-prisma";
@@ -160,7 +160,7 @@ export function CarteMeta({ etat, retour, mode }: Props) {
             Un seul accord sur l’écran de Meta relie tous ceux dont la page ou le compte Instagram porte le même nom.
             Les autres ne sont pas touchés, et chaque canal relié commence « à l’essai ».
           </p>
-          <a href="https://planner.makeyourcom.ch/api/meta/connexion?tous=1" className={cn(buttonVariants({ size: "sm" }))}>
+          <a href="/api/meta/connexion?tous=1" className={cn(buttonVariants({ size: "sm" }))}>
             <Link2 aria-hidden /> Tout relier
           </a>
         </div>
@@ -199,7 +199,7 @@ export function CarteMeta({ etat, retour, mode }: Props) {
                   {(!canal.connecte || canal.statut === "A_RECONNECTER") &&
                     (etat.regle ? (
                       <a
-                        href={`https://planner.makeyourcom.ch/api/meta/connexion?canal=${encodeURIComponent(canal.id)}`}
+                        href={`/api/meta/connexion?canal=${encodeURIComponent(canal.id)}`}
                         className={cn(buttonVariants({ variant: canal.connecte ? "default" : "outline", size: "sm" }))}
                       >
                         <Link2 aria-hidden /> {canal.connecte ? "Reconnecter" : "Connecter"}
@@ -211,7 +211,7 @@ export function CarteMeta({ etat, retour, mode }: Props) {
                     ))}
                   {canal.connecte && canal.statut === "CONNECTE" && etat.regle && (
                     <a
-                      href={`https://planner.makeyourcom.ch/api/meta/connexion?canal=${encodeURIComponent(canal.id)}`}
+                      href={`/api/meta/connexion?canal=${encodeURIComponent(canal.id)}`}
                       className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
                       title="Redonne l'accord sur l'écran de Meta, sans rien changer aux réglages du canal."
                     >

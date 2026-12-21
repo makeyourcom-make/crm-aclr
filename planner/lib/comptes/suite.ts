@@ -9,6 +9,7 @@
  */
 import type { Role } from "@myc/planner-prisma";
 
+import { cheminDansLeCrm } from "@/lib/adresses-planner";
 import { accueilPourRole, roleAutorise } from "@planner/lib/routes";
 
 const ORIGINE_FACTICE = "http://interne.invalid";
@@ -49,7 +50,7 @@ export function cheminInterne(valeur: unknown): string | null {
   if (url.origin !== ORIGINE_FACTICE) return null;
   if (url.pathname.startsWith("//")) return null;
   if (estExclu(url.pathname)) return null;
-  return `${url.pathname}${url.search}${url.hash}`;
+  return `${cheminDansLeCrm(url.pathname)}${url.search}${url.hash}`;
 }
 
 /**

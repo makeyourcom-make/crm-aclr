@@ -9,6 +9,14 @@
     {
       "path": "/api/cron/google-sync",
       "schedule": "*/15 4-22 * * *"
+    },
+    {
+      "path": "/api/cron/tick",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/statistiques",
+      "schedule": "30 4 * * *"
     }
   ]
 }

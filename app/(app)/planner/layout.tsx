@@ -11,9 +11,7 @@ import { NavProduction } from "./crm-nav";
  *
  * Connexion unique : la session du CRM suffit (planner/auth-crm.ts retrouve le
  * compte Planner de même e-mail). Sans compte Planner actif : /planner-acces.
- * Le moteur de publication, le poste et les fenêtres connectées continuent de
- * tourner sur planner.makeyourcom.ch, sur la même base : rien n'est à
- * reconnecter.
+ * Sans compte CRM : session « Production seule » (lib/production).
  *
  * Ce cadre porte AUSSI /planner/espace (l'espace client, qui a sa propre
  * coquille dans le Planner). Il ne doit donc jamais appeler exigerEquipe() :
@@ -32,6 +30,11 @@ export default async function LayoutProduction({ children }: { children: React.R
   ) : (
     <BandeauApercu auDessusDesOnglets />
   );
+
+  // Le contact client lui-même, connecté à son espace.
+  if (acteur.role === "CLIENT" && !apercu) {
+    return <div className="mx-auto w-full max-w-5xl min-w-0">{children}</div>;
+  }
 
   // Aperçu d'un contact client : son espace seul, sans la barre de l'équipe.
   if (acteur.role === "CLIENT") {

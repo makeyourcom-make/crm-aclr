@@ -17,7 +17,7 @@ function empreinte(valeur: string): Buffer {
  */
 export function secretCronValide(
   enTeteAuthorization: string | null | undefined,
-  secret: string | undefined = process.env.PLANNER_CRON_SECRET,
+  secret: string | undefined = process.env.CRON_SECRET,
 ): boolean {
   if (!secret || !enTeteAuthorization) return false;
   const attendu = `Bearer ${secret}`;

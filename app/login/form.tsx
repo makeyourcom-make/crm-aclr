@@ -16,7 +16,7 @@ const initialState: LoginActionState = { ok: false };
  * `loginAction` via useActionState, mêmes champs (email, password, totp).
  * Ajout purement visuel : bouton œil pour afficher le mot de passe.
  */
-export function LoginForm() {
+export function LoginForm({ suite }: { suite: string | null }) {
   const [state, formAction, pending] = useActionState(
     loginAction,
     initialState,
@@ -25,6 +25,7 @@ export function LoginForm() {
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
+      <input type="hidden" name="suite" value={suite ?? ""} />
       {/* Email */}
       <div>
         <label htmlFor="email" className={LABEL_CLASS}>

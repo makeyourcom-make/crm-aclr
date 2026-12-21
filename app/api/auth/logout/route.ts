@@ -16,12 +16,15 @@
 import { redirect } from "next/navigation";
 
 import { signOut } from "@/auth";
+import { fermerSessionProduction } from "@/lib/production/connexion";
 
 async function handleLogout() {
+  // Compte de production sans compte CRM : un contact client revient à sa porte d'entrée.
+  const role = await fermerSessionProduction();
   // redirect: false → signOut détruit la session mais ne throw pas la
   // redirect-error. On gère la redirection nous-mêmes via Next.js redirect().
   await signOut({ redirect: false });
-  redirect("/login");
+  redirect(role === "CLIENT" ? "/connexion" : "/login");
 }
 
 export async function GET() {

@@ -68,7 +68,7 @@ export function ChainesYoutube({ marqueId, etat, retour }: ChainesYoutubeProps) 
                   {etat.acces === "ok" ? (
                     // Un vrai lien : il quitte l'espace pour la page de Google, puis y revient.
                     <a
-                      href={`https://planner.makeyourcom.ch/api/google/connexion?canal=${encodeURIComponent(chaine.id)}&espace=${encodeURIComponent(marqueId)}`}
+                      href={`/api/google/connexion?canal=${encodeURIComponent(chaine.id)}&espace=${encodeURIComponent(marqueId)}`}
                       aria-label={`${libelle} : ${chaine.libelle}`}
                       className={cn(buttonVariants({ size: "lg" }), "w-full sm:w-auto")}
                     >

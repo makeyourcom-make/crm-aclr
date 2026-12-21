@@ -429,7 +429,7 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
                   {`Meta ne les donne pas encore pour ${pluriel(metaSansVues, "compte")} : renouvelle l'accord ici, en gardant tout coché sur l'écran de Meta. Il vaut pour tous les comptes déjà reliés, sans changer leurs réglages. Clique ensuite sur « Relever maintenant ».`}
                 </p>
                 <p className="pt-1">
-                  <a href="https://planner.makeyourcom.ch/api/meta/connexion?tous=1&stats=1" className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
+                  <a href="/api/meta/connexion?tous=1&stats=1" className={cn(buttonVariants({ size: "sm", variant: "outline" }))}>
                     Renouveler l&apos;accord Meta
                   </a>
                 </p>

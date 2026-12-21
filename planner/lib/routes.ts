@@ -290,7 +290,7 @@ export function estCheminEspaceClient(chemin: string): boolean {
   return (
     chemin === "/planner/espace" ||
     chemin.startsWith("/planner/espace/") ||
-    chemin === "https://planner.makeyourcom.ch/api/google/connexion" ||
+    chemin === "/api/google/connexion" ||
     chemin === "/api/google/retour"
   );
 }

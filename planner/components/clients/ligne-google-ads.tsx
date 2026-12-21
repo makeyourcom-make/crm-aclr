@@ -39,7 +39,7 @@ export function LigneGoogleAds({ marqueId, marqueNom, etat, compte, admin }: Lig
   const router = useRouter();
   const [choixOuvert, setChoixOuvert] = useState(false);
   const [aDelier, setADelier] = useState(false);
-  const adresseAccord = `https://planner.makeyourcom.ch/api/google/connexion?pour=ads&client=${marqueId}`;
+  const adresseAccord = `/api/google/connexion?pour=ads&client=${marqueId}`;
 
   const [Icone, classe, pastille] =
     etat === "A_REFAIRE"
