@@ -24,6 +24,7 @@ import { z } from "zod";
 import {
   AIME_RECOMMANDATION,
   aimeHorsFenetre,
+  etoilesAvis,
   FAMILLES_ACTIVITE,
   RECOMMANDATION_FACEBOOK,
   recommandationFacebook,
@@ -34,6 +35,7 @@ import {
   reponsePour,
   RESEAUX_SUIVIS,
   SchemaSuiviActivite,
+  texteAvis,
   type ActiviteVue,
   type CompteSuivi,
   type FamilleActivite,
@@ -754,7 +756,7 @@ function vue(a: Activite): ActiviteVue {
     canalId: a.canalId,
     auteur: a.auteur,
     auteurUrl: a.auteurUrl,
-    texte: a.texte,
+    texte: etoilesAvis(a.publication) === null ? a.texte : texteAvis(a.texte),
     publication: a.publication,
     vueLe: a.vueLe.toISOString(),
     aAimer: a.aAimer,
@@ -861,6 +863,9 @@ export async function comptesSuivis(acteur: Acteur, marqueId: string | null = nu
       pret: motif === null,
       motif,
       sansSuiviEnRetour: canal.reseau === "GBP" ? suiviEnRetourImpossible("GBP", null) : meta ? "Ce réseau ne donne pas la liste des abonnés : seuls les commentaires sont suivis." : suiviEnRetourImpossible(canal.reseau, canal.sousType),
+      sansAime:
+        aimeHorsFenetre(canal.reseau) ??
+        (meta && canal.reseau !== "FACEBOOK" ? "Ce réseau ne permet pas d'aimer un commentaire par la connexion officielle." : null),
       aBlanc: canal.aBlanc,
       suivi: lireSuivi(canal.suiviActivite),
       dernierPassage: avisLus

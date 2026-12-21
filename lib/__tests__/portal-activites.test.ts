@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { etatActivite, gestePrevu, incidentPourClient, signatureClient, type ActiviteBrute } from "../portal-activites-vue";
+import { texteAvis } from "../../planner/lib/activites/regles";
 
 const base: ActiviteBrute = {
   type: "COMMENTAIRE", aAimer: false, aimeLe: null, reponse: null, reponduLe: null,
@@ -37,5 +38,13 @@ describe("Mon activité", () => {
   it("le geste est signé « client »", () => {
     expect(signatureClient("  Anne   Test ")).toBe("Anne Test (client)");
     expect(signatureClient(null)).toBe("Espace client (client)");
+  });
+  it("un avis Google sans commentaire n'affiche pas une mention du profil", () => {
+    for (const t of ["Local Guide • 12 avis • 1 204 photos", "1 avis • 3 photos", "7 avis", "Visité en décembre", "Visité en août 2025", "1 personne, 2 personnes, 3–4 personnes", "Peu élevé (on peut discuter facilement)"]) {
+      expect(texteAvis(t), t).toBeNull();
+    }
+    for (const t of ["Visité en famille, un régal", "Très bon accueil", "Ponctualité, Propreté, Qualité", "5 personnes ravies !"]) {
+      expect(texteAvis(t), t).toBe(t);
+    }
   });
 });

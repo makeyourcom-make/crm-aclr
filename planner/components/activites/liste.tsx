@@ -26,6 +26,8 @@ interface CompteCourt {
   marque: string;
   /** Pourquoi ce compte ne peut pas s'abonner en retour (page LinkedIn), s'il ne le peut pas. */
   sansSuiviEnRetour?: string | null;
+  /** Pourquoi ses commentaires ne peuvent pas être aimés d'ici, le cas échéant. */
+  sansAime?: string | null;
 }
 
 type Geste = { aimer?: boolean; reponse?: string | null; suivre?: boolean; classer?: boolean; reessayer?: boolean };
@@ -58,7 +60,7 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
   // Recommandation d'une page Facebook (section 63) : un avis, qui se répond mais ne s'aime pas.
   const recommande = compte?.reseau === "FACEBOOK" ? recommandationFacebook(a.publication) : null;
   const avis = etoiles !== null || recommande !== null;
-  const sansAime = compte ? (aimeHorsFenetre(compte.reseau) ?? (recommande ? AIME_RECOMMANDATION : null)) : null;
+  const sansAime = compte ? (compte.sansAime ?? aimeHorsFenetre(compte.reseau) ?? (recommande ? AIME_RECOMMANDATION : null)) : null;
   // Instagram : la « publication » d'un commentaire est son adresse sur le réseau.
   const adresse = commentaire && a.publication?.startsWith("https://") ? a.publication : null;
 

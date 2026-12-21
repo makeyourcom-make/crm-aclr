@@ -22,6 +22,8 @@ const LISTES = [
 
 /** Lignes montrées d'abord dans chaque liste. */
 const PAS = 10;
+/** Lignes lues au plus par liste et par entité (`listerActivites`). */
+const LIMITE = 150;
 
 const BOUTON =
   "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-sm font-semibold outline-none focus-visible:ring-4 focus-visible:ring-navy-100 disabled:opacity-60";
@@ -75,7 +77,9 @@ function Liste({
     <section aria-label={titre} className="flex min-w-0 flex-col gap-3 rounded-[14px] border border-border bg-card p-4">
       <h2 className="flex items-center justify-between gap-2 text-base font-bold">
         {titre}
-        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold tabular-nums text-muted-foreground">{activites.length}</span>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-bold tabular-nums text-muted-foreground">
+          {activites.length >= LIMITE ? `${LIMITE}+` : activites.length}
+        </span>
       </h2>
       {activites.length === 0 ? (
         <p className="text-sm text-muted-foreground">{vide}</p>

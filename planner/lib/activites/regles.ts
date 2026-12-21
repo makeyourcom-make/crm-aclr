@@ -144,6 +144,27 @@ export function etoilesAvis(publication: string | null | undefined): number | nu
   return n ? Number(n) : null;
 }
 
+/**
+ * Le texte d'un avis Google. Un avis laissé sans commentaire a été relevé avec une mention
+ * de la fiche à la place (profil de l'auteur, mois de la visite, questions de Google) :
+ * ce n'est pas un texte, l'avis est rendu comme une note seule.
+ */
+const MENTIONS_GOOGLE: readonly RegExp[] = [
+  /^(Local Guide\s*•\s*)?\d[\d\s]* (avis|photos?)(\s*•\s*\d[\d\s]* photos?)?$/i,
+  /^Local Guide$/i,
+  /^Visité en \p{L}+( \d{4})?$/iu,
+  /^\d+([-–]\d+)? personnes?(, \d+([-–]\d+)? personnes?)*$/i,
+  /^(Peu|Moyennement|Assez|Très) élevé \(.*\)$/i,
+  /^Réservations? (recommandées?|obligatoires?|non (requises?|nécessaires?|obligatoires?))$/i,
+  /^Stationnement .*trouver$/i,
+  /^Espace repas (intérieur|extérieur)$/i,
+  /^Durée de l'intervention$/i,
+];
+export function texteAvis(texte: string | null): string | null {
+  const lu = texte?.trim() ?? "";
+  return lu && !MENTIONS_GOOGLE.some((m) => m.test(lu)) ? texte : null;
+}
+
 /** Reste-t-il quelque chose à faire sur cette activité ? Même règle que la liste « À traiter » de `listerActivites`. */
 /**
  * Trois colonnes dans « À traiter » (demande d'Arthur, 18.12) : les avis (fiches Google,
@@ -175,6 +196,8 @@ export interface CompteSuivi {
   motif: string | null;
   /** Pourquoi ce compte ne peut pas s'abonner en retour (page LinkedIn), ou `null` s'il le peut. */
   sansSuiviEnRetour: string | null;
+  /** Pourquoi un commentaire de ce compte ne peut pas être aimé d'ici, ou `null` s'il le peut. */
+  sansAime: string | null;
   /** Essai à blanc sur ce compte : les gestes sont trouvés, rien n'est cliqué. */
   aBlanc: boolean;
   suivi: SuiviActivite;

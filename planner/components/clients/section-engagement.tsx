@@ -169,7 +169,7 @@ export function SectionEngagement({
         ) : (
           <ListeActivites
             activites={visibles}
-            comptes={comptes.map((c) => ({ canalId: c.canalId, reseau: c.reseau, libelle: c.libelle, marque: marqueNom, sansSuiviEnRetour: c.suivi?.sansSuiviEnRetour ?? null }))}
+            comptes={comptes.map((c) => ({ canalId: c.canalId, reseau: c.reseau, libelle: c.libelle, marque: marqueNom, sansSuiviEnRetour: c.suivi?.sansSuiviEnRetour ?? null, sansAime: c.suivi?.sansAime ?? null }))}
           />
         )}
       </CarteSection>

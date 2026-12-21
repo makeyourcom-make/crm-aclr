@@ -11,7 +11,6 @@ import "server-only";
 
 import { comptesSuivis, demanderGeste, listerActivitesParColonne, type Geste } from "@planner/lib/activites";
 import {
-  aimeHorsFenetre,
   etoilesAvis,
   familleActivite,
   recommandationFacebook,
@@ -102,7 +101,7 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
     suivi: a.suiviLe !== null,
     reponse: a.reponse,
     incident: etat === "incident" && a.incident ? incidentPourClient(a.incident) : null,
-    aimable: commentaire && !avis && aimeHorsFenetre(compte.reseau) === null,
+    aimable: commentaire && !avis && compte.sansAime === null,
     actif: peutAgir(compte),
     reponseMax: reponseMax(compte.reseau),
   };
@@ -183,7 +182,7 @@ export async function gesteActiviteClient(prospectId: string, nom: string | null
     return refus("Rien ne peut partir de ce compte pour le moment : notre équipe s'en occupe.");
   }
 
-  const aimable = commentaire && aimeHorsFenetre(ligne.canal.reseau) === null && recommandationFacebook(ligne.publication) === null;
+  const aimable = commentaire && compte.sansAime === null && recommandationFacebook(ligne.publication) === null;
   let demande: Geste;
   switch (geste.type) {
     case "repondre": {

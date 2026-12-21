@@ -109,7 +109,7 @@ export default async function PageActivites({ searchParams }: { searchParams: Pa
           ) : (
             <ListeActivites
               activites={activites}
-              comptes={comptes.map((c) => ({ canalId: c.canalId, reseau: c.reseau, libelle: c.libelle, marque: c.marque, sansSuiviEnRetour: c.sansSuiviEnRetour }))}
+              comptes={comptes.map((c) => ({ canalId: c.canalId, reseau: c.reseau, libelle: c.libelle, marque: c.marque, sansSuiviEnRetour: c.sansSuiviEnRetour, sansAime: c.sansAime }))}
             />
           )}
         </CarteSection>
