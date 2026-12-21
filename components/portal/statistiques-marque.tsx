@@ -9,12 +9,14 @@ import {
   ChevronDown,
   Eye,
   Heart,
+  Layers,
   MousePointerClick,
   Radio,
   Send,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import Link from "next/link";
+import { Fragment, type ReactNode } from "react";
 
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { PastilleReseau } from "@planner/components/commun/pastille-reseau";
@@ -34,7 +36,9 @@ import {
   chargerAdsDuMois,
   chargerSiteDuMois,
   type CompteClient,
+  type EntiteDuGroupe,
   type Mesure,
+  type StatsDuGroupe,
   type StatsDuMois,
 } from "@/lib/portal-statistiques";
 
@@ -45,7 +49,89 @@ function Face({ mesure }: { mesure: Mesure }) {
 
 const INTERACTIONS = `J'aime, commentaires et partages sur les contenus des ${FENETRE_INTERACTIONS_JOURS} derniers jours`;
 
-export function StatistiquesMarque({ stats, mois }: { stats: StatsDuMois; mois: string }) {
+interface Affichage {
+  stats: StatsDuMois;
+  mois: string;
+  /** Total du groupe : le détail par entité, placé sous les totaux. */
+  parEntite?: ReactNode;
+}
+
+/** Le total du groupe : les mêmes blocs que pour une entité, plus une carte par entité. */
+export function StatistiquesGroupe({
+  stats,
+  mois,
+  adresse,
+}: {
+  stats: StatsDuGroupe;
+  mois: string;
+  adresse: (marqueId: string) => string;
+}) {
+  return (
+    <>
+      <StatistiquesMarque
+        stats={stats}
+        mois={mois}
+        parEntite={
+          <CarteSection
+            titre="Entité par entité"
+            icone={Layers}
+            teinte="navy"
+            description="La part de chacune dans le total du groupe."
+          >
+            <ul className="flex flex-col divide-y divide-border">
+              {stats.entites.map((e) => (
+                <LigneEntite key={e.marque.id} entite={e} href={adresse(e.marque.id)} />
+              ))}
+            </ul>
+          </CarteSection>
+        }
+      />
+      {stats.fichesParEntite.map(({ marque, fiches }) => (
+        <Fragment key={marque.id}>
+          {stats.fichesParEntite.length > 1 && <p className="text-sm font-bold">{marque.nom}</p>}
+          <SectionFichesGoogle stats={fiches} seul pourClient />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function LigneEntite({ entite, href }: { entite: EntiteDuGroupe; href: string }) {
+  const { marque, totaux: t } = entite;
+  return (
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-bold">{marque.nom}</h3>
+        <Link
+          href={href}
+          className="inline-flex min-h-9 items-center rounded-[10px] text-[13px] font-semibold text-info-700 underline-offset-4 outline-none hover:underline focus-visible:ring-4 focus-visible:ring-navy-100"
+        >
+          Voir le détail
+        </Link>
+      </div>
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+        <Petit libelle="Abonnés" valeur={t.abonnes}>
+          {t.evolutionAbonnes !== null && <Ecart valeur={t.evolutionAbonnes} suffixe="sur le mois" />}
+        </Petit>
+        <Petit libelle="Vues" valeur={t.vues.actuel}>
+          <Face mesure={t.vues} />
+        </Petit>
+        <Petit libelle="Personnes touchées par jour" valeur={t.portee.actuel}>
+          <Face mesure={t.portee} />
+        </Petit>
+        <Petit libelle="Interactions" valeur={t.interactions.actuel}>
+          <Face mesure={t.interactions} />
+        </Petit>
+        <Petit libelle="Publications" valeur={t.publications.actuel}>
+          <Face mesure={t.publications} />
+        </Petit>
+        <Petit libelle="Visites venues de la recherche" valeur={t.clics} />
+      </dl>
+    </li>
+  );
+}
+
+export function StatistiquesMarque({ stats, mois, parEntite }: Affichage) {
   const { comptes, totaux, series, seriesAvant, fiches, fait, sites } = stats;
   const avecVues = totaux.vues.actuel !== null;
   const avecPortee = totaux.portee.actuel !== null;
@@ -145,6 +231,8 @@ export function StatistiquesMarque({ stats, mois }: { stats: StatsDuMois; mois: 
         )}
       </div>
 
+      {parEntite}
+
       <CeQuiAEteFait lignes={fait} periode={mois} />
 
       {comptes.length > 0 && (
@@ -212,7 +300,7 @@ export function StatistiquesMarque({ stats, mois }: { stats: StatsDuMois; mois: 
 
       <SectionFichesGoogle stats={fiches} seul pourClient />
 
-      {comptes.length === 0 && !fiches && sites.length === 0 && fait.length === 0 && (
+      {comptes.length === 0 && !fiches && !parEntite && sites.length === 0 && fait.length === 0 && (
         <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
           Pas de chiffres pour ce mois. Le suivi commence dès que vos comptes sont reliés par notre équipe.
         </p>
@@ -251,7 +339,10 @@ function DetailCompte({ compte: c }: { compte: CompteClient }) {
         <PastilleReseau reseau={compte.reseau} taille="md" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-bold">{compte.libelle}</span>
-          <span className="block text-xs font-medium text-muted-foreground">{RESEAUX[compte.reseau].libelle}</span>
+          <span className="block text-xs font-medium text-muted-foreground">
+            {RESEAUX[compte.reseau].libelle}
+            {c.entite && ` · ${c.entite}`}
+          </span>
         </span>
         {compte.abonnes !== null && (
           <span className="text-right text-sm font-extrabold tabular-nums">

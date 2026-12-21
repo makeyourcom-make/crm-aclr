@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { derniersMois, libelleMois, moisParDefaut, periodeDuMois, totalCompare } from "../portal-stats";
+import { derniersMois, libelleMois, moisParDefaut, periodeDuMois, sommeConnue, sommeParJour, totalCompare } from "../portal-stats";
 
 describe("portal-stats", () => {
   it("mois", () => {
@@ -33,5 +33,16 @@ describe("portal-stats", () => {
     expect(totalCompare([{ ...a, complet: false }])).toEqual({ actuel: 100, avant: null });
     expect(totalCompare([a, { actuel: null, avant: null, complet: false }])).toEqual({ actuel: 100, avant: 50 });
     expect(totalCompare([])).toEqual({ actuel: null, avant: null });
+  });
+  it("total du groupe : additionne les entités jour par jour", () => {
+    const a = [{ jour: "2026-12-01", valeur: 10 }, { jour: "2026-12-02", valeur: 12 }];
+    const b = [{ jour: "2026-12-01", valeur: null }, { jour: "2026-12-02", valeur: 5 }];
+    const vide = [{ jour: "2026-12-01", valeur: null }, { jour: "2026-12-02", valeur: null }];
+    expect(sommeParJour([a, b]).map((p) => p.valeur)).toEqual([10, 17]);
+    // Abonnés : pas de bond le jour où une entité commence à être suivie.
+    expect(sommeParJour([a, b], true).map((p) => p.valeur)).toEqual([null, 17]);
+    expect(sommeParJour([a, vide], true).map((p) => p.valeur)).toEqual([10, 12]);
+    expect(sommeConnue([null, 3, 4])).toBe(7);
+    expect(sommeConnue([null, null])).toBeNull();
   });
 });

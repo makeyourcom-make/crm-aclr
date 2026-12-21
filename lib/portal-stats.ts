@@ -81,3 +81,28 @@ export function totalCompare(
     avant: comparable ? lus.reduce((s, c) => s + (c.avant ?? 0), 0) : null,
   };
 }
+
+/** Somme des chiffres connus ; null quand il n'y en a aucun. */
+export function sommeConnue(valeurs: readonly (number | null)[]): number | null {
+  const lus = valeurs.filter((v) => v !== null);
+  return lus.length === 0 ? null : lus.reduce((s, v) => s + v, 0);
+}
+
+/**
+ * Somme de plusieurs courbes, jour par jour ; null les jours sans aucun chiffre.
+ * Avec `ensemble` (les abonnés), un jour ne compte que si toutes les courbes qui
+ * ont des chiffres en ont ce jour-là : une entité suivie depuis le 10 du mois ne
+ * doit pas dessiner un bond le 10.
+ */
+export function sommeParJour(
+  courbes: readonly (readonly { jour: string; valeur: number | null }[])[],
+  ensemble = false,
+): { jour: string; valeur: number | null }[] {
+  const suivies = courbes.filter((c) => c.some((p) => p.valeur !== null));
+  const jours = [...new Set(courbes.flatMap((c) => c.map((p) => p.jour)))].sort();
+  const lues = suivies.map((c) => new Map(c.map((p) => [p.jour, p.valeur])));
+  return jours.map((jour) => {
+    const valeurs = lues.map((l) => l.get(jour) ?? null);
+    return { jour, valeur: ensemble && valeurs.includes(null) ? null : sommeConnue(valeurs) };
+  });
+}

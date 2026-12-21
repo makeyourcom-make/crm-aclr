@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { AdsDuMois, EnLecture, SiteDuMois, StatistiquesMarque } from "@/components/portal/statistiques-marque";
+import { AdsDuMois, EnLecture, SiteDuMois, StatistiquesGroupe, StatistiquesMarque } from "@/components/portal/statistiques-marque";
 import { requirePortalClient } from "@/lib/portal-session";
-import { chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
+import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
 import { derniersMois, libelleMois, moisParDefaut, periodeDuMois } from "@/lib/portal-stats";
 import { cn } from "@/lib/utils";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 
 const BASE = "/espace-client/statistiques";
+/** Valeur de `?marque=` pour le total de toutes les entités. */
+const GROUPE = "groupe";
 
 /**
  * Espace client - « Mes statistiques » : les chiffres de l'écran de l'équipe,
  * mois par mois (réseaux sociaux, fiche Google, annonces, site). Un client qui a
- * plusieurs marques les regarde une à une.
+ * plusieurs entités arrive sur le total du groupe, puis les regarde une à une.
  */
 export default async function PortalStatistiques({
   searchParams,
@@ -31,9 +33,13 @@ export default async function PortalStatistiques({
   const lu = await marquesDuClient(client.prospectId)
     .then(async (marques) => {
       // Une adresse tapée à la main ne peut mener qu'à une marque de CE client.
-      const marque = marques.find((m) => m.id === parametres.marque) ?? marques[0];
-      if (!marque) return { marques, marque: null, stats: null };
-      return { marques, marque, stats: await chargerStatsDuMois(marque.id, mois, aujourdhui, maintenant) };
+      const marque = marques.find((m) => m.id === parametres.marque) ?? (marques.length > 1 ? null : marques[0]);
+      if (marque) {
+        const stats = await chargerStatsDuMois(marque.id, mois, aujourdhui, maintenant);
+        return { marques, regardees: [marque], choix: marque.id, stats, groupe: null };
+      }
+      const groupe = marques.length > 1 ? await chargerStatsDuGroupe(marques, mois, aujourdhui, maintenant) : null;
+      return { marques, regardees: marques, choix: GROUPE, stats: groupe, groupe };
     })
     .catch((erreur: unknown) => {
       console.error("[espace client : statistiques]", erreur);
@@ -63,8 +69,11 @@ export default async function PortalStatistiques({
         </div>
         {lu && lu.marques.length > 1 && (
           <nav aria-label="Choisir l'activité" className="flex flex-wrap gap-2">
+            <Pastille href={adresse(mois, GROUPE)} actif={lu.choix === GROUPE}>
+              Total du groupe
+            </Pastille>
             {lu.marques.map((m) => (
-              <Pastille key={m.id} href={adresse(mois, m.id)} actif={m.id === lu.marque?.id}>
+              <Pastille key={m.id} href={adresse(mois, m.id)} actif={m.id === lu.choix}>
                 {m.nom}
               </Pastille>
             ))}
@@ -72,7 +81,7 @@ export default async function PortalStatistiques({
         )}
         <nav aria-label="Choisir le mois" className="flex flex-wrap gap-2">
           {choix.map((m) => (
-            <Pastille key={m} href={adresse(m, lu?.marque?.id)} actif={m === mois}>
+            <Pastille key={m} href={adresse(m, lu?.choix)} actif={m === mois}>
               <span className="inline-block first-letter:uppercase">{libelleMois(m).replace(/ \d{4}$/, "")}</span>
             </Pastille>
           ))}
@@ -88,10 +97,16 @@ export default async function PortalStatistiques({
         </Vide>
       ) : (
         <>
-          <StatistiquesMarque stats={lu.stats} mois={libelleMois(mois)} />
-          <Suspense key={`ads-${lu.marque.id}-${mois}`} fallback={null}>
-            <AdsDuMois {...lecture} marqueId={lu.marque.id} />
-          </Suspense>
+          {lu.groupe ? (
+            <StatistiquesGroupe stats={lu.groupe} mois={libelleMois(mois)} adresse={(id) => adresse(mois, id)} />
+          ) : (
+            <StatistiquesMarque stats={lu.stats} mois={libelleMois(mois)} />
+          )}
+          {lu.regardees.map((m) => (
+            <Suspense key={`ads-${m.id}-${mois}`} fallback={null}>
+              <AdsDuMois {...lecture} marqueId={m.id} />
+            </Suspense>
+          ))}
           {lu.stats.sites.map((site) => (
             <Suspense
               key={`${site.id}-${mois}`}

@@ -24,7 +24,7 @@ import {
 } from "@planner/lib/statistiques/lecture";
 import { chargerDetailSite, listerSites, type DetailSite, type SiteListe } from "@planner/lib/statistiques/sites";
 
-import { periodeDuMois, totalCompare, type PeriodeDuMois } from "@/lib/portal-stats";
+import { periodeDuMois, sommeConnue, sommeParJour, totalCompare, type PeriodeDuMois } from "@/lib/portal-stats";
 
 const FUSEAU = "Europe/Zurich";
 
@@ -72,10 +72,18 @@ export interface Mesure {
 
 export interface CompteClient {
   detail: StatistiquesCompte;
+  /** Nom de l'entité, dans le total du groupe seulement. */
+  entite?: string;
   vues: Mesure;
   portee: Mesure;
   interactions: Mesure;
   publications: Mesure;
+}
+
+/** Une entité du client dans le total du groupe : ses propres totaux. */
+export interface EntiteDuGroupe {
+  marque: MarqueClient;
+  totaux: StatsDuMois["totaux"];
 }
 
 export interface StatsDuMois {
@@ -95,6 +103,12 @@ export interface StatsDuMois {
   fiches: StatistiquesFiches | null;
   fait: LigneFait[];
   sites: SiteListe[];
+}
+
+/** Toutes les entités d'un client réunies. Les fiches Google restent séparées, une par entité. */
+export interface StatsDuGroupe extends StatsDuMois {
+  entites: EntiteDuGroupe[];
+  fichesParEntite: { marque: MarqueClient; fiches: StatistiquesFiches }[];
 }
 
 const mesurer = (valeur: number | null, avant: number | null | undefined, serie: readonly Point[] | undefined) =>
@@ -184,6 +198,59 @@ export async function chargerStatsDuMois(
     fiches: fiches && fiches.fiches.length > 0 ? fiches : null,
     fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-") })),
     sites: sites.filter((s) => s.aDetailler),
+  };
+}
+
+/**
+ * Le total du groupe : chaque entité est lue comme sur sa propre page, puis
+ * additionnée. Une évolution n'est gardée que si toutes les entités l'ont.
+ */
+export async function chargerStatsDuGroupe(
+  marques: readonly MarqueClient[],
+  mois: string,
+  aujourdhui: string,
+  maintenant: Date,
+): Promise<StatsDuGroupe> {
+  const lues = await Promise.all(
+    marques.map(async (marque) => ({ marque, stats: await chargerStatsDuMois(marque.id, mois, aujourdhui, maintenant) })),
+  );
+  const toutes = lues.map((l) => l.stats);
+  const comptes = lues.flatMap(({ marque, stats }) => stats.comptes.map((c) => ({ ...c, entite: marque.nom })));
+  const avecAbonnes = toutes.filter((s) => s.totaux.abonnes !== null);
+  const totaux: StatsDuMois["totaux"] = {
+    abonnes: sommeConnue(toutes.map((s) => s.totaux.abonnes)),
+    evolutionAbonnes: avecAbonnes.some((s) => s.totaux.evolutionAbonnes === null)
+      ? null
+      : sommeConnue(avecAbonnes.map((s) => s.totaux.evolutionAbonnes)),
+    vues: total(comptes.map((c) => c.vues)),
+    portee: total(comptes.map((c) => c.portee)),
+    interactions: total(comptes.map((c) => c.interactions)),
+    publications: total(comptes.map((c) => c.publications)),
+    clics: sommeConnue(toutes.map((s) => s.totaux.clics)),
+  };
+  const compareeSi = (mesure: "vues" | "portee" | "publications") =>
+    totaux[mesure].avant === null ? undefined : sommeParJour(toutes.map((s) => s.seriesAvant[mesure] ?? []));
+
+  return {
+    periode: periodeDuMois(mois, aujourdhui),
+    comptes,
+    totaux,
+    series: {
+      abonnes: sommeParJour(toutes.map((s) => s.series.abonnes), true),
+      vues: sommeParJour(toutes.map((s) => s.series.vues)),
+      portee: sommeParJour(toutes.map((s) => s.series.portee)),
+      publications: sommeParJour(toutes.map((s) => s.series.publications)),
+    },
+    seriesAvant: {
+      vues: compareeSi("vues"),
+      portee: compareeSi("portee"),
+      publications: compareeSi("publications"),
+    },
+    fiches: null,
+    fichesParEntite: lues.flatMap(({ marque, stats }) => (stats.fiches ? [{ marque, fiches: stats.fiches }] : [])),
+    fait: lues.flatMap(({ marque, stats }) => stats.fait.map((l) => ({ ...l, texte: `${l.texte} - ${marque.nom}` }))),
+    sites: toutes.flatMap((s) => s.sites),
+    entites: lues.map(({ marque, stats }) => ({ marque, totaux: stats.totaux })),
   };
 }
 
