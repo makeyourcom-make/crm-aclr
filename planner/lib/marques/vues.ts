@@ -37,6 +37,8 @@ export interface ClientCarte {
   nbCanauxSynchronises: number;
   /** Canaux actifs qui pourraient être synchronisés et ne le sont pas (ou plus). */
   nbCanauxASynchroniser: number;
+  /** « Tout est configuré », coché à la main par un administrateur (contrat, section 78). Null : pas montré à cette personne. */
+  configure: boolean | null;
 }
 
 /** Un canal dans la fiche d'un client. */

@@ -11,6 +11,7 @@
  *
  *   listerClients(acteur)                          cartes de /clients
  *   ficheClient(acteur, id)                        fiche /clients/[id]
+ *   definirConfigure(acteur, id, oui)              repère « Tout est configuré » (administrateur)
  *   creerMarque / modifierMarque / archiverMarque / desarchiverMarque / supprimerMarque
  *   ajouterCanal / modifierCanal / definirCanalActif / marquerCanalReconnecte / supprimerCanal
  *   creerLienPartage / listerLiensPartage / revoquerLienPartage
@@ -59,6 +60,7 @@ import {
 import { bilanSynchro } from "@planner/lib/marques/synchro";
 import type { CanalFiche, ClientCarte, FicheClient, LienPartageVue, SiteFiche } from "@planner/lib/marques/vues";
 import {
+  estAdmin,
   estEquipe,
   exigerAccesMarque,
   whereMarques,
@@ -139,6 +141,9 @@ async function vueMarque(acteur: Acteur, id: string): Promise<MarqueVue> {
   return vue;
 }
 
+/** La ligne existe : un administrateur a coché « Tout est configuré » pour ce client. */
+const cleConfigure = (marqueId: string) => `configure:${marqueId}`;
+
 /** Statuts de publication « pas encore partie, mais prévue ». */
 const STATUTS_PREVUS = ["PROGRAMME", "EN_COURS"] as const;
 
@@ -166,7 +171,14 @@ export async function listerClients(acteur: Acteur): Promise<ClientCarte[]> {
   ]);
   const nbProgrammees = new Map(programmees.map((l) => [l.marqueId, l._count._all]));
   const nbEnAttente = new Map(enAttente.map((l) => [l.marqueId, l._count._all]));
-  const ads = await comptesRelies(marques.map((m) => m.id));
+  const [ads, configures] = await Promise.all([
+    comptesRelies(marques.map((m) => m.id)),
+    estAdmin(acteur)
+      ? prisma.reglage
+          .findMany({ where: { cle: { in: marques.map((m) => cleConfigure(m.id)) } }, select: { cle: true } })
+          .then((lignes) => new Set(lignes.map((l) => l.cle)))
+      : null,
+  ]);
 
   // Un site relié à Search Console compte comme synchronisé (contrat section 27). Les vues
   // de la carte ne portent pas la config chiffrée : on lit l'état des sites actifs à part.
@@ -205,8 +217,24 @@ export async function listerClients(acteur: Acteur): Promise<ClientCarte[]> {
       nbCanauxAReconnecter: actifs.filter((c) => c.statutConnexion === "A_RECONNECTER").length,
       nbCanauxSynchronises: synchro.synchronises,
       nbCanauxASynchroniser: synchro.aFaire,
+      configure: configures?.has(cleConfigure(marque.id)) ?? null,
     };
   });
+}
+
+/** Coche ou décoche « Tout est configuré » : un repère pour l'administrateur, sans effet sur les publications. */
+export async function definirConfigure(acteur: Acteur, id: string, configure: boolean): Promise<void> {
+  const membre = exigerMembreEquipe(acteur);
+  if (!estAdmin(membre)) throw new ErreurAcces("interdit", INTERDIT);
+  const marque = await exigerAccesMarque(membre, id, "ecriture");
+  const cle = cleConfigure(marque.id);
+  if (configure) {
+    const donnees = { valeur: new Date().toISOString(), majParId: membre.id };
+    await prisma.reglage.upsert({ where: { cle }, create: { cle, ...donnees }, update: donnees });
+  } else {
+    await prisma.reglage.deleteMany({ where: { cle } });
+  }
+  await audit(configure ? "marque.configuree" : "marque.a_configurer", { userId: membre.id, entite: "Marque", entiteId: marque.id });
 }
 
 const SELECTION_CANAL_FICHE = {
@@ -583,7 +611,7 @@ export async function supprimerMarque(acteur: Acteur, id: string): Promise<{ id:
     }
     try {
       await tx.marque.delete({ where: { id: marque.id } });
-      await tx.reglage.deleteMany({ where: { cle: { in: [cleInspiration(marque.id), cleFicheMarque(marque.id), cleAgent(marque.id), cleTendances(marque.id), clePlanSite(marque.id)] } } });
+      await tx.reglage.deleteMany({ where: { cle: { in: [cleInspiration(marque.id), cleFicheMarque(marque.id), cleAgent(marque.id), cleTendances(marque.id), clePlanSite(marque.id), cleConfigure(marque.id)] } } });
       await tx.reglage.deleteMany({ where: { cle: { startsWith: prefixeFait(marque.id) } } });
     } catch (erreur) {
       // Une publication créée au même instant retient un canal : on explique.

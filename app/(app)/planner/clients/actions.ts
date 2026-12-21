@@ -24,6 +24,7 @@ import {
   creerLienPartage,
   creerMarque,
   definirCanalActif,
+  definirConfigure,
   desarchiverMarque,
   marquerCanalReconnecte,
   modifierCanal,
@@ -117,6 +118,16 @@ export async function deplacerClient(saisie: unknown): Promise<ResultatAction> {
   if (!lu.success) return { ok: false, erreur: SAISIE_ILLISIBLE };
   return executer("deplacerClient", [fiche(lu.data.id)], async (acteur) => {
     await modifierMarque(acteur, lu.data.id, { groupe: lu.data.groupe });
+    return {};
+  });
+}
+
+/** Repère « Tout est configuré » d'une carte client (administrateur). */
+export async function changerConfigure(saisie: unknown): Promise<ResultatAction> {
+  const lu = z.object({ id: identifiant, configure: z.boolean() }).safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: SAISIE_ILLISIBLE };
+  return executer("changerConfigure", [], async (acteur) => {
+    await definirConfigure(acteur, lu.data.id, lu.data.configure);
     return {};
   });
 }
