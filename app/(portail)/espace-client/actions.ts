@@ -12,6 +12,7 @@ import type { Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
 
+import { preparerEmails } from "@/lib/coordonnees-email";
 import { decryptPassword, encryptPassword } from "@/lib/caldav";
 import { appBaseUrl } from "@/lib/google-calendar";
 import { sendMail } from "@/lib/mailer";
@@ -267,7 +268,11 @@ export interface CoordonneesInput {
   contactPrenom?: string;
   contactNom?: string;
   contactFonction?: string;
+  /** Adresse principale, pour les échanges. Ne change pas l'identifiant de connexion. */
+  email?: string;
   emailFacturation?: string;
+  /** Case « Recevoir les factures à la même adresse ». */
+  memeEmail: boolean;
   telephone?: string;
   telephoneMobile?: string;
   adresse?: string;
@@ -293,10 +298,8 @@ export async function updateClientCoordonnees(
     return t.length ? t.slice(0, 200) : null;
   };
 
-  const emailFact = clean(input.emailFacturation);
-  if (emailFact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFact)) {
-    return { error: "E-mail de facturation invalide." };
-  }
+  const emails = preparerEmails(input);
+  if (!emails.ok) return { error: emails.erreur };
 
   await prisma.prospect.update({
     where: { id: client.prospectId },
@@ -304,7 +307,8 @@ export async function updateClientCoordonnees(
       contactPrenom: clean(input.contactPrenom),
       contactNom: clean(input.contactNom),
       contactFonction: clean(input.contactFonction),
-      emailFacturation: emailFact,
+      email: emails.email,
+      emailFacturation: emails.emailFacturation,
       telephone: clean(input.telephone),
       telephoneMobile: clean(input.telephoneMobile),
       adresse: clean(input.adresse),

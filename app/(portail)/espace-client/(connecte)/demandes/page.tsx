@@ -1,6 +1,5 @@
 import { PiecesJointes } from "@/components/demandes/pieces-jointes";
 import { DemandeForm } from "@/components/portal/demande-form";
-import { PortalHeader } from "@/components/portal/portal-header";
 import { demandesDuClient, TYPES_DEMANDE } from "@/lib/demandes";
 import { requirePortalClient } from "@/lib/portal-session";
 
@@ -34,15 +33,8 @@ export default async function PortalDemandes() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PortalHeader
-        raisonSociale={client.raisonSociale}
-        email={client.email}
-        active="demandes"
-        preview={client.preview}
-      />
-
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">Mes demandes</h2>
+        <h1 className="text-2xl font-bold">Mes demandes</h1>
         <p className="text-sm text-muted-foreground">
           Une modification à faire sur votre site, votre fiche Google, vos
           réseaux ou votre publicité ? Écrivez-la ici, elle arrive directement

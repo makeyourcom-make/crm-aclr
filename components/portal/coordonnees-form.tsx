@@ -8,7 +8,7 @@ import {
 } from "@/app/(portail)/espace-client/actions";
 
 const field =
-  "w-full rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-foreground/40 disabled:opacity-60";
+  "w-full rounded-[10px] border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-foreground/40 disabled:cursor-not-allowed disabled:bg-muted/60 disabled:text-foreground/80";
 
 function Field({
   label,
@@ -43,16 +43,19 @@ function Field({
 export function CoordonneesForm({
   initial,
   readOnly,
+  identifiant,
 }: {
   initial: CoordonneesInput;
   readOnly: boolean;
+  /** E-mail de connexion, qui ne change pas ici ; null si l'espace n'est pas ouvert. */
+  identifiant: string | null;
 }) {
   const [v, setV] = useState<CoordonneesInput>(initial);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const set = (k: keyof CoordonneesInput) => (val: string) =>
+  const set = (k: Exclude<keyof CoordonneesInput, "memeEmail">) => (val: string) =>
     setV((prev) => ({ ...prev, [k]: val }));
 
   return (
@@ -76,11 +79,43 @@ export function CoordonneesForm({
           <Field label="Nom" value={v.contactNom ?? ""} onChange={set("contactNom")} disabled={readOnly} />
           <Field label="Fonction" value={v.contactFonction ?? ""} onChange={set("contactFonction")} disabled={readOnly} />
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="E-mail de facturation" type="email" value={v.emailFacturation ?? ""} onChange={set("emailFacturation")} disabled={readOnly} placeholder="compta@entreprise.ch" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Téléphone" value={v.telephone ?? ""} onChange={set("telephone")} disabled={readOnly} />
           <Field label="Mobile" value={v.telephoneMobile ?? ""} onChange={set("telephoneMobile")} disabled={readOnly} />
         </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-sm font-semibold">E-mails</legend>
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+          <Field label="E-mail" type="email" value={v.email ?? ""} onChange={set("email")} disabled={readOnly} placeholder="contact@entreprise.ch" />
+          <Field
+            label="E-mail de facturation"
+            type="email"
+            value={v.memeEmail ? (v.email ?? "") : (v.emailFacturation ?? "")}
+            onChange={set("emailFacturation")}
+            disabled={readOnly || v.memeEmail}
+            placeholder="compta@entreprise.ch"
+          />
+        </div>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            checked={v.memeEmail}
+            disabled={readOnly}
+            onChange={(e) => {
+              const memeEmail = e.target.checked;
+              setV((prev) => ({ ...prev, memeEmail }));
+            }}
+            className="size-5 shrink-0 accent-navy-700"
+          />
+          Recevoir les factures à la même adresse
+        </label>
+        {identifiant && (
+          <p className="text-xs text-muted-foreground">
+            Votre identifiant de connexion reste {identifiant}, même si vous changez ces adresses.
+          </p>
+        )}
       </fieldset>
 
       <fieldset className="flex flex-col gap-3">
@@ -97,16 +132,20 @@ export function CoordonneesForm({
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold">Entreprise</legend>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="Numéro IDE" value={v.numeroIDE ?? ""} onChange={set("numeroIDE")} disabled={readOnly} placeholder="CHE-123.456.789" />
+          <Field label="Numéro IDE ou SIRET" value={v.numeroIDE ?? ""} onChange={set("numeroIDE")} disabled={readOnly} placeholder="CHE-123.456.789" />
           <Field label="Numéro TVA" value={v.numeroTVA ?? ""} onChange={set("numeroTVA")} disabled={readOnly} />
           <Field label="Site web" value={v.siteWeb ?? ""} onChange={set("siteWeb")} disabled={readOnly} />
         </div>
       </fieldset>
 
-      {err && <p className="text-sm text-red-600">{err}</p>}
-      {msg && <p className="text-sm text-green-700">{msg}</p>}
+      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
+      {msg && <p role="status" className="text-sm text-green-700">{msg}</p>}
 
-      {!readOnly && (
+      {readOnly ? (
+        <p className="rounded-[12px] bg-info-50 px-4 py-3 text-sm text-info-700">
+          Tu es en lecture seule. Le client, lui, peut tout modifier ici et enregistrer.
+        </p>
+      ) : (
         <button
           type="submit"
           disabled={pending}

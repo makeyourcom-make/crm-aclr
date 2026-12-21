@@ -1,6 +1,5 @@
 import { FileText } from "lucide-react";
 
-import { PortalHeader } from "@/components/portal/portal-header";
 import {
   REPORT_SERVICE_LABEL,
   isReportService,
@@ -47,13 +46,7 @@ export default async function PortalRapports() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PortalHeader
-        raisonSociale={client.raisonSociale}
-        email={client.email}
-        active="rapports"
-        preview={client.preview}
-      />
-      <h2 className="text-lg font-semibold">Mes rapports</h2>
+      <h1 className="text-2xl font-bold">Mes rapports</h1>
 
       {reports.length === 0 ? (
         <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">

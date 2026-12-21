@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { PortalHeader } from "@/components/portal/portal-header";
 import { QuestionForm } from "@/components/portal/question-form";
 import { prisma } from "@/lib/db";
 import { chargerEspacePlanner, nombreAValider } from "@/lib/planner-espace";
@@ -61,12 +60,9 @@ export default async function PortalHome() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PortalHeader
-        raisonSociale={client.raisonSociale}
-        email={client.email}
-        active="contrat"
-        preview={client.preview}
-      />
+      <h1 className="text-2xl font-bold">
+        {contracts.length > 1 ? "Mes contrats" : "Mon contrat"}
+      </h1>
 
       {aValider > 0 && (
         <Link
@@ -88,10 +84,6 @@ export default async function PortalHome() {
       )}
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">
-          {contracts.length > 1 ? "Mes contrats" : "Mon contrat"}
-        </h2>
-
         {contracts.length === 0 && (
           <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
             Aucun contrat actif pour le moment.

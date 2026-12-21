@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { PortalHeader } from "@/components/portal/portal-header";
 import { chargerStatsPlanner, type CompteMois, type SiteMois } from "@/lib/planner-stats";
 import { RESEAU_LABEL, derniersMois, ecart, evolution, libelleMois, nombre } from "@/lib/portal-stats";
 import { requirePortalClient } from "@/lib/portal-session";
@@ -23,15 +22,9 @@ export default async function PortalStatistiques({
 
   return (
     <div className="flex flex-col gap-6">
-      <PortalHeader
-        raisonSociale={client.raisonSociale}
-        email={client.email}
-        active="statistiques"
-        preview={client.preview}
-      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Mes statistiques</h2>
+          <h1 className="text-2xl font-bold">Mes statistiques</h1>
           <p className="text-sm text-muted-foreground first-letter:uppercase">
             {libelleMois(mois)}
             {stats.etat === "ok" && mois === choix[0] && " (mois en cours)"}

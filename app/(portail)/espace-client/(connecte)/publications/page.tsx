@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { PortalHeader } from "@/components/portal/portal-header";
 import { PublicationCard } from "@/components/portal/publication-card";
 import { prisma } from "@/lib/db";
 import { chargerEspacePlanner, type PublicationEspace } from "@/lib/planner-espace";
@@ -53,15 +52,8 @@ export default async function PortalPublications({
 
   return (
     <div className="flex flex-col gap-6">
-      <PortalHeader
-        raisonSociale={client.raisonSociale}
-        email={client.email}
-        active="publications"
-        preview={client.preview}
-      />
-
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">Mes publications</h2>
+        <h1 className="text-2xl font-bold">Mes publications</h1>
         <p className="text-sm text-muted-foreground">
           Les publications préparées pour vos réseaux. Validez-les ou demandez une correction : les
           modifications sont incluses dans votre abonnement.
