@@ -150,10 +150,10 @@ export function etoilesAvis(publication: string | null | undefined): number | nu
  * ce n'est pas un texte, l'avis est rendu comme une note seule.
  */
 const MENTIONS_GOOGLE: readonly RegExp[] = [
-  /^(Local Guide\s*•\s*)?\d[\d\s]* (avis|photos?)(\s*•\s*\d[\d\s]* photos?)?$/i,
+  /^(Local Guide ?• ?)?\d[\d ]* (avis|photos?)( ?• ?\d[\d ]* photos?)?$/i,
   /^Local Guide$/i,
   /^Visité en \p{L}+( \d{4})?$/iu,
-  /^\d+([-–]\d+)? personnes?(, \d+([-–]\d+)? personnes?)*$/i,
+  /^\d+(\W\d+)? personnes?(, \d+(\W\d+)? personnes?)*$/i,
   /^(Peu|Moyennement|Assez|Très) élevé \(.*\)$/i,
   /^Réservations? (recommandées?|obligatoires?|non (requises?|nécessaires?|obligatoires?))$/i,
   /^Stationnement .*trouver$/i,
@@ -161,7 +161,8 @@ const MENTIONS_GOOGLE: readonly RegExp[] = [
   /^Durée de l'intervention$/i,
 ];
 export function texteAvis(texte: string | null): string | null {
-  const lu = texte?.trim() ?? "";
+  // Google met des espaces insécables entre le nombre et son mot.
+  const lu = texte?.replace(/\s+/g, " ").trim() ?? "";
   return lu && !MENTIONS_GOOGLE.some((m) => m.test(lu)) ? texte : null;
 }
 
