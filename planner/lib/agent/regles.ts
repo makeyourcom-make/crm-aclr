@@ -188,6 +188,7 @@ function avecCouverture(options: OptionsCible, reseau: Reseau, mediaId: string):
   const couverture = { mediaId };
   if (reseau === "TIKTOK" && options.tiktok) return { ...options, tiktok: { ...options.tiktok, couverture } };
   if (reseau === "INSTAGRAM" && options.instagram) return { ...options, instagram: { ...options.instagram, couverture } };
+  if (reseau === "YOUTUBE" && options.youtube) return { ...options, youtube: { ...options.youtube, miniature: couverture } };
   if (reseau === "FACEBOOK") return { ...options, facebook: { ...options.facebook, couverture } };
   return options;
 }
