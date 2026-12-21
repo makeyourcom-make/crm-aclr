@@ -320,7 +320,7 @@ const OPTIONS_EXPLIQUEES: Record<CleOption, string> = {
   nomAudio:
     "options.instagram.nomAudio : nom donné au son d'origine du Reel (80 caractères au plus).",
   commentairesInstagram:
-    "options.instagram.commentaires = false pour couper les commentaires dès la mise en ligne. options.instagram.masquerJaime = true pour masquer le nombre de J'aime et de vues (posé par une fenêtre connectée seulement).",
+    "options.instagram.commentaires = false pour couper les commentaires dès la mise en ligne.",
   reelAEssai:
     "options.instagram.essai : MANUEL ou AUTOMATIQUE. Reel à l'essai, montré d'abord aux personnes qui ne suivent pas le compte ; à ne mettre que si la personne le demande.",
   declarationsInstagram:
@@ -450,7 +450,6 @@ const SaisieOptions = z
         nomAudio: z.string().optional(),
         recadrage: z.enum(RECADRAGES_INSTAGRAM).optional(),
         commentaires: z.boolean().optional(),
-        masquerJaime: z.boolean().optional(),
         essai: z.enum(ESSAIS_REEL).optional(),
         partenariatRemunere: z.boolean().optional(),
         contenuGenereParIa: z.boolean().optional(),

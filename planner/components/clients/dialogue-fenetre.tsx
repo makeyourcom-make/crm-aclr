@@ -152,7 +152,7 @@ export function DialogueFenetre({ canal, marqueNom, fenetres, actuelle, posteEnL
           <DialogDescription render={<div />} className="space-y-2 leading-relaxed">
             <p>
               {enComplement
-                ? `Ce compte publie par la connexion Meta. Une fenêtre de navigateur, sur ton ordinateur, vient en complément : tu t'y connectes toi-même, une seule fois, et le Planner passe par elle quand une publication demande un réglage que Meta ne propose pas (J'aime masqués, recadrage, musique d'un Reel Facebook…).`
+                ? `Ce compte publie par la connexion Meta. Une fenêtre de navigateur, sur ton ordinateur, vient en complément : tu t'y connectes toi-même, une seule fois, et le Planner passe par elle quand une publication demande un réglage que Meta ne propose pas (recadrage, musique d'un Reel Facebook…).`
                 : `Le Planner publie sur ${nomReseau} par une fenêtre de navigateur, sur ton ordinateur. Tu t'y connectes toi-même, une seule fois ; le Planner publie ensuite par elle. L'ordinateur doit être allumé à l'heure des publications.`}
             </p>
           </DialogDescription>

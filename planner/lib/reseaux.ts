@@ -395,8 +395,6 @@ export const SchemaOptionsInstagram = z.object({
   nomAudio: texteLibre(80),
   /** false : les commentaires sont coupés dès la mise en ligne. */
   commentaires: z.boolean().optional(),
-  /** Masquer le nombre de J'aime et de vues : seule une fenêtre connectée le pose. */
-  masquerJaime: z.boolean().optional(),
   /** Recadrage au dépôt (carré 1:1, portrait 4:5 ou 9:16, paysage 16:9) : seule une fenêtre connectée le pose. Absent : format d'origine. */
   recadrage: z.enum(RECADRAGES_INSTAGRAM).optional(),
   /** Reel à l'essai. */
@@ -1696,11 +1694,6 @@ export function reglagesPropresALaFenetreInstagram(
   const instagram = options?.instagram ?? {};
   const noms: string[] = [];
   if (
-    optionsDisponibles("INSTAGRAM", format).includes("commentairesInstagram") &&
-    instagram.masquerJaime
-  )
-    noms.push("le nombre de J'aime masqué");
-  if (
     optionsDisponibles("INSTAGRAM", format).includes("recadrageInstagram") &&
     instagram.recadrage &&
     instagram.recadrage !== "ORIGINAL"
@@ -1953,11 +1946,6 @@ export function reglagesAFaireALaMain(
       "commentairesInstagram",
       "Commentaires",
       o.commentaires === false ? "à couper" : null,
-    );
-    ajouter(
-      "commentairesInstagram",
-      "J'aime",
-      o.masquerJaime ? "nombre masqué" : null,
     );
     ajouter(
       "recadrageInstagram",
@@ -2582,7 +2570,7 @@ export function controlerPublication(
           );
         }
       }
-      // J'aime masqués, recadrage : seule une fenêtre connectée les pose (la connexion Meta ne les propose pas).
+      // Recadrage : seule une fenêtre connectée le pose (la connexion Meta ne le propose pas).
       const propresInstagram =
         cible.reseau === "INSTAGRAM" &&
         fournisseur !== "NAVIGATEUR" &&

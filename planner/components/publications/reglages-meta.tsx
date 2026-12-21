@@ -718,14 +718,6 @@ export function ReglagesMeta({
               onChange: (coche) =>
                 majInstagram({ commentaires: coche ? undefined : false }),
             })}
-          {a("commentairesInstagram") &&
-            interrupteur({
-              libelle: "Masquer le nombre de J'aime et de vues",
-              aide: "Posé par une fenêtre connectée.",
-              coche: instagram.masquerJaime ?? false,
-              onChange: (coche) =>
-                majInstagram({ masquerJaime: coche || undefined }),
-            })}
           {a("recadrageInstagram") && (
             <div className="min-w-0">
               <label htmlFor={`${id}-recadrage`} className={CLASSE_LIBELLE}>
