@@ -2361,7 +2361,11 @@ export function controlerPublication(
         resultat.avertissements.push(
           cible.reseau === "INSTAGRAM"
             ? `« ${libelle} » partira par sa fenêtre Instagram connectée, et non par la connexion officielle Meta, pour poser ${enumerer(reglagesPropresALaFenetreInstagram(cible.format, cible.options))}.`
-            : `« ${libelle} » partira par la fenêtre Facebook connectée de ce client, et non par la connexion officielle Meta, pour poser ${enumerer(reglagesPropresALaFenetreFacebook(cible.format, cible.options))}.`,
+            : `« ${libelle} » partira par la fenêtre Facebook connectée de ce client, et non par la connexion officielle Meta, pour poser ${enumerer(reglagesPropresALaFenetreFacebook(cible.format, cible.options))}.${
+                cible.format === "REEL" && !estVide(cible.options?.facebook?.collaborateurs)
+                  ? " Les pages collaboratrices seront invitées juste après, par Meta."
+                  : ""
+              }`,
         );
       }
       if (!actif) {
@@ -2486,6 +2490,8 @@ export function controlerPublication(
           (cible.format === "PUBLICATION" || cible.format === "REEL");
         const profilFacebook = cible.canal.sousType === "PROFIL";
         const pageFacebookParFenetre = facebookParFenetre && !profilFacebook;
+        const invitesApresCoup =
+          relayee && pageFacebookParFenetre && cible.format === "REEL";
         const posesParLaFenetre =
           fournisseur === "NAVIGATEUR" && cible.reseau === "INSTAGRAM"
             ? [
@@ -2503,7 +2509,8 @@ export function controlerPublication(
                   ...(pageFacebookParFenetre && cible.format === "REEL"
                     ? ["la couverture de la vidéo"]
                     : []),
-                  ...(profilFacebook ? ["les collaborateurs"] : []),
+                  // Sur le Reel d'une page restée reliée à Meta, Meta les invite juste après (contrat, section 73).
+                  ...(profilFacebook || invitesApresCoup ? ["les collaborateurs"] : []),
                 ]
               : [];
         if (facebookParFenetre) {

@@ -817,6 +817,35 @@ export async function publierVideoStory(
     );
 }
 
+/** Un Reel de la page, tel que Meta le liste. */
+export interface ReelDeLaPage {
+  id: string;
+  description: string;
+  creeLe: Date;
+}
+
+/** Les derniers Reels de la page, d'où qu'ils viennent (Planner, Business Suite, téléphone). */
+export async function reelsDeLaPage(
+  pageId: string,
+  jeton: string,
+  requeteur: Requeteur = fetch,
+): Promise<ReelDeLaPage[]> {
+  const json = await appelerMeta(
+    `${pageId}/video_reels`,
+    { jeton, parametres: { fields: "id,description,created_time", limit: "25" } },
+    requeteur,
+  );
+  if (!Array.isArray(json.data))
+    throw new ErreurMeta("PASSAGER", "Meta n'a pas rendu la liste des Reels.");
+  return (json.data as Record<string, unknown>[])
+    .map((reel) => ({
+      id: typeof reel.id === "string" ? reel.id : "",
+      description: typeof reel.description === "string" ? reel.description : "",
+      creeLe: new Date(String(reel.created_time)),
+    }))
+    .filter((reel) => reel.id !== "" && !Number.isNaN(reel.creeLe.getTime()));
+}
+
 /** Invite une page comme coautrice d'un Reel en ligne. */
 export async function inviterSurLeReel(
   videoId: string,

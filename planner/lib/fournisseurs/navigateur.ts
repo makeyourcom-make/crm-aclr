@@ -53,6 +53,7 @@ import {
 } from "@planner/lib/poste/avance";
 import { CODE_ATTENTE_FENETRE, CODE_DEPART_A_L_HEURE, CODE_PROGRAMME_RESEAU, RESEAUX_EN_AVANCE } from "@planner/lib/poste/codes";
 import { fenetreDeRelais } from "@planner/lib/poste/relais";
+import { inviterApresLaFenetre, pagesAInviter } from "@planner/lib/fournisseurs/invitation-reel";
 import { imageChoisie } from "@planner/lib/fournisseurs/image-choisie";
 import { optionsDisponibles } from "@planner/lib/reseaux";
 
@@ -219,7 +220,18 @@ async function verifier(ctx: ContexteCible): Promise<ResultatVerification> {
   const travail = id
     ? await prisma.travailPoste.findUnique({
         where: { id },
-        select: { statut: true, issue: true, message: true, urlPublique: true, charge: true, prisLe: true },
+        select: {
+          id: true,
+          statut: true,
+          issue: true,
+          message: true,
+          urlPublique: true,
+          charge: true,
+          prisLe: true,
+          termineLe: true,
+          createdAt: true,
+          resultat: true,
+        },
       })
     : null;
   if (!travail) {
@@ -243,6 +255,9 @@ async function verifier(ctx: ContexteCible): Promise<ResultatVerification> {
           "Essai à blanc réussi : tout a été rempli dans la fenêtre, sans cliquer sur le bouton final. Rien n'est en ligne. Publie à la main, ou passe en mode réel pour que le Planner publie lui-même.",
       };
     }
+    // La fenêtre d'une page n'invite personne : la connexion Meta le fait, une fois le Reel en ligne (section 73).
+    const pages = pagesAInviter(ctx);
+    if (pages.length > 0) return inviterApresLaFenetre(ctx, travail, pages);
     return { statut: "PUBLIE", urlPublique: travail.urlPublique };
   }
 
@@ -354,7 +369,15 @@ async function annuler(ctx: ContexteCible): Promise<void> {
     data: { statut: "ANNULE", termineLe: ctx.maintenant },
   });
   if (retire.count === 1) return;
-  const travail = await prisma.travailPoste.findUnique({ where: { id }, select: { statut: true } });
+  const travail = await prisma.travailPoste.findUnique({ where: { id }, select: { statut: true, issue: true } });
+  // Déjà en ligne, seules les invitations restent à faire : dire « annulée » serait faux.
+  if (travail?.statut === "FAIT" && travail.issue === "publie") {
+    throw new ErreurFournisseur({
+      code: CODE_RETRAIT_A_LA_MAIN,
+      definitive: true,
+      messageClair: "La publication est déjà en ligne : le Planner ne peut plus la retirer. Supprime-la directement sur le réseau si besoin.",
+    });
+  }
   if (travail?.statut === "EN_COURS") {
     throw new ErreurFournisseur({
       code: "DEJA_EN_COURS",
