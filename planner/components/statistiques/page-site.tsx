@@ -284,55 +284,57 @@ export function SectionSite({
         </div>
       )}
 
-      <CarteSection
-        titre={pourClient ? "Vos articles mis en ligne" : "Articles mis en ligne par le Planner"}
-        icone={Send}
-        teinte="vert"
-        description={
-          relie
-            ? `Les derniers articles, avec leurs chiffres de recherche ${duree}`
-            : `${pluriel(compte.publications, "article")} ${duree}`
-        }
-      >
-        {articles.length === 0 ? (
-          <p className="text-[13px] font-medium text-muted-foreground">Aucun article mis en ligne sur ce site pour l&apos;instant.</p>
-        ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {articles.map((article) => (
-              <li key={article.publicationId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
-                {pourClient ? (
-                  <span className="line-clamp-1 min-w-0 flex-1 text-[13px] font-bold text-foreground">{titreArticle(article.apercu)}</span>
-                ) : (
-                  <Link href={`/planner/publications/${article.publicationId}`} className="min-w-0 flex-1 text-[13px] font-bold text-foreground hover:underline">
-                    <span className="line-clamp-1">{titreArticle(article.apercu)}</span>
-                  </Link>
-                )}
-                <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
-                  {relie && article.urlPublique && (
-                    <span className="tabular-nums">
-                      {article.chiffres
-                        ? `${pluriel(article.chiffres.clics, "clic")} · ${formatNombre(article.chiffres.impressions)} impressions · position ${formatPosition(article.chiffres.position)}`
-                        : "pas encore vu dans Google"}
-                    </span>
+      {(!pourClient || articles.length > 0) && (
+        <CarteSection
+          titre={pourClient ? "Vos articles mis en ligne" : "Articles mis en ligne par le Planner"}
+          icone={Send}
+          teinte="vert"
+          description={
+            relie
+              ? `Les derniers articles, avec leurs chiffres de recherche ${duree}`
+              : `${pluriel(compte.publications, "article")} ${duree}`
+          }
+        >
+          {articles.length === 0 ? (
+            <p className="text-[13px] font-medium text-muted-foreground">Aucun article mis en ligne sur ce site pour l&apos;instant.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border">
+              {articles.map((article) => (
+                <li key={article.publicationId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
+                  {pourClient ? (
+                    <span className="line-clamp-1 min-w-0 flex-1 text-[13px] font-bold text-foreground">{titreArticle(article.apercu)}</span>
+                  ) : (
+                    <Link href={`/planner/publications/${article.publicationId}`} className="min-w-0 flex-1 text-[13px] font-bold text-foreground hover:underline">
+                      <span className="line-clamp-1">{titreArticle(article.apercu)}</span>
+                    </Link>
                   )}
-                  {formatDateHeure(article.publieLe)}
-                  {article.urlPublique && (
-                    <a
-                      href={article.urlPublique}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-bold text-info-700 hover:underline"
-                    >
-                      Voir en ligne
-                      <ExternalLink aria-hidden="true" className="size-3.5" />
-                    </a>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CarteSection>
+                  <span className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
+                    {relie && article.urlPublique && (
+                      <span className="tabular-nums">
+                        {article.chiffres
+                          ? `${pluriel(article.chiffres.clics, "clic")} · ${formatNombre(article.chiffres.impressions)} impressions · position ${formatPosition(article.chiffres.position)}`
+                          : "pas encore vu dans Google"}
+                      </span>
+                    )}
+                    {formatDateHeure(article.publieLe)}
+                    {article.urlPublique && (
+                      <a
+                        href={article.urlPublique}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-info-700 hover:underline"
+                      >
+                        Voir en ligne
+                        <ExternalLink aria-hidden="true" className="size-3.5" />
+                      </a>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CarteSection>
+      )}
     </section>
   );
 }

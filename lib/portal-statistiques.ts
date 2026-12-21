@@ -198,7 +198,9 @@ export async function chargerSiteDuMois(
   if (site.marque.id !== marqueId) return null;
   const acteur = await acteurSysteme();
   const choix = criteres(marqueId, periodeDuMois(mois, aujourdhui, 2));
-  const detail = await chargerDetailSite(acteur, site.id, choix, maintenant, site.bing);
+  // Pas de bloc Bing rempli de zéros.
+  const bing = site.bing && site.bing.impressions > 0 ? site.bing : null;
+  const detail = await chargerDetailSite(acteur, site.id, choix, maintenant, bing);
   const comparaison = detail.recherche.comparaison;
   // Site relié à Google en cours de route : un mois à moitié compté ferait une fausse hausse.
   if (comparaison && comparaison.totaux.jours < comparaison.periode.nombre * 0.9) {

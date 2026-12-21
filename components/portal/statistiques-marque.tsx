@@ -150,14 +150,16 @@ export function StatistiquesMarque({ stats, mois }: { stats: StatsDuMois; mois: 
       {comptes.length > 0 && (
         <>
           <Titre icone={ChartColumn}>Vos réseaux sociaux</Titre>
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-            <CarteSection titre="Abonnés" icone={Users} teinte="bleu" description="Total de vos comptes, jour après jour">
-              <Graphique mesure="Abonnés" forme="ligne" points={series.abonnes} />
-            </CarteSection>
-            <CarteSection titre="Par réseau" icone={ChartColumn} teinte="violet" description="Vos abonnés, réseau par réseau">
-              <BarresReseaux lignes={parReseau} />
-            </CarteSection>
-          </div>
+          {totaux.abonnes !== null && (
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+              <CarteSection titre="Abonnés" icone={Users} teinte="bleu" description="Total de vos comptes, jour après jour">
+                <Graphique mesure="Abonnés" forme="ligne" points={series.abonnes} />
+              </CarteSection>
+              <CarteSection titre="Par réseau" icone={ChartColumn} teinte="violet" description="Vos abonnés, réseau par réseau">
+                <BarresReseaux lignes={parReseau} />
+              </CarteSection>
+            </div>
+          )}
           <div className="grid items-start gap-5 xl:grid-cols-2">
             {avecVues && (
               <CarteSection titre="Vues" icone={Eye} teinte="rouge" description="Par jour, tous réseaux confondus">

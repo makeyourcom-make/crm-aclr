@@ -137,8 +137,9 @@ export async function chargerFait(acteur: Acteur, marqueId: string, debut: Date,
       select: { titre: true, urlPublique: true, publieLe: true, canal: { select: { reseau: true } } },
       orderBy: { publieLe: "desc" },
     }),
+    // `demandePar` : seulement nos réponses. Un avis déjà répondu à sa découverte porte la date de la découverte, sans demande.
     prisma.activite.findMany({
-      where: { reponduLe: periode, canal: { marqueId } },
+      where: { reponduLe: periode, demandePar: { not: null }, canal: { marqueId } },
       select: { publication: true, canal: { select: { reseau: true } } },
     }),
   ]);
