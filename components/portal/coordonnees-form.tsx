@@ -32,7 +32,7 @@ function Field({
         type={type}
         value={value}
         disabled={disabled}
-        placeholder={placeholder}
+        placeholder={disabled ? undefined : placeholder}
         onChange={(e) => onChange(e.target.value)}
         className={field}
       />
