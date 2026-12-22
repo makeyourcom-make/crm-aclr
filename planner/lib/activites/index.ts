@@ -22,6 +22,7 @@ import { Prisma, type Activite, type Canal, type Reseau } from "@myc/planner-pri
 import { z } from "zod";
 
 import {
+  abonnePerdu,
   AIME_RECOMMANDATION,
   aimeHorsFenetre,
   etoilesAvis,
@@ -527,6 +528,10 @@ export async function integrerPassage(travailId: string, maintenant: Date = new 
           incident,
         },
       });
+      // Le réseau ne montre plus cet abonné : plus rien à faire, la ligne quitte « À traiter ».
+      if (abonnePerdu(incident)) {
+        await prisma.activite.updateMany({ where: { id: fait.id, canalId: canal.id, type: "ABONNE" }, data: { classeeLe: maintenant } });
+      }
     }
     return;
   }

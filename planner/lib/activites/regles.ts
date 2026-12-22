@@ -178,6 +178,14 @@ export function familleActivite(a: Pick<ActiviteVue, "type" | "publication">, re
   return reseau === "GBP" || recommandationFacebook(a.publication) !== null ? "avis" : "commentaires";
 }
 
+/**
+ * Un abonné que le réseau n'affiche plus (« Abonné introuvable … (trop ancien). », écrit par les
+ * parcours du poste) : réessayer n'y changerait rien. Il est rangé d'office (demande d'Arthur, 22.12).
+ */
+export function abonnePerdu(incident: string | null | undefined): boolean {
+  return /^Abonné introuvable .*\(trop ancien\)/.test(incident ?? "");
+}
+
 export function resteATraiter(a: ActiviteVue): boolean {
   if (a.classeeLe) return false;
   if (a.type === "ABONNE") return !a.suiviLe;
