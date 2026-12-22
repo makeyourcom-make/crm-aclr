@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { accepterPropositionAgent, activerAgent, activerAutonomie, activerStories, demanderRetouche, refuserPropositionAgent, relancerMontage } from "@planner/lib/agent";
+import { accepterPropositionAgent, activerAgent, activerAutonomie, activerStories, annulerRetouche, demanderRetouche, refuserPropositionAgent, relancerMontage } from "@planner/lib/agent";
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
 import type { Acteur } from "@planner/lib/permissions";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
@@ -67,6 +67,13 @@ export async function refuserPropositionDeLAgent(saisie: { marqueId: string; pro
 export async function relancerMontageDeLAgent(saisie: { marqueId: string; propositionId: string }): Promise<ResultatAction<object>> {
   return agir(saisie, async (acteur, s) => {
     await relancerMontage(acteur, s);
+    return {};
+  });
+}
+
+export async function annulerRetoucheDeLAgent(saisie: { marqueId: string; propositionId: string }): Promise<ResultatAction<object>> {
+  return agir(saisie, async (acteur, s) => {
+    await annulerRetouche(acteur, s);
     return {};
   });
 }

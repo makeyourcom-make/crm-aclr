@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import type { Reseau } from "@myc/planner-prisma";
 
-import { estEcartee, FORMAT_REPOS, FORMATS_CREES, FORMATS_LIBRES, FORMATS_MONTAGE, LISTE_FORMATS, PLANCHES, SON_REPOS, type EtatMontage, type FormatMontage, type PropositionAgent } from "@planner/lib/agent/regles";
+import { contraste, estEcartee, FORMAT_REPOS, FORMATS_CREES, FORMATS_LIBRES, FORMATS_MONTAGE, FORMATS_PRESENTATION, LISTE_FORMATS, PLANCHES, SchemaPresentation, SON_REPOS, type EtatMontage, type FormatMontage, type PropositionAgent } from "@planner/lib/agent/regles";
 import { prisma } from "@planner/lib/db";
 import { ErreurMetier } from "@planner/lib/erreurs";
 import { enregistrerMedia } from "@planner/lib/medias";
@@ -30,7 +30,7 @@ const instant = z.number().min(0).max(600);
 const SANS_EMOJI = /^[\p{L}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}+=<>|~^°\n]*$/u;
 const titre = (max: number) =>
   z.string().trim().max(max, `Le titre de la couverture : ${max} caractères au plus.`).regex(SANS_EMOJI, "Le titre de la couverture s'écrit sans émoji.");
-const phrase = z.string().trim().min(1, "Chaque planche a sa phrase.").max(240, "Une phrase de planche : 240 caractères au plus.").regex(SANS_EMOJI, "Les phrases des planches s'écrivent sans émoji.");
+const phrase = z.string().trim().max(240, "Une phrase de planche : 240 caractères au plus.").regex(SANS_EMOJI, "Les phrases des planches s'écrivent sans émoji.");
 
 /** Les comptes qu'un format créé peut viser (section 58). */
 export const RESEAUX_DU_FORMAT: Partial<Record<FormatMontage, readonly Reseau[]>> = {
@@ -44,7 +44,7 @@ export const RESEAUX_DU_FORMAT: Partial<Record<FormatMontage, readonly Reseau[]>
 export const SchemaMontage = z
   .object({
     format: z.enum(LISTE_FORMATS).default("rafale"),
-    titre: titre(40).min(1, "Le titre de la couverture est à remplir."),
+    titre: titre(80).min(1, "Le titre de la couverture est à remplir."),
     sousTitre: titre(24).default(""),
     position: z.enum(["haut", "bas"]).default("bas"),
     voitures: z
@@ -60,10 +60,23 @@ export const SchemaMontage = z
       .optional(),
     /** Formats créés : la couverture est la première planche. */
     couverture: z.object({ videoId, instant }).optional(),
-    planches: z.array(z.object({ mediaId: videoId.nullable().default(null), texte: phrase })).max(9).optional(),
+    planches: z.array(z.object({ mediaId: videoId.nullable().default(null), texte: phrase.default(""), titre: titre(80).optional() })).max(9).optional(),
+    presentation: SchemaPresentation.optional(),
     son: z.object({ videoId }).nullable().default(null),
   })
   .superRefine((m, ctx) => {
+    if (m.presentation) {
+      const { couleurs: c, ...mots } = m.presentation;
+      const dire = (message: string) => ctx.addIssue({ code: "custom", path: ["presentation"], message });
+      if (!FORMATS_PRESENTATION.includes(m.format)) dire(`Une présentation va seulement avec : ${FORMATS_PRESENTATION.join(", ")}.`);
+      if (contraste(c.encre, c.fond) < 4.5) dire("Le texte (encre) ne se lit pas sur le fond : choisis des couleurs plus éloignées.");
+      if (Object.values(mots).some((t) => !SANS_EMOJI.test(t))) dire("L'étiquette, le surtitre et la devise s'écrivent sans émoji.");
+      if (m.planches?.slice(1).some((p) => !p.titre)) dire("Avec une présentation, chaque planche après la première a son titre (court), et sa phrase dans texte.");
+    } else {
+      if (m.titre.length > 40) ctx.addIssue({ code: "custom", path: ["titre"], message: "Le titre de la couverture : 40 caractères au plus." });
+      if (m.planches?.some((p) => !p.texte)) ctx.addIssue({ code: "custom", path: ["planches"], message: "Chaque planche a sa phrase." });
+      if (m.planches?.some((p) => p.titre)) ctx.addIssue({ code: "custom", path: ["planches"], message: "Le titre d'une planche demande une présentation." });
+    }
     if (FORMATS_CREES.includes(m.format)) {
       const [min, max] = PLANCHES[m.format] ?? [1, 1];
       const n = m.planches?.length ?? 0;
@@ -255,6 +268,8 @@ async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: 
           position: plan.position,
           graine,
           signature: marque.nom,
+          // Les titres passent par la présentation : c'est elle que le poste transmet telle quelle.
+          ...(plan.presentation ? { presentation: { ...plan.presentation, titres: planches.map((x) => x.titre ?? "") } } : {}),
           planches: planches.map((x) => ({ url: x.mediaId ? (url.get(x.mediaId) ?? null) : null, texte: x.texte })),
         },
       },

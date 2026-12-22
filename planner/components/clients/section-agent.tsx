@@ -13,7 +13,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { accepterPropositionDeLAgent, changerAgent, changerAutonomie, changerStories, demanderRetoucheDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
+import { accepterPropositionDeLAgent, annulerRetoucheDeLAgent, changerAgent, changerAutonomie, changerStories, demanderRetoucheDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
 import { InterrupteurExplique } from "@planner/components/clients/champs";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
@@ -62,6 +62,14 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
       const resultat = await changerStories({ marqueId, actif });
       if (!resultat.ok) return void toast.error(resultat.erreur);
       toast.success(actif ? "Une story Instagram suivra chaque vidéo de l'agent." : "Plus de story automatique.");
+      router.refresh();
+    });
+  }
+  function annulerDemande(propositionId: string) {
+    demarrer(async () => {
+      const resultat = await annulerRetoucheDeLAgent({ marqueId, propositionId });
+      if (!resultat.ok) return void toast.error(resultat.erreur);
+      toast.success("Demande annulée : la proposition est de nouveau à décider.");
       router.refresh();
     });
   }
@@ -125,7 +133,10 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
             {enRetouche.map((p) => (
               <li key={p.id}>
                 <Encart teinte="or" icone={PencilLine} titre={`En cours de modification : ${p.idee}`}>
-                  {`${p.retouche?.parNom ?? "L'équipe"} a demandé : « ${(p.retouche?.demande ?? "").replace(/[.!…\s]+$/, "")} ». L'agent prépare une nouvelle version, dans l'heure en journée. Elle arrivera ici, à décider.`}
+                  {`${p.retouche?.parNom ?? "L'équipe"} a demandé : « ${(p.retouche?.demande ?? "").replace(/[.!…\s]+$/, "")} ». ${p.retouche?.blocage ? `L'agent n'y arrive pas : ${p.retouche.blocage.replace(/[.!…\s]+$/, "")}. Il réessaiera ; tu peux aussi annuler et préciser ta demande.` : "L'agent prépare une nouvelle version, dans l'heure en journée. Elle arrivera ici, à décider."}`}
+                  <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 sm:min-h-9" disabled={enCours} onClick={() => annulerDemande(p.id)}>
+                    Annuler cette demande
+                  </Button>
                 </Encart>
               </li>
             ))}
@@ -500,7 +511,7 @@ function Proposition({
             maxLength={RETOUCHE_MAX}
             onChange={(e) => setDemande(e.target.value)}
             disabled={enCours}
-            placeholder={portee === "tout" ? "Ex. : changer le visuel, mettre Oldtimer MAG à la place de Fleurs du Désert." : "Ex. : remplacer ce texte par « … », un ton plus chaleureux."}
+            placeholder={portee === "tout" ? "Ex. : reprendre la présentation de https://www.instagram.com/p/… (colle un lien, l'agent l'ouvre et s'en inspire)." : "Ex. : remplacer ce texte par « … », un ton plus chaleureux."}
             className={cn(CLASSE_ZONE_TEXTE, "field-sizing-content")}
           />
           <p className={cn(CLASSE_AIDE, "mt-0")}>

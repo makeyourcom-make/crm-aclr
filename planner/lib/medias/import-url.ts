@@ -191,7 +191,7 @@ function telechargerParDefaut(url: URL, adresse: string): Promise<ReponseTelecha
 }
 
 /** Suit les redirections (chacune revérifiée) jusqu'à la réponse qui porte le fichier. */
-async function ouvrir(depart: URL, dependances: DependancesImport): Promise<ReponseTelechargement> {
+export async function ouvrir(depart: URL, dependances: DependancesImport): Promise<ReponseTelechargement> {
   const resoudre = dependances.resoudre ?? resoudreParDefaut;
   const telecharger = dependances.telecharger ?? telechargerParDefaut;
   let url = depart;

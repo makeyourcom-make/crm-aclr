@@ -68,6 +68,30 @@ export const STORY_FENETRE_HEURES = 3;
 /** Une story vidéo dure 60 secondes au plus ; au-delà, c'est la couverture qui part. */
 export const STORY_VIDEO_MAX_SECONDES = 60;
 
+const couleur = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Une couleur s'écrit #RRVVBB.");
+/** Mise en page « affiche » (section 79) : panneau de couleur, photo encadrée, grand titre, planches numérotées, fin foncée. */
+export const SchemaPresentation = z.object({
+  couleurs: z.object({ principale: couleur, fond: couleur, encre: couleur, etiquette: couleur }),
+  etiquette: z.string().trim().max(24, "L'étiquette : 24 caractères au plus.").default(""),
+  surtitre: z.string().trim().max(40, "Le surtitre : 40 caractères au plus.").default(""),
+  devise: z.string().trim().max(40, "La devise de fin : 40 caractères au plus.").default(""),
+});
+/** Formats qui acceptent une présentation. */
+export const FORMATS_PRESENTATION: readonly FormatMontage[] = ["carrousel", "visuel", "story"];
+
+/** Écart de clarté entre deux couleurs (WCAG) : 4,5 au moins pour qu'un texte se lise. */
+export function contraste(a: string, b: string): number {
+  const clarte = (h: string) => {
+    const [r, v, bl] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * v + 0.0722 * bl;
+  };
+  const [haut, bas] = [clarte(a), clarte(b)].sort((x, y) => y - x);
+  return (haut + 0.05) / (bas + 0.05);
+}
+
+/** Les liens écrits dans une demande : le robot les ouvre avant de refaire (section 79). */
+export const liensDe = (texte: string): string[] => [...new Set((texte.match(/https?:\/\/[^\s<>"«»]+/g) ?? []).map((l) => l.replace(/[).,;:!?\]]+$/, "")))];
+
 export const SchemaPlanMontage = z.object({
   /** Absent dans les montages d'avant la section 54 : « rafale ». */
   format: z.enum(["rafale", "duel", "trio", "solo", "details", "clip", "livre", "lecture", "carrousel", "visuel", "story"]).default("rafale"),
@@ -84,7 +108,9 @@ export const SchemaPlanMontage = z.object({
   zone: z.object({ haut: z.number(), bas: z.number() }).optional(),
   couverture: z.object({ videoId: z.string(), instant: z.number() }),
   /** Formats créés (section 58) : les planches, chacune une image de la médiathèque (facultative après la première) et sa phrase. */
-  planches: z.array(z.object({ mediaId: z.string().nullable(), texte: z.string() })).optional(),
+  planches: z.array(z.object({ mediaId: z.string().nullable(), texte: z.string(), titre: z.string().optional() })).optional(),
+  /** Carrousel, visuel, story : la mise en page « affiche » (section 79) ; absente : la présentation d'origine. */
+  presentation: SchemaPresentation.optional(),
   /** La vidéo virale dont le son est repris (section 48) ; null : musique fabriquée pour la vidéo. */
   son: z.object({ videoId: z.string() }).nullable().default(null),
 });
@@ -135,7 +161,7 @@ export const SchemaPropositionAgent = z.object({
   youtube: z.object({ categorie: z.string().optional(), motsCles: z.array(z.string()).optional() }).nullable().default(null),
   /** La modification demandée : sur la proposition à refaire, puis recopiée sur sa nouvelle version. */
   /** canalId : la modification ne porte que sur le texte de ce compte ; absent : sur tout (visuel, idée, tous les réseaux). Section 62. */
-  retouche: z.object({ demande: z.string(), parNom: z.string(), le: z.string(), canalId: z.string().nullable().default(null) }).nullable().default(null),
+  retouche: z.object({ demande: z.string(), parNom: z.string(), le: z.string(), canalId: z.string().nullable().default(null), /** Pourquoi l'agent n'a pas pu la faire (lien illisible…), montré sur la carte ; null : en cours. Section 79. */ blocage: z.string().nullable().default(null) }).nullable().default(null),
   /** Nouvelle version : la proposition qu'elle remplace, et son numéro (1 pour la première). */
   versionDe: z.string().nullable().default(null),
   version: z.number().int().positive().default(1),

@@ -44,6 +44,7 @@ import {
   TEXTE_PROPOSE_MAX,
   TITRE_AGENT,
   TITRE_STORY,
+  liensDe,
   type Agent,
   type EtatMontage,
   type PropositionAgent,
@@ -330,6 +331,8 @@ export async function contexteAgent(acteur: Acteur, marqueId: string, maintenant
       ...(d.lieu ? { lieu: d.lieu } : {}),
       ...(d.note ? { note: d.note } : {}),
     })),
+    /** Section 79 : la mise en page de sa dernière proposition qui en a une, à reprendre telle quelle pour rester dans le même style. */
+    presentationHabituelle: etat.agent.propositions.find((p) => p.statut !== "refusee" && p.montage?.plan.presentation)?.montage?.plan.presentation ?? null,
     /** À refaire en premier : `proposer_publications` avec `remplace`, en suivant `demande`. */
     retouchesDemandees: etat.agent.propositions
       .filter((p) => p.statut === "a_retoucher")
@@ -337,6 +340,8 @@ export async function contexteAgent(acteur: Acteur, marqueId: string, maintenant
         propositionId: p.id,
         idee: p.idee,
         demande: p.retouche?.demande ?? "",
+        /** Section 79 : à ouvrir avec voir_reference avant de refaire. */
+        liens: liensDe(p.retouche?.demande ?? ""),
         // Section 62 : un compte donné, seul son texte change ; null, tout.
         seulementLeTexteDe: p.retouche?.canalId ? { canalId: p.retouche.canalId, texteActuel: texteDuCompte(p, p.retouche.canalId) } : null,
         par: p.retouche?.parNom ?? null,
@@ -675,7 +680,7 @@ export async function demanderRetouche(acteur: Acteur, saisie: unknown, maintena
       decidePar: membre.nom,
       texteCorrige: s.texte?.trim() && s.texte.trim() !== avant.texte.trim() ? s.texte.trim() : avant.texteCorrige,
       textesCorriges: corriges.length > 0 ? { ...(avant.textesCorriges ?? {}), ...Object.fromEntries(corriges) } : avant.textesCorriges,
-      retouche: { demande: s.demande, parNom: membre.nom, le: maintenant.toISOString(), canalId: s.canalId },
+      retouche: { demande: s.demande, parNom: membre.nom, le: maintenant.toISOString(), canalId: s.canalId, blocage: null },
     };
   });
   // Un seul texte à reprendre : le visuel déjà monté reste.
@@ -683,9 +688,17 @@ export async function demanderRetouche(acteur: Acteur, saisie: unknown, maintena
   await audit("agent.retouche_demandee", { userId: membre.id, entite: "Marque", entiteId: s.marqueId });
 }
 
+/** La personne annule sa demande : la version d'avant redevient « à décider » (section 79). */
+export async function annulerRetouche(acteur: Acteur, saisie: unknown): Promise<void> {
+  const s = valider(SchemaRelance, saisie);
+  const { membre } = await exigerEquipeSur(acteur, s.marqueId, "ecriture");
+  await decider(membre, s.marqueId, s.propositionId, (avant) => ({ ...avant, statut: "a_decider", decideLe: null, decidePar: null, retouche: null }), "a_retoucher");
+  await audit("agent.retouche_annulee", { userId: membre.id, entite: "Marque", entiteId: s.marqueId });
+}
+
 /** Pour le robot des modifications : toutes les demandes en attente, chez les clients de la personne. */
 export async function listerRetouches(acteur: Acteur): Promise<
-  { marqueId: string; client: string; propositionId: string; idee: string; demande: string; porteeSur: string; par: string | null; le: string | null }[]
+  { marqueId: string; client: string; propositionId: string; idee: string; demande: string; liens: string[]; blocage: string | null; porteeSur: string; par: string | null; le: string | null }[]
 > {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "L'agent est réservé à l'équipe.");
   const reglages = await prisma.reglage.findMany({ where: { cle: { startsWith: "agent:" }, valeur: { contains: "a_retoucher" } }, select: { cle: true, valeur: true } });
@@ -703,10 +716,18 @@ export async function listerRetouches(acteur: Acteur): Promise<
       const porteeSur = canalId
         ? `Seulement le texte du compte ${canalId} (${reseaux.get(canalId) ?? "réseau"}) : refais cette proposition à l'identique (même montage, mêmes vidéos, mêmes heures, mêmes autres textes) et ne change que ce texte.`
         : "Tout : l'idée, le visuel, les textes et les heures de tous les réseaux, selon la demande.";
-      sortie.push({ marqueId, client: marque.nom, propositionId: p.id, idee: p.idee, demande: p.retouche?.demande ?? "", porteeSur, par: p.retouche?.parNom ?? null, le: p.retouche?.le ?? null });
+      sortie.push({ marqueId, client: marque.nom, propositionId: p.id, idee: p.idee, demande: p.retouche?.demande ?? "", liens: liensDe(p.retouche?.demande ?? ""), blocage: p.retouche?.blocage ?? null, porteeSur, par: p.retouche?.parNom ?? null, le: p.retouche?.le ?? null });
     }
   }
   return sortie;
+}
+
+const SchemaBlocage = z.object({ marqueId: id, propositionId: id, raison: texteCourt("La raison", 300) });
+/** Section 79 : le robot n'a pas pu refaire (lien illisible, visuel introuvable) ; la carte le dit au lieu d'attendre en silence. */
+export async function signalerRetoucheBloquee(acteur: Acteur, saisie: unknown): Promise<void> {
+  const s = valider(SchemaBlocage, saisie);
+  const { membre } = await exigerEquipeSur(acteur, s.marqueId, "ecriture");
+  await decider(membre, s.marqueId, s.propositionId, (avant) => ({ ...avant, retouche: avant.retouche && { ...avant.retouche, blocage: s.raison } }), "a_retoucher");
 }
 
 export async function refuserPropositionAgent(acteur: Acteur, saisie: unknown, maintenant: Date = new Date()): Promise<void> {
