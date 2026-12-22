@@ -37,6 +37,7 @@ import {
   requirePortalClient,
   retenirEntreprise,
 } from "@/lib/portal-session";
+import { pageDemandee } from "@/lib/portal-suite";
 import { prisma } from "@/lib/db";
 import { prisma as planner } from "@planner/lib/db";
 import { preparerExempleCrm } from "@planner/lib/crm/espace";
@@ -57,6 +58,7 @@ export async function portalLoginAction(
   email: string,
   password: string,
   totp?: string,
+  suite?: string | null,
 ): Promise<{ error?: string; totpRequired?: boolean }> {
   const res = await attemptPortalLogin(email, password, totp);
   if (!res.ok) {
@@ -78,7 +80,7 @@ export async function portalLoginAction(
     return { error: "E-mail ou mot de passe incorrect." };
   }
   await createPortalSession(res.id);
-  redirect("/espace-client");
+  redirect(pageDemandee(typeof suite === "string" ? suite : null));
 }
 
 // ===========================================================================

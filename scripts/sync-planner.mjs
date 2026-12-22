@@ -210,6 +210,9 @@ const PATCHS = [
   // Page demandée avant la connexion : les anciennes adresses mènent à leur place dans le CRM.
   ["lib/comptes/suite.ts", 'import { accueilPourRole, roleAutorise } from "@planner/lib/routes";', 'import { cheminDansLeCrm } from "@/lib/adresses-planner";\nimport { accueilPourRole, roleAutorise } from "@planner/lib/routes";'],
   ["lib/comptes/suite.ts", "  return `${url.pathname}${url.search}${url.hash}`;", "  return `${cheminDansLeCrm(url.pathname)}${url.search}${url.hash}`;"],
+  // Mail « à valider » : le client qui a son espace client y est mené directement.
+  ["lib/notifications.ts", 'import { urlApplication } from "@planner/lib/config";', 'import { lienEspacePortail } from "@/lib/portal-lien";\nimport { urlApplication } from "@planner/lib/config";'],
+  ["lib/notifications.ts", "        lien: lienEspaceClient(marqueId),", "        lien: (await lienEspacePortail(marqueId, user.email, chargees.map((p) => p.id))) ?? lienEspaceClient(marqueId),"],
   // Les tâches planifiées du CRM portent son secret, pas celui de l'ancien projet.
   ["lib/cron.ts", "= process.env.PLANNER_CRON_SECRET,", "= process.env.CRON_SECRET,"],
   // Le CRM a déjà son client Prisma dans globalThis.prisma.

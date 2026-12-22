@@ -17,6 +17,8 @@ import {
   createPortalPreview,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { mailInvitation } from "@/lib/portal-invitation";
+import { contenuInvitation } from "@/lib/portal-lien";
 import { entreprisesDuGroupe, reunirEntreprises, sortirDuGroupe } from "@/lib/portal-groupe";
 import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { requireAdmin } from "@/lib/session";
@@ -45,6 +47,7 @@ export async function inviteClientAccount(
     return { error: "Renseignez d'abord un e-mail sur la fiche entreprise." };
   }
 
+  const dejaActif = !!(await prisma.clientAccount.findUnique({ where: { prospectId }, select: { passwordHash: true } }))?.passwordHash;
   const raw = generateToken();
   const payload = {
     email,
@@ -66,13 +69,12 @@ export async function inviteClientAccount(
   }
 
   const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
+  const contenu = await contenuInvitation(prospectId);
   const res = await sendMail({
     from: PORTAL_FROM,
     fromName: "MakeYourCom",
     to: email,
-    subject: "Votre accès à l'espace client MakeYourCom",
-    html: `<p>Bonjour,</p><p>Nous vous ouvrons un accès à votre <strong>espace client MakeYourCom</strong> : vous y retrouverez votre contrat et vos factures.</p><p><a href="${url}">Cliquez ici pour activer votre compte et choisir votre mot de passe</a> (lien valable 7 jours).</p><p>À bientôt,<br/>L'équipe MakeYourCom</p>`,
-    text: `Activez votre espace client MakeYourCom (lien valable 7 jours) : ${url}`,
+    ...mailInvitation({ ...contenu, url, dejaActif }),
   });
   if (!res.ok) return { error: res.error ?? "Échec de l'envoi de l'e-mail." };
 

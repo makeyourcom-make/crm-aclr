@@ -13,11 +13,19 @@ export interface DonneesPublicationsAValider {
   publications: PublicationPourEmail[];
   /** Lien vers l'espace de validation. */
   lien: string;
+  /** Accord d'office tant d'heures avant la date, sans réponse du client ; null : jamais. */
+  accordAutomatique?: number | null;
 }
 
 export function emailPublicationsAValider(d: DonneesPublicationsAValider): Email {
   const nb = d.publications.length;
   const une = nb <= 1;
+  const promesse = d.accordAutomatique
+    ? "Vous pouvez la relire avant sa mise en ligne."
+    : "Elle ne sera mise en ligne qu'avec votre accord.";
+  const promesses = d.accordAutomatique
+    ? "Vous pouvez les relire avant leur mise en ligne."
+    : "Elles ne seront mises en ligne qu'avec votre accord.";
   return {
     sujet: une
       ? `Une publication à valider pour ${d.marque}`
@@ -33,8 +41,8 @@ export function emailPublicationsAValider(d: DonneesPublicationsAValider): Email
         salutation(d.nom) +
         paragraphe(
           une
-            ? `L'agence ${echapper(NOM_AGENCE)} a préparé une publication pour ${echapper(d.marque)}. Elle ne sera mise en ligne qu'avec votre accord.`
-            : `L'agence ${echapper(NOM_AGENCE)} a préparé ${nb} publications pour ${echapper(d.marque)}. Elles ne seront mises en ligne qu'avec votre accord.`,
+            ? `L'agence ${echapper(NOM_AGENCE)} a préparé une publication pour ${echapper(d.marque)}. ${promesse}`
+            : `L'agence ${echapper(NOM_AGENCE)} a préparé ${nb} publications pour ${echapper(d.marque)}. ${promesses}`,
         ) +
         liste(d.publications.map(lignePublication)) +
         paragraphe(
@@ -44,7 +52,9 @@ export function emailPublicationsAValider(d: DonneesPublicationsAValider): Email
         libelle: une ? "Voir la publication" : "Voir les publications",
         url: d.lien,
       },
-      note: "Sans réponse de votre part à l'heure prévue, la publication reste en attente : rien n'est mis en ligne sans votre accord.",
+      note: d.accordAutomatique
+        ? `Sans réponse de votre part ${d.accordAutomatique} heures avant la date prévue, la publication est considérée comme validée et part à la date prévue.`
+        : "Sans réponse de votre part à l'heure prévue, la publication reste en attente : rien n'est mis en ligne sans votre accord.",
     }),
   };
 }

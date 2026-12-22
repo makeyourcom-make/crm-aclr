@@ -13,6 +13,7 @@
  * jamais échouer l'action. Chacune renvoie le nombre d'e-mails remis au
  * service d'envoi (ou journalisés en mode essai).
  */
+import { lienEspacePortail } from "@/lib/portal-lien";
 import { urlApplication } from "@planner/lib/config";
 import { formatLongDansFuseau, utcVersLocal } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
@@ -149,13 +150,16 @@ export async function notifierAValider(
       select: { user: { select: { nom: true, email: true } } },
     });
 
+    const marque = await prisma.marque.findUnique({ where: { id: marqueId }, select: { validationTaciteHeures: true } });
+
     let envoyes = 0;
     for (const { user } of contacts) {
       const email = emailPublicationsAValider({
         nom: user.nom,
         marque: chargees[0].marqueNom,
         publications: chargees.map((p) => p.pourEmail),
-        lien: lienEspaceClient(marqueId),
+        lien: (await lienEspacePortail(marqueId, user.email, chargees.map((p) => p.id))) ?? lienEspaceClient(marqueId),
+        accordAutomatique: marque?.validationTaciteHeures ?? null,
       });
       const resultat = await envoyerEmail({ a: user.email, ...email });
       if (resultat.ok) envoyes += 1;

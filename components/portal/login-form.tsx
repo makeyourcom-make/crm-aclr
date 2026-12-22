@@ -29,6 +29,7 @@ export function LoginForm() {
             email.trim(),
             password,
             totpRequired ? totp.trim() : undefined,
+            sp.get("suite"),
           );
           if (r?.totpRequired) setTotpRequired(true);
           if (r?.error) setError(r.error);
