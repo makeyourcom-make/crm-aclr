@@ -70,7 +70,7 @@ export async function modeEmailActif(): Promise<ModeEmailActif> {
 
 /** Vrai si la clé du service d'envoi est renseignée sur le serveur (sa valeur n'est jamais lue ici). */
 export function cleEmailPresente(): boolean {
-  return (process.env.PLANNER_RESEND_API_KEY ?? "").trim() !== "";
+  return (process.env.RESEND_API_KEY ?? "").trim() !== "";
 }
 
 export interface EtatReglages {

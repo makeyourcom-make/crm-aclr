@@ -213,6 +213,12 @@ const PATCHS = [
   // Mail « à valider » : le client qui a son espace client y est mené directement.
   ["lib/notifications.ts", 'import { urlApplication } from "@planner/lib/config";', 'import { lienEspacePortail } from "@/lib/portal-lien";\nimport { urlApplication } from "@planner/lib/config";'],
   ["lib/notifications.ts", "        lien: lienEspaceClient(marqueId),", "        lien: (await lienEspacePortail(marqueId, user.email, chargees.map((p) => p.id))) ?? lienEspaceClient(marqueId),"],
+  // Les mails de la Production partent avec le service et l'adresse du CRM : l'ancien
+  // réglage recopié (PLANNER_EMAIL_EXPEDITEUR) était une adresse d'essai, tout était refusé.
+  ["lib/mailer.ts", 'import { expediteurEmail, type ModeEmailActif } from "@planner/lib/config";', 'import { resolveFromAddress } from "@/lib/mailer";\nimport type { ModeEmailActif } from "@planner/lib/config";'],
+  ["lib/mailer.ts", "        de: expediteurEmail(),", '        de: `MakeYourCom <${resolveFromAddress({ email: "" }).from}>`,'],
+  ["lib/mailer.ts", 'const cle = (process.env.PLANNER_RESEND_API_KEY ?? "").trim();', 'const cle = (process.env.RESEND_API_KEY ?? "").trim();'],
+  ["lib/reglages.ts", 'return (process.env.PLANNER_RESEND_API_KEY ?? "").trim() !== "";', 'return (process.env.RESEND_API_KEY ?? "").trim() !== "";'],
   // Les tâches planifiées du CRM portent son secret, pas celui de l'ancien projet.
   ["lib/cron.ts", "= process.env.PLANNER_CRON_SECRET,", "= process.env.CRON_SECRET,"],
   // Le CRM a déjà son client Prisma dans globalThis.prisma.

@@ -18,7 +18,8 @@
  */
 import { Resend } from "resend";
 
-import { expediteurEmail, type ModeEmailActif } from "@planner/lib/config";
+import { resolveFromAddress } from "@/lib/mailer";
+import type { ModeEmailActif } from "@planner/lib/config";
 import { prisma } from "@planner/lib/db";
 import { modeEmailActif } from "@planner/lib/reglages";
 
@@ -162,7 +163,7 @@ export async function envoyerEmail(
     // Mode réel.
     let transport = options.transport;
     if (!transport) {
-      const cle = (process.env.PLANNER_RESEND_API_KEY ?? "").trim();
+      const cle = (process.env.RESEND_API_KEY ?? "").trim();
       if (!cle) {
         const erreur =
           "L'envoi réel est activé, mais la clé du service d'envoi (RESEND_API_KEY) n'est pas renseignée.";
@@ -175,7 +176,7 @@ export async function envoyerEmail(
     let envoi: { id?: string; erreur?: string };
     try {
       envoi = await transport({
-        de: expediteurEmail(),
+        de: `MakeYourCom <${resolveFromAddress({ email: "" }).from}>`,
         a: destinataire,
         sujet,
         html,
