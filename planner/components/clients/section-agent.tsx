@@ -134,7 +134,7 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
               <li key={p.id}>
                 <Encart teinte="or" icone={PencilLine} titre={`En cours de modification : ${p.idee}`}>
                   {`${p.retouche?.parNom ?? "L'équipe"} a demandé : « ${(p.retouche?.demande ?? "").replace(/[.!…\s]+$/, "")} ». ${p.retouche?.blocage ? `L'agent n'y arrive pas : ${p.retouche.blocage.replace(/[.!…\s]+$/, "")}. Il réessaiera ; tu peux aussi annuler et préciser ta demande.` : "L'agent prépare une nouvelle version, dans l'heure en journée. Elle arrivera ici, à décider."}`}
-                  <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11 sm:min-h-9" disabled={enCours} onClick={() => annulerDemande(p.id)}>
+                  <Button type="button" variant="outline" size="sm" className="mt-2 flex min-h-11 sm:min-h-9" disabled={enCours} onClick={() => annulerDemande(p.id)}>
                     Annuler cette demande
                   </Button>
                 </Encart>
