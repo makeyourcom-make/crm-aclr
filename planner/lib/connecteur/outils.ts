@@ -1729,6 +1729,18 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
           .describe(
             "Ranger l'image en JPEG (fond blanc sous la transparence). Sans effet sur une vidéo ou un PDF.",
           ),
+        cadre: z
+          .object({
+            gauche: z.number(),
+            haut: z.number(),
+            droite: z.number(),
+            bas: z.number(),
+            redresser: z.number().optional().describe("Degrés dans le sens des aiguilles d'une montre, pour remettre droite une photo penchée ; 0 par défaut, 20 au plus."),
+          })
+          .optional()
+          .describe(
+            "Image : ne garder qu'une partie, en parts de 0 à 1 de l'image déjà redressée. Sert à reprendre la photo d'une publication du client sans le texte, le cadre ni le fond autour : vise l'intérieur de la photo, avec une petite marge. Mise en page « affiche » (photo penchée de la première planche) : { gauche: 0.125, haut: 0.175, droite: 0.89, bas: 0.55, redresser: 2.85 }.",
+          ),
       }),
       annotations: {
         readOnlyHint: false,
@@ -1736,13 +1748,14 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
         openWorldHint: true,
       },
     },
-    ({ marqueId, url, nom, convertirEnJpeg }) =>
+    ({ marqueId, url, nom, convertirEnJpeg, cadre }) =>
       executer("importer_media", async () => {
         const media = await importerMediaDepuisUrl(acteur, {
           marqueId,
           url,
           nom,
           convertirEnJpeg,
+          cadre,
         });
         const page = await listerMedias(acteur, {
           marqueId,

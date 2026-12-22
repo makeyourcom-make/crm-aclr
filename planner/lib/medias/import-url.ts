@@ -59,6 +59,17 @@ export interface SaisieImportUrl {
   nom?: string | null;
   /** Image PNG, WebP ou GIF : la ranger en JPEG (Instagram n'accepte que ce format). */
   convertirEnJpeg?: boolean;
+  /** Image : ne garder qu'une partie (section 79), par exemple la photo d'une publication sans son texte. Rangée en JPEG. */
+  cadre?: Cadre | null;
+}
+
+/** Parts de l'image de 0 à 1, comptées après l'avoir redressée ; `redresser` : degrés dans le sens des aiguilles d'une montre. */
+export interface Cadre {
+  gauche: number;
+  haut: number;
+  droite: number;
+  bas: number;
+  redresser?: number;
 }
 
 export interface ReponseTelechargement {
@@ -304,6 +315,28 @@ function nomDuMedia(demande: string | null | undefined, url: URL, format: Format
   return nettoyerNom(`${sansExtension || "Fichier importé"}.${format.extension}`);
 }
 
+/** Écrit `cible` : la partie choisie de l'image, redressée autour de son centre. */
+async function recadrer(source: string, cible: string, c: Cadre): Promise<void> {
+  const angle = c.redresser ?? 0;
+  if (![c.gauche, c.haut, c.droite, c.bas].every((v) => v >= 0 && v <= 1) || c.droite - c.gauche < 0.1 || c.bas - c.haut < 0.1 || Math.abs(angle) > 20) {
+    throw new ErreurMetier("Cadre refusé : gauche, haut, droite et bas entre 0 et 1, un dixième de l'image au moins, 20 degrés au plus.");
+  }
+  const { default: sharp } = await import("sharp");
+  const { data, info } = await sharp(source).rotate().flatten({ background: "#ffffff" }).toBuffer({ resolveWithObject: true });
+  const droite = await sharp(data).rotate(angle, { background: "#ffffff" }).toBuffer({ resolveWithObject: true });
+  // L'image tournée est plus grande : le cadre se compte dans l'image de départ, restée au centre.
+  const [dx, dy] = [(droite.info.width - info.width) / 2, (droite.info.height - info.height) / 2];
+  await sharp(droite.data)
+    .extract({
+      left: Math.round(dx + c.gauche * info.width),
+      top: Math.round(dy + c.haut * info.height),
+      width: Math.round((c.droite - c.gauche) * info.width),
+      height: Math.round((c.bas - c.haut) * info.height),
+    })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toFile(cible);
+}
+
 // ───────────────────────── Import ─────────────────────────
 
 /**
@@ -326,7 +359,7 @@ export async function importerMediaDepuisUrl(
   const recu = `${base}.part`;
   const converti = `${base}.jpg`;
   const effacer = () =>
-    Promise.all([recu, converti].map((c) => unlink(/* turbopackIgnore: true */ c).catch(() => undefined)));
+    Promise.all([recu, converti, `${base}.cadre.jpg`].map((c) => unlink(/* turbopackIgnore: true */ c).catch(() => undefined)));
 
   try {
     const reponse = await ouvrir(url, dependances);
@@ -343,6 +376,21 @@ export async function importerMediaDepuisUrl(
       format = FORMATS.jpeg;
       fichier = converti;
       taille = (await stat(/* turbopackIgnore: true */ converti)).size;
+    }
+
+    if (saisie.cadre) {
+      if (format.type !== "IMAGE") throw new ErreurMetier("Seule une image se recadre.");
+      const entier = fichier;
+      const partie = `${base}.cadre.jpg`;
+      try {
+        await recadrer(entier, partie, saisie.cadre);
+      } catch (erreur) {
+        if (erreur instanceof ErreurMetier) throw erreur;
+        throw new ErreurMetier("Cette image n'a pas pu être recadrée.");
+      }
+      format = FORMATS.jpeg;
+      fichier = partie;
+      taille = (await stat(/* turbopackIgnore: true */ partie)).size;
     }
 
     const mesures = await mesurerFichier(fichier, format);
