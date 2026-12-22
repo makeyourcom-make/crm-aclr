@@ -6,9 +6,11 @@ import { requirePortalClient } from "@/lib/portal-session";
 export default async function CoordonneesPage() {
   const client = await requirePortalClient();
 
-  const p = await prisma.prospect.findUnique({
-    where: { id: client.prospectId },
+  const plusieurs = client.regardees.length > 1;
+  const fiches = await prisma.prospect.findMany({
+    where: { id: { in: client.regardees.map((e) => e.id) } },
     select: {
+      id: true,
       contactPrenom: true,
       contactNom: true,
       contactFonction: true,
@@ -27,7 +29,7 @@ export default async function CoordonneesPage() {
     },
   });
 
-  const initial: CoordonneesInput = {
+  const initial = (p: (typeof fiches)[number] | undefined): CoordonneesInput => ({
     contactPrenom: p?.contactPrenom ?? undefined,
     contactNom: p?.contactNom ?? undefined,
     contactFonction: p?.contactFonction ?? undefined,
@@ -45,7 +47,7 @@ export default async function CoordonneesPage() {
     numeroIDE: p?.numeroIDE ?? undefined,
     numeroTVA: p?.numeroTVA ?? undefined,
     siteWeb: p?.siteWeb ?? undefined,
-  };
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -54,13 +56,24 @@ export default async function CoordonneesPage() {
         <p className="mt-1 text-sm text-muted-foreground">
           Ces informations figurent sur vos factures. Mettez-les à jour si elles
           changent.
+          {plusieurs && " Chaque société garde les siennes."}
         </p>
       </div>
-      <CoordonneesForm
-        initial={initial}
-        readOnly={client.preview}
-        identifiant={client.acces === "aucun" ? null : client.email}
-      />
+      {client.regardees.map((e) => (
+        <section
+          key={e.id}
+          aria-label={e.nom}
+          className={plusieurs ? "flex flex-col gap-4 rounded-[14px] border border-border p-5" : undefined}
+        >
+          {plusieurs && <h2 className="text-lg font-bold">{e.nom}</h2>}
+          <CoordonneesForm
+            entrepriseId={e.id}
+            initial={initial(fiches.find((f) => f.id === e.id))}
+            readOnly={client.preview}
+            identifiant={client.acces === "aucun" ? null : client.email}
+          />
+        </section>
+      ))}
     </div>
   );
 }

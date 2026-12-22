@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { appBaseUrl } from "@/lib/google-calendar";
+import { audit } from "@/lib/audit";
 import { sendMail } from "@/lib/mailer";
 import { generateToken, hashToken, INVITE_TTL_MS } from "@/lib/portal-auth";
 import {
@@ -16,6 +17,7 @@ import {
   createPortalPreview,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { entreprisesDuGroupe, reunirEntreprises, sortirDuGroupe } from "@/lib/portal-groupe";
 import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { requireAdmin } from "@/lib/session";
 
@@ -111,6 +113,27 @@ export async function reactivateClientAccess(
     data: { isActive: true },
   });
   revalidatePath(`/prospects/${prospectId}`);
+  return { ok: true };
+}
+
+/** Réunit deux sociétés d'un même client dans un seul espace client. */
+export async function reunirEspacesAction(prospectId: string, autreId: string): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  const r = await reunirEntreprises(prospectId, autreId);
+  if (!r.ok) return { error: r.erreur };
+  await audit("portal.groupe.reunir", { userId: admin.id, entity: "Prospect", entityId: prospectId, metadata: { autreId } });
+  for (const e of await entreprisesDuGroupe(prospectId)) revalidatePath(`/prospects/${e.id}`);
+  return { ok: true };
+}
+
+/** Sort une société de l'espace commun : elle retrouve le sien, rien n'est supprimé. */
+export async function sortirEspaceAction(prospectId: string, autreId: string): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  const avant = await entreprisesDuGroupe(prospectId);
+  if (!avant.some((e) => e.id === autreId)) return { error: "Cette société n'est plus dans l'espace commun." };
+  await sortirDuGroupe(autreId);
+  await audit("portal.groupe.sortir", { userId: admin.id, entity: "Prospect", entityId: prospectId, metadata: { autreId } });
+  for (const e of avant) revalidatePath(`/prospects/${e.id}`);
   return { ok: true };
 }
 

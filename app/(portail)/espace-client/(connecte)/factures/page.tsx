@@ -24,10 +24,12 @@ const STATUT_STYLE: Record<string, string> = {
 
 export default async function PortalFactures() {
   const client = await requirePortalClient();
+  const plusieurs = client.regardees.length > 1;
+  const noms = new Map(client.regardees.map((e) => [e.id, e.nom]));
 
   const invoices = await prisma.clientInvoice.findMany({
     where: {
-      contract: { prospectId: client.prospectId },
+      contract: { prospectId: { in: [...noms.keys()] } },
       statut: { not: "BROUILLON" },
     },
     select: {
@@ -38,6 +40,7 @@ export default async function PortalFactures() {
       total: true,
       devise: true,
       statut: true,
+      contract: { select: { prospectId: true } },
     },
     orderBy: { dateEmission: "desc" },
   });
@@ -65,7 +68,14 @@ export default async function PortalFactures() {
             <tbody>
               {invoices.map((inv) => (
                 <tr key={inv.id} className="border-t border-border">
-                  <td className="px-4 py-3 font-medium">{inv.numero}</td>
+                  <td className="px-4 py-3 font-medium">
+                    {inv.numero}
+                    {plusieurs && (
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {noms.get(inv.contract.prospectId)}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">{fmtDate(inv.dateEmission)}</td>
                   <td className="px-4 py-3">
                     {Number(inv.total).toLocaleString("fr-CH", {

@@ -15,6 +15,10 @@
  * vise une ENTREPRISE, même si son espace n'est pas encore ouvert : on voit ce
  * que le client verra. Il passe avant une éventuelle session cliente ouverte
  * dans le même navigateur, sinon l'admin verrait un autre client.
+ *
+ * PLUSIEURS SOCIÉTÉS : un client qui en a deux les retrouve dans le même espace
+ * (lib/portal-groupe.ts). `entreprises` est tout ce qu'il a le droit de voir,
+ * `regardees` ce qu'il a choisi d'afficher (cookie, toujours revérifié).
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -22,6 +26,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/db";
+import { entreprisesDuGroupe } from "@/lib/portal-groupe";
+import { entreprisesRegardees, type EntrepriseClient } from "@/lib/portal-groupe-regles";
 import { getRealSessionUser } from "@/lib/session";
 
 const COOKIE = "portal_session";
@@ -29,6 +35,8 @@ const PREVIEW_COOKIE = "portal_preview";
 const PREVIEW_DOMAIN = "portal-preview-entreprise";
 /** Page du CRM d'où l'aperçu a été ouvert : on y revient en le quittant. */
 const PREVIEW_RETURN_COOKIE = "portal_preview_retour";
+/** Société affichée quand le client en a plusieurs ; absent = toutes. */
+const CHOIX_COOKIE = "portal_entreprise";
 const TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 jours
 const PREVIEW_TTL_MS = 60 * 60 * 1000; // 1 heure
 
@@ -66,8 +74,13 @@ export interface PortalClient {
   /** Vide en aperçu d'une entreprise dont l'espace n'est pas encore ouvert. */
   id: string;
   email: string;
+  /** La société du compte : elle seule porte l'identité (contact, dossier des fichiers). */
   prospectId: string;
   raisonSociale: string;
+  /** Toutes les sociétés de cet espace, celle du compte comprise. */
+  entreprises: EntrepriseClient[];
+  /** Celles à afficher : la société choisie dans le menu, sinon toutes. */
+  regardees: EntrepriseClient[];
   /** true = aperçu admin (lecture seule). */
   preview: boolean;
   /** Où en est l'accès du client. */
@@ -87,7 +100,20 @@ export async function createPortalSession(clientAccountId: string): Promise<void
 }
 
 export async function destroyPortalSession(): Promise<void> {
-  (await cookies()).set(COOKIE, "", { path: "/", maxAge: 0 });
+  const store = await cookies();
+  store.set(COOKIE, "", { path: "/", maxAge: 0 });
+  store.set(CHOIX_COOKIE, "", { path: "/", maxAge: 0 });
+}
+
+/** Retient la société à afficher ; null = toutes. */
+export async function retenirEntreprise(prospectId: string | null): Promise<void> {
+  (await cookies()).set(CHOIX_COOKIE, prospectId ?? "", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: prospectId ? Math.floor(TTL_MS / 1000) : 0,
+  });
 }
 
 // ── Aperçu admin ──────────────────────────────────────────────────────────
@@ -123,6 +149,11 @@ export function retourSur(retour: string): string {
 
 // ── Résolution ─────────────────────────────────────────────────────────────
 
+async function societes(prospectId: string): Promise<Pick<PortalClient, "entreprises" | "regardees">> {
+  const [entreprises, store] = await Promise.all([entreprisesDuGroupe(prospectId), cookies()]);
+  return { entreprises, regardees: entreprisesRegardees(entreprises, store.get(CHOIX_COOKIE)?.value) };
+}
+
 async function loadClient(id: string): Promise<PortalClient | null> {
   const acc = await prisma.clientAccount.findUnique({
     where: { id },
@@ -139,6 +170,7 @@ async function loadClient(id: string): Promise<PortalClient | null> {
     email: acc.email,
     prospectId: acc.prospect.id,
     raisonSociale: acc.prospect.raisonSociale,
+    ...(await societes(acc.prospect.id)),
     preview: false,
     acces: "ouvert",
   };
@@ -156,12 +188,21 @@ async function loadPreview(prospectId: string): Promise<PortalClient | null> {
     },
   });
   if (!p) return null;
-  const acc = p.clientAccount;
+  const suite = await societes(p.id);
+  // Un seul accès suffit pour toutes ses sociétés : on montre celui qui est ouvert.
+  const acc =
+    p.clientAccount ??
+    (await prisma.clientAccount.findFirst({
+      where: { prospectId: { in: suite.entreprises.map((e) => e.id) } },
+      orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
+      select: { id: true, email: true, isActive: true, passwordHash: true },
+    }));
   return {
     id: acc?.id ?? "",
     email: acc?.email ?? p.email ?? "",
     prospectId: p.id,
     raisonSociale: p.raisonSociale,
+    ...suite,
     preview: true,
     acces: !acc ? "aucun" : !acc.isActive ? "desactive" : acc.passwordHash ? "ouvert" : "invite",
   };

@@ -30,7 +30,7 @@ export default async function PortalStatistiques({
   const mois = choix.find((m) => m === parametres.mois) ?? moisParDefaut(aujourdhui);
   const periode = periodeDuMois(mois, aujourdhui);
 
-  const lu = await marquesDuClient(client.prospectId)
+  const lu = await marquesDuClient(client.regardees)
     .then(async (marques) => {
       // Une adresse tapée à la main ne peut mener qu'à une marque de CE client.
       const marque = marques.find((m) => m.id === parametres.marque) ?? (marques.length > 1 ? null : marques[0]);

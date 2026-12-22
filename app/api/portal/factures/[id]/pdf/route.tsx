@@ -18,7 +18,7 @@ export async function GET(
 
   const r = await renderClientInvoiceById(id);
   if (!r) return new NextResponse("Not found", { status: 404 });
-  if (r.prospectId !== client.prospectId || r.statut === "BROUILLON") {
+  if (!client.entreprises.some((e) => e.id === r.prospectId) || r.statut === "BROUILLON") {
     return new NextResponse("Forbidden", { status: 403 });
   }
 

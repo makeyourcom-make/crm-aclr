@@ -22,7 +22,7 @@ export default async function PortalActivite({
   const vue = parametres.vue === "tout" ? "tout" : "a_traiter";
   const demandee = typeof parametres.marque === "string" ? parametres.marque : null;
 
-  const lu = await chargerActivitesClient(client.prospectId, { marqueId: demandee, vue }).catch((erreur: unknown) => {
+  const lu = await chargerActivitesClient(client.regardees, { marqueId: demandee, vue }).catch((erreur: unknown) => {
     console.error("[espace client : activité]", erreur);
     return null;
   });

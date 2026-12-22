@@ -14,6 +14,7 @@
 // NB : module serveur uniquement (utilise prisma). Le paquet `server-only`
 // n'est pas installé dans ce projet ; ne pas l'importer depuis un composant client.
 import { prisma } from "@/lib/db";
+import { remplacerDansLeGroupe } from "@/lib/portal-groupe";
 
 export interface MergeResult {
   ok: boolean;
@@ -152,6 +153,9 @@ export async function mergeProspects(
         if (Object.keys(fill).length > 0) {
           await tx.prospect.update({ where: { id: cibleId }, data: fill });
         }
+
+        // Espace client commun à plusieurs sociétés : la fiche maître prend la place.
+        await remplacerDansLeGroupe(tx, sourceId, cibleId);
 
         // 5. Marquer la source comme fusionnée (conservée, jamais supprimée).
         await tx.prospect.update({

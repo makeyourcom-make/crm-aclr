@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
@@ -70,10 +71,13 @@ export function PublicationCard({
   p,
   mode,
   readOnly,
+  decisionSeule = false,
 }: {
   p: PublicationEspace;
   mode: "a-valider" | "programmee" | "parue";
   readOnly: boolean;
+  /** Sous un article déjà affiché en entier : la date et les boutons suffisent. */
+  decisionSeule?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
@@ -111,9 +115,17 @@ export function PublicationCard({
         </div>
       </div>
 
-      <Apercu p={p} />
+      {!decisionSeule && <Apercu p={p} />}
 
-      {p.texte && <p className="whitespace-pre-line text-sm leading-relaxed">{p.texte}</p>}
+      {!decisionSeule && p.texte && <p className="whitespace-pre-line text-sm leading-relaxed">{p.texte}</p>}
+      {!decisionSeule && p.reseaux.some((r) => r.format === "ARTICLE") && (
+        <Link
+          href={`/espace-client/blog/${p.id}`}
+          className="inline-flex min-h-9 items-center self-start text-sm font-semibold text-info-700 underline underline-offset-2"
+        >
+          Lire l&apos;article en entier
+        </Link>
+      )}
 
       {mode === "programmee" && p.retour === "en_cours" && (
         <p className="rounded-[10px] bg-[#fff4dc] px-3 py-2 text-xs font-medium text-[#8a5300]">

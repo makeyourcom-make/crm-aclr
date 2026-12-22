@@ -35,8 +35,10 @@ import {
   createPortalSession,
   destroyPortalSession,
   requirePortalClient,
+  retenirEntreprise,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { prisma as planner } from "@planner/lib/db";
 import { preparerExempleCrm } from "@planner/lib/crm/espace";
 import type { ResultatAction } from "@planner/lib/erreurs";
 import type { EnvoiExemple } from "@planner/lib/exemples";
@@ -266,6 +268,19 @@ export async function resetPortalPasswordAction(
 }
 
 // ===========================================================================
+// PLUSIEURS SOCIÉTÉS : laquelle afficher
+// ===========================================================================
+
+/** Menu : une société, ou toutes (null). Simple affichage, donc permis en aperçu. */
+export async function choisirEntrepriseAction(prospectId: string | null): Promise<void> {
+  const client = await requirePortalClient();
+  await retenirEntreprise(client.entreprises.find((e) => e.id === prospectId)?.id ?? null);
+  revalidatePath("/espace-client", "layout");
+}
+
+const SOCIETE_INCONNUE = "Choisissez la société concernée.";
+
+// ===========================================================================
 // COORDONNÉES (self-service du client)
 // ===========================================================================
 
@@ -291,12 +306,15 @@ export interface CoordonneesInput {
 }
 
 export async function updateClientCoordonnees(
+  entrepriseId: string,
   input: CoordonneesInput,
 ): Promise<{ ok?: boolean; error?: string }> {
   const client = await requirePortalClient();
   if (client.preview) {
     return { error: "Mode aperçu admin : modification désactivée." };
   }
+  const entreprise = client.entreprises.find((e) => e.id === entrepriseId);
+  if (!entreprise) return { error: SOCIETE_INCONNUE };
 
   const clean = (s?: string) => {
     const t = (s ?? "").trim();
@@ -307,7 +325,7 @@ export async function updateClientCoordonnees(
   if (!emails.ok) return { error: emails.erreur };
 
   await prisma.prospect.update({
-    where: { id: client.prospectId },
+    where: { id: entreprise.id },
     data: {
       contactPrenom: clean(input.contactPrenom),
       contactNom: clean(input.contactNom),
@@ -335,35 +353,26 @@ export async function updateClientCoordonnees(
 
 export async function sendClientQuestion(
   message: string,
-  contractId?: string,
+  entrepriseId: string,
 ): Promise<{ ok?: boolean; error?: string }> {
   const client = await requirePortalClient();
   if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
   const text = (message ?? "").trim();
   if (text.length < 3) return { error: "Votre message est trop court." };
-
-  // Contrat optionnel : rattaché seulement s'il appartient à l'entreprise.
-  let ctId: string | null = null;
-  if (contractId) {
-    const c = await prisma.contract.findUnique({
-      where: { id: contractId },
-      select: { prospectId: true },
-    });
-    if (c && c.prospectId === client.prospectId) ctId = contractId;
-  }
+  const entreprise = client.entreprises.find((e) => e.id === entrepriseId);
+  if (!entreprise) return { error: SOCIETE_INCONNUE };
 
   await prisma.clientMessage.create({
     data: {
       clientAccountId: client.id,
-      prospectId: client.prospectId,
-      contractId: ctId,
+      prospectId: entreprise.id,
       message: text.slice(0, 4000),
     },
   });
 
   // Alerte : commercial de l'entreprise + admins actifs.
   const prospect = await prisma.prospect.findUnique({
-    where: { id: client.prospectId },
+    where: { id: entreprise.id },
     select: { assigneAId: true },
   });
   const recipients = new Set<string>();
@@ -377,8 +386,8 @@ export async function sendClientQuestion(
     try {
       await sendPushToUser(userId, {
         title: "Question d'un client",
-        body: `${client.raisonSociale} : ${text.slice(0, 120)}`,
-        url: `/prospects/${client.prospectId}`,
+        body: `${entreprise.nom} : ${text.slice(0, 120)}`,
+        url: `/prospects/${entreprise.id}`,
       });
     } catch {
       // best-effort
@@ -390,6 +399,15 @@ export async function sendClientQuestion(
 // ===========================================================================
 // MES PUBLICATIONS — validation des publications préparées dans le Planner
 // ===========================================================================
+
+/** La société du client à qui appartient cette publication ; null si elle n'est à aucune des siennes. */
+async function societeDeLaPublication(entreprises: { id: string }[], publicationId: string): Promise<string | null> {
+  const p = await planner.publication.findFirst({
+    where: { id: publicationId, marque: { crmProspectId: { in: entreprises.map((e) => e.id) }, archive: false } },
+    select: { marque: { select: { crmProspectId: true } } },
+  });
+  return p?.marque.crmProspectId ?? null;
+}
 
 export async function gestePublicationAction(
   geste: "approuver" | "modifier" | "commenter",
@@ -411,10 +429,13 @@ export async function gestePublicationAction(
     [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() ||
     prospect?.raisonSociale ||
     null;
-  const r = await gestePlanner(client.prospectId, nom, geste, publicationId, (texte ?? "").slice(0, 10_000));
+  const societe = await societeDeLaPublication(client.entreprises, publicationId);
+  if (!societe) return { error: "Cette publication est introuvable. Rechargez la page, puis réessayez." };
+  const r = await gestePlanner(societe, nom, geste, publicationId, (texte ?? "").slice(0, 10_000));
   if (!r.ok) return { error: r.erreur };
   revalidatePath("/espace-client");
   revalidatePath("/espace-client/publications");
+  revalidatePath("/espace-client/blog", "layout");
   return { ok: true };
 }
 
@@ -425,7 +446,9 @@ export async function preparerExempleAction(publicationId: string, type: string,
   if (typeof publicationId !== "string" || typeof type !== "string" || typeof taille !== "number") {
     return { ok: false, erreur: "Fichier refusé." };
   }
-  return preparerExempleCrm(client.prospectId, publicationId, type, taille);
+  const societe = await societeDeLaPublication(client.entreprises, publicationId);
+  if (!societe) return { ok: false, erreur: "Cette publication est introuvable. Rechargez la page, puis réessayez." };
+  return preparerExempleCrm(societe, publicationId, type, taille);
 }
 
 // ===========================================================================
@@ -457,7 +480,7 @@ export async function gesteActiviteAction(saisie: unknown): Promise<{ ok?: boole
   const nom =
     [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || prospect?.raisonSociale || null;
   try {
-    const r = await gesteActiviteClient(client.prospectId, nom, lu.data.activiteId, lu.data.geste);
+    const r = await gesteActiviteClient(client.entreprises, nom, lu.data.activiteId, lu.data.geste);
     if (!r.ok) return { error: r.erreur };
   } catch (erreur) {
     console.error("[espace client : activité]", erreur);
@@ -474,19 +497,23 @@ export async function gesteActiviteAction(saisie: unknown): Promise<{ ok?: boole
 export async function creerDemandeAction(
   type: string,
   message: string,
-  piecesBrutes: unknown = [],
+  piecesBrutes: unknown,
+  entrepriseId: string,
 ): Promise<{ ok?: boolean; error?: string }> {
   const client = await requirePortalClient();
   if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
   if (!(type in TYPES_DEMANDE)) return { error: "Choisissez ce que concerne votre demande." };
   const texte = (message ?? "").trim();
   if (texte.length < 5) return { error: "Décrivez votre demande en quelques mots." };
+  const entreprise = client.entreprises.find((e) => e.id === entrepriseId);
+  if (!entreprise) return { error: SOCIETE_INCONNUE };
+  // Les fichiers sont toujours rangés au dossier du compte, quelle que soit la société choisie.
   const pieces = validerPieces(piecesBrutes, client.prospectId);
 
   // Garde-fou anti-doublon : même texte envoyé deux fois en 2 minutes.
   const recent = await prisma.clientDemande.findFirst({
     where: {
-      prospectId: client.prospectId,
+      prospectId: entreprise.id,
       message: texte.slice(0, 5000),
       createdAt: { gte: new Date(Date.now() - 120_000) },
     },
@@ -496,7 +523,7 @@ export async function creerDemandeAction(
 
   const demande = await prisma.clientDemande.create({
     data: {
-      prospectId: client.prospectId,
+      prospectId: entreprise.id,
       clientAccountId: client.id,
       type,
       message: texte.slice(0, 5000),
@@ -507,7 +534,7 @@ export async function creerDemandeAction(
   try {
     await creerTacheDemande({
       id: demande.id,
-      prospectId: client.prospectId,
+      prospectId: entreprise.id,
       type: type as TypeDemande,
       message: texte,
       pieces,
@@ -519,7 +546,7 @@ export async function creerDemandeAction(
 
   // Alerte interne (push) : commercial de l'entreprise + admins actifs.
   const [prospect, admins] = await Promise.all([
-    prisma.prospect.findUnique({ where: { id: client.prospectId }, select: { assigneAId: true } }),
+    prisma.prospect.findUnique({ where: { id: entreprise.id }, select: { assigneAId: true } }),
     prisma.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true } }),
   ]);
   const destinataires = new Set<string>(admins.map((a) => a.id));
@@ -528,7 +555,7 @@ export async function creerDemandeAction(
     try {
       await sendPushToUser(userId, {
         title: "Nouvelle demande client",
-        body: `${client.raisonSociale} : ${texte.slice(0, 120)}`,
+        body: `${entreprise.nom} : ${texte.slice(0, 120)}`,
         url: "/demandes",
       });
     } catch {

@@ -61,8 +61,8 @@ export interface ActivitesClient {
 }
 
 /** Un accès coupé par l'équipe (lien « Espace client (CRM) » révoqué) coupe aussi l'activité. */
-async function marquesOuvertes(prospectId: string): Promise<MarqueClient[]> {
-  const marques = await marquesDuClient(prospectId);
+export async function marquesOuvertes(entreprises: { id: string }[]): Promise<MarqueClient[]> {
+  const marques = await marquesDuClient(entreprises);
   if (marques.length === 0) return [];
   const liens = await prisma.lienPartage.findMany({
     where: { marqueId: { in: marques.map((m) => m.id) }, libelle: LIBELLE_LIEN_CRM },
@@ -108,10 +108,10 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
 }
 
 export async function chargerActivitesClient(
-  prospectId: string,
+  entreprises: { id: string }[],
   filtres: { marqueId: string | null; vue: "a_traiter" | "tout" },
 ): Promise<ActivitesClient> {
-  const marques = await marquesOuvertes(prospectId);
+  const marques = await marquesOuvertes(entreprises);
   // Une adresse tapée à la main ne peut mener qu'à une marque de CE client.
   const choisies = marques.some((m) => m.id === filtres.marqueId) ? marques.filter((m) => m.id === filtres.marqueId) : marques;
   if (choisies.length === 0) return { marques, activites: [], enPause: [] };
@@ -152,8 +152,8 @@ export type GesteClient =
 type Resultat = { ok: true } | { ok: false; erreur: string };
 const refus = (erreur: string): Resultat => ({ ok: false, erreur });
 
-export async function gesteActiviteClient(prospectId: string, nom: string | null, activiteId: string, geste: GesteClient): Promise<Resultat> {
-  const marques = await marquesOuvertes(prospectId);
+export async function gesteActiviteClient(entreprises: { id: string }[], nom: string | null, activiteId: string, geste: GesteClient): Promise<Resultat> {
+  const marques = await marquesOuvertes(entreprises);
   const ligne = await prisma.activite.findFirst({
     where: { id: activiteId, canal: { actif: true, marqueId: { in: marques.map((m) => m.id) } } },
     include: { canal: { select: { marqueId: true, reseau: true } } },

@@ -8,11 +8,13 @@
 import {
   BarChart3,
   CalendarDays,
+  Check,
   ClipboardList,
   FileSignature,
   LogOut,
   Menu,
   MessagesSquare,
+  Newspaper,
   Receipt,
   ShieldCheck,
   UserRound,
@@ -21,9 +23,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, type ReactNode } from "react";
+import { useRef, useTransition, type ReactNode } from "react";
 
-import { portalLogoutAction } from "@/app/(portail)/espace-client/actions";
+import { choisirEntrepriseAction, portalLogoutAction } from "@/app/(portail)/espace-client/actions";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
 
@@ -31,12 +33,17 @@ const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
   { href: "/espace-client/coordonnees", libelle: "Mes coordonnées", icone: UserRound },
   { href: "/espace-client/demandes", libelle: "Mes demandes", icone: ClipboardList },
   { href: "/espace-client/publications", libelle: "Mes publications", icone: CalendarDays },
+  { href: "/espace-client/blog", libelle: "Mon blog", icone: Newspaper },
   { href: "/espace-client/activite", libelle: "Mon activité", icone: MessagesSquare },
   { href: "/espace-client/statistiques", libelle: "Mes statistiques", icone: BarChart3 },
   { href: "/espace-client/factures", libelle: "Mes factures", icone: Receipt },
   { href: "/espace-client", libelle: "Mon contrat", icone: FileSignature },
   { href: "/espace-client/securite", libelle: "Ma sécurité", icone: ShieldCheck },
 ];
+
+/** La rubrique ouverte ; un article du blog reste dans « Mon blog ». */
+const estIci = (chemin: string, href: string) =>
+  chemin === href || (href !== "/espace-client" && chemin.startsWith(`${href}/`));
 
 /** Rubriques à plusieurs colonnes. */
 const PAGES_LARGES = ["/espace-client/activite", "/espace-client/statistiques"];
@@ -46,6 +53,46 @@ interface Identite {
   email: string;
   /** Aperçu admin : pas de déconnexion. */
   preview: boolean;
+  /** Toutes les sociétés du client. */
+  entreprises: { id: string; nom: string }[];
+  /** Celle qu'il regarde ; null = toutes. */
+  choisie: string | null;
+  /** Il a un planning d'articles : la rubrique « Mon blog » existe. */
+  blog: boolean;
+}
+
+/** Client à plusieurs sociétés : le choix vaut pour toutes les rubriques. */
+function ChoixEntreprise({ client, onChoisi }: { client: Identite; onChoisi?: () => void }) {
+  const [enCours, demarrer] = useTransition();
+  const choix = [{ id: null as string | null, nom: "Toutes mes sociétés" }, ...client.entreprises];
+  return (
+    <div role="group" aria-label="Société affichée" aria-busy={enCours} className="flex flex-col gap-1">
+      {choix.map((c) => {
+        const actif = c.id === client.choisie;
+        return (
+          <button
+            key={c.id ?? "toutes"}
+            type="button"
+            aria-pressed={actif}
+            disabled={enCours}
+            onClick={() =>
+              demarrer(async () => {
+                if (!actif) await choisirEntrepriseAction(c.id);
+                onChoisi?.();
+              })
+            }
+            className={cn(
+              "flex min-h-11 items-center gap-2 rounded-[12px] border px-3 py-2 text-left text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-60",
+              actif ? "border-white/40 bg-navy-600 text-white" : "border-white/10 text-navy-200 hover:bg-navy-600/70 hover:text-white",
+            )}
+          >
+            <span className="min-w-0 flex-1 break-words">{c.nom}</span>
+            {actif && <Check aria-hidden="true" className="size-4 shrink-0 text-coral-400" />}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function MenuEspace({
@@ -61,14 +108,21 @@ function MenuEspace({
 }) {
   return (
     <div className="flex flex-col gap-5 px-3.5 pb-5">
-      <div className="px-3">
-        <p className="text-base leading-snug font-bold break-words text-white">{client.raisonSociale}</p>
-        {client.email && <p className="mt-0.5 text-xs break-all text-navy-300">{client.email}</p>}
-      </div>
+      {client.entreprises.length > 1 ? (
+        <div className="flex flex-col gap-2">
+          <ChoixEntreprise client={client} onChoisi={onNavigate} />
+          {client.email && <p className="px-3 text-xs break-all text-navy-300">{client.email}</p>}
+        </div>
+      ) : (
+        <div className="px-3">
+          <p className="text-base leading-snug font-bold break-words text-white">{client.raisonSociale}</p>
+          {client.email && <p className="mt-0.5 text-xs break-all text-navy-300">{client.email}</p>}
+        </div>
+      )}
       <nav aria-label="Espace client">
         <ul className="flex flex-col gap-1">
-          {RUBRIQUES.map(({ href, libelle, icone: Icone }) => {
-            const actif = chemin === href;
+          {RUBRIQUES.filter((r) => client.blog || r.href !== "/espace-client/blog").map(({ href, libelle, icone: Icone }) => {
+            const actif = estIci(chemin, href);
             return (
               <li key={href}>
                 <Link
@@ -117,8 +171,9 @@ export function PortalShell({
 }) {
   const chemin = usePathname();
   const tiroir = useRef<HTMLDialogElement>(null);
-  const actuelle = RUBRIQUES.find((r) => r.href === chemin)?.libelle ?? "Espace client";
+  const actuelle = RUBRIQUES.find((r) => estIci(chemin, r.href))?.libelle ?? "Espace client";
   const fermer = () => tiroir.current?.close();
+  const societe = client.entreprises.find((e) => e.id === client.choisie)?.nom;
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">
@@ -134,7 +189,10 @@ export function PortalShell({
           Menu
           {aValider}
         </button>
-        <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-navy-200">{actuelle}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-navy-200">
+          {actuelle}
+          {societe && <span className="block truncate text-xs font-normal text-navy-300">{societe}</span>}
+        </span>
       </header>
 
       <dialog

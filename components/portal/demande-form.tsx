@@ -10,6 +10,7 @@ import { upload } from "@vercel/blob/client";
 import { useRef, useState, useTransition } from "react";
 
 import { creerDemandeAction } from "@/app/(portail)/espace-client/actions";
+import { ChoixSociete } from "@/components/portal/choix-societe";
 
 type Piece = { url: string; nom: string; taille: number; type: string };
 
@@ -37,12 +38,17 @@ function nomSur(nom: string): string {
 export function DemandeForm({
   types,
   readOnly,
-  prospectId,
+  dossier,
+  entreprises,
 }: {
   types: { cle: string; libelle: string }[];
   readOnly: boolean;
-  prospectId: string;
+  /** Dossier d'envoi des fichiers, celui du compte. */
+  dossier: string;
+  /** Une seule : la question n'est pas posée. */
+  entreprises: { id: string; nom: string }[];
 }) {
+  const [societe, setSociete] = useState(entreprises.length === 1 ? entreprises[0].id : "");
   const [type, setType] = useState("");
   const [message, setMessage] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
@@ -68,7 +74,7 @@ export function DemandeForm({
       setEnvoiFichiers((n) => n + 1);
       try {
         const blob = await upload(
-          `client-demandes/${prospectId}/${nomSur(f.name)}`,
+          `client-demandes/${dossier}/${nomSur(f.name)}`,
           f,
           {
             access: "public",
@@ -125,12 +131,14 @@ export function DemandeForm({
         e.preventDefault();
         setErreur(null);
         demarrer(async () => {
-          const r = await creerDemandeAction(type, message, pieces);
+          const r = await creerDemandeAction(type, message, pieces, societe);
           if (r.error) setErreur(r.error);
           else setEnvoyee(true);
         });
       }}
     >
+      <ChoixSociete entreprises={entreprises} valeur={societe} onChange={setSociete} disabled={readOnly || enCours} />
+
       <fieldset className="flex flex-col gap-2" disabled={readOnly || enCours}>
         <legend className="mb-1 text-sm font-semibold">
           Votre demande concerne

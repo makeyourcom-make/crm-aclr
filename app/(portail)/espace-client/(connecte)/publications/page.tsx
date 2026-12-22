@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { PublicationCard } from "@/components/portal/publication-card";
 import { prisma } from "@/lib/db";
-import { chargerEspacePlanner, type PublicationEspace } from "@/lib/planner-espace";
+import { chargerEspaces, type PublicationEspace } from "@/lib/planner-espace";
 import { requirePortalClient } from "@/lib/portal-session";
 
 /**
@@ -29,7 +29,7 @@ export default async function PortalPublications({
     select: { contactPrenom: true, contactNom: true },
   });
   const nom = [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || null;
-  const espace = await chargerEspacePlanner(client.prospectId, nom);
+  const espace = await chargerEspaces(client.regardees, nom);
 
   const marques = espace.etat === "ok" ? espace.marques.filter((m) => !m.accesCoupe) : [];
   const plusieurs = marques.length > 1;

@@ -270,15 +270,15 @@ export function versVue(d: Ligne): DemandeVue {
 }
 
 export async function demandesDuClient(
-  prospectId: string,
-): Promise<DemandeVue[]> {
+  prospectIds: string[],
+): Promise<(DemandeVue & { prospectId: string })[]> {
   const rows = await prisma.clientDemande.findMany({
-    where: { prospectId },
+    where: { prospectId: { in: prospectIds } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    select: SELECT,
+    select: { ...SELECT, prospectId: true },
   });
-  return rows.map(versVue);
+  return rows.map((r) => ({ ...versVue(r), prospectId: r.prospectId }));
 }
 
 export async function demandesEquipe(filtre: "ouvertes" | "toutes") {

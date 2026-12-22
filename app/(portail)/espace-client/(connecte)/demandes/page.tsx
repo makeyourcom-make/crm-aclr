@@ -25,7 +25,9 @@ function jour(iso: string): string {
 
 export default async function PortalDemandes() {
   const client = await requirePortalClient();
-  const demandes = await demandesDuClient(client.prospectId);
+  const plusieurs = client.regardees.length > 1;
+  const noms = new Map(client.regardees.map((e) => [e.id, e.nom]));
+  const demandes = await demandesDuClient([...noms.keys()]);
   const types = Object.entries(TYPES_DEMANDE).map(([cle, v]) => ({
     cle,
     libelle: v.libelle,
@@ -42,7 +44,14 @@ export default async function PortalDemandes() {
         </p>
       </div>
 
-      <DemandeForm types={types} readOnly={client.preview} prospectId={client.prospectId} />
+      <DemandeForm
+        // Une autre société choisie dans le menu : le formulaire repart sur elle.
+        key={client.regardees.map((e) => e.id).join("-")}
+        types={types}
+        readOnly={client.preview}
+        dossier={client.prospectId}
+        entreprises={client.regardees}
+      />
 
       <section className="flex flex-col gap-3">
         <h3 className="text-base font-semibold">Suivi</h3>
@@ -58,7 +67,12 @@ export default async function PortalDemandes() {
                 className="flex flex-col gap-2 rounded-[14px] border border-border bg-card p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold">{d.typeLibelle}</span>
+                  <span className="text-sm font-semibold">
+                    {d.typeLibelle}
+                    {plusieurs && (
+                      <span className="font-normal text-muted-foreground"> · {noms.get(d.prospectId)}</span>
+                    )}
+                  </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${TON[d.statut]}`}
                   >

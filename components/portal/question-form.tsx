@@ -3,14 +3,17 @@
 import { useState, useTransition } from "react";
 
 import { sendClientQuestion } from "@/app/(portail)/espace-client/actions";
+import { ChoixSociete } from "@/components/portal/choix-societe";
 
 export function QuestionForm({
-  contractId,
+  entreprises,
   readOnly,
 }: {
-  contractId?: string;
+  /** Une seule : la question n'est pas posée. */
+  entreprises: { id: string; nom: string }[];
   readOnly: boolean;
 }) {
+  const [societe, setSociete] = useState(entreprises.length === 1 ? entreprises[0].id : "");
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +38,7 @@ export function QuestionForm({
         Une demande sur votre contrat, une facture, une modification à apporter ?
         Écrivez-nous, nous vous répondons rapidement.
       </p>
+      <ChoixSociete entreprises={entreprises} valeur={societe} onChange={setSociete} disabled={pending} />
       <textarea
         value={message}
         onChange={(e) => setMessage(e.target.value)}
@@ -49,7 +53,7 @@ export function QuestionForm({
         onClick={() =>
           start(async () => {
             setError(null);
-            const r = await sendClientQuestion(message, contractId);
+            const r = await sendClientQuestion(message, societe);
             if (r.error) setError(r.error);
             else setSent(true);
           })

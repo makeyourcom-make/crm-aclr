@@ -41,10 +41,12 @@ function Field({
 }
 
 export function CoordonneesForm({
+  entrepriseId,
   initial,
   readOnly,
   identifiant,
 }: {
+  entrepriseId: string;
   initial: CoordonneesInput;
   readOnly: boolean;
   /** E-mail de connexion, qui ne change pas ici ; null si l'espace n'est pas ouvert. */
@@ -65,7 +67,7 @@ export function CoordonneesForm({
         setMsg(null);
         setErr(null);
         start(async () => {
-          const r = await updateClientCoordonnees(v);
+          const r = await updateClientCoordonnees(entrepriseId, v);
           if (r.error) setErr(r.error);
           else setMsg("Coordonnées enregistrées.");
         });

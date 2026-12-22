@@ -61,7 +61,7 @@ export async function FicheProduction({
 }) {
   const [prod, demandes] = await Promise.all([
     chargerProductionFiche(prospectId).catch(() => null),
-    demandesDuClient(prospectId).catch(() => []),
+    demandesDuClient([prospectId]).catch(() => []),
   ]);
   if (!prod || !prod.acces) return null;
   const ouvertes = demandes.filter((d) => d.statut === "RECUE" || d.statut === "EN_COURS");

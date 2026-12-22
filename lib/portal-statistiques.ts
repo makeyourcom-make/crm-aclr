@@ -2,8 +2,8 @@
  * Chiffres de « Mes statistiques » (espace client), lus directement dans la base
  * du Planner avec les mêmes fonctions que l'écran « Statistiques » de l'équipe.
  *
- * Cloisonnement : les marques viennent TOUJOURS de `marquesDuClient(prospectId)`,
- * où prospectId est celui de la session du client. Toutes les lectures sont
+ * Cloisonnement : les marques viennent TOUJOURS de `marquesDuClient(entreprises)`,
+ * où les entreprises sont celles de la session du client. Toutes les lectures sont
  * ensuite filtrées sur une seule de ces marques.
  */
 import "server-only";
@@ -33,10 +33,10 @@ export interface MarqueClient {
   nom: string;
 }
 
-/** Les marques du Planner reliées à cette entreprise du CRM. */
-export function marquesDuClient(prospectId: string): Promise<MarqueClient[]> {
+/** Les marques du Planner reliées à ces entreprises du CRM. */
+export function marquesDuClient(entreprises: { id: string }[]): Promise<MarqueClient[]> {
   return prisma.marque.findMany({
-    where: { crmProspectId: prospectId, archive: false },
+    where: { crmProspectId: { in: entreprises.map((e) => e.id) }, archive: false },
     select: { id: true, nom: true },
     orderBy: { nom: "asc" },
   });

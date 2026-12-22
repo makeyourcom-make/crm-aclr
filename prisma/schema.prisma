@@ -2243,6 +2243,18 @@ model ClientAccount {
   @@map("client_accounts")
 }
 
+/// Sociétés d'un même client : elles partagent un seul espace client (contrats,
+/// factures, demandes...). Réglé par l'administrateur seulement, jamais déduit
+/// d'une adresse e-mail que le client peut changer.
+model ClientGroupeEntreprise {
+  prospectId String   @id
+  groupeId   String
+  createdAt  DateTime @default(now())
+
+  @@index([groupeId])
+  @@map("client_groupes_entreprises")
+}
+
 /// Demande de résiliation émise par le client depuis le portail. Ne résilie
 /// RIEN automatiquement : crée une alerte que l'admin traite dans le CRM.
 model ResiliationRequest {

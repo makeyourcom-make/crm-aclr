@@ -61,6 +61,17 @@ export async function chargerEspacePlanner(prospectId: string, nom: string | nul
   }
 }
 
+/** Les publications de plusieurs sociétés d'un même client. Une seule illisible : on le dit, plutôt que d'en cacher une. */
+export async function chargerEspaces(entreprises: { id: string }[], nom: string | null): Promise<EspacePlanner> {
+  const lus = await Promise.all(entreprises.map((e) => chargerEspacePlanner(e.id, nom)));
+  const marques: MarqueEspace[] = [];
+  for (const lu of lus) {
+    if (lu.etat !== "ok") return { etat: "indisponible" };
+    marques.push(...lu.marques);
+  }
+  return { etat: "ok", marques };
+}
+
 export type GestePublication = "approuver" | "modifier" | "commenter";
 
 export async function gestePlanner(

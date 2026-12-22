@@ -17,7 +17,7 @@ export async function GET(
 
   const r = await renderContractById(id);
   if (!r) return new NextResponse("Not found", { status: 404 });
-  if (r.prospectId !== client.prospectId) {
+  if (!client.entreprises.some((e) => e.id === r.prospectId)) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
