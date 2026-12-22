@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { Pastille } from "@/components/portal/pastille";
 import { PublicationCard } from "@/components/portal/publication-card";
-import { prisma } from "@/lib/db";
 import { chargerEspaces, type PublicationEspace } from "@/lib/planner-espace";
 import { requirePortalClient } from "@/lib/portal-session";
 
@@ -29,12 +28,7 @@ export default async function PortalPublications({
   const client = await requirePortalClient();
   const parametres = await searchParams;
   const demande = ONGLETS.find((o) => o.cle === parametres.onglet)?.cle ?? null;
-  const prospect = await prisma.prospect.findUnique({
-    where: { id: client.prospectId },
-    select: { contactPrenom: true, contactNom: true },
-  });
-  const nom = [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || null;
-  const espace = await chargerEspaces(client.regardees, nom);
+  const espace = await chargerEspaces(client.regardees, client.nom);
 
   const toutes =
     espace.etat === "ok"

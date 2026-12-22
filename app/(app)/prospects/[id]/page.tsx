@@ -1,14 +1,12 @@
 import { notFound } from "next/navigation";
 
-import {
-  AdminPortalAccess,
-  type PortalStatus,
-} from "@/components/portal/admin-portal-access";
+import { AdminPortalAccess } from "@/components/portal/admin-portal-access";
 import { FicheProduction } from "@/components/production/fiche-production";
 import { ProspectFicheView } from "@/components/prospects/prospect-fiche-view";
 import { prisma } from "@/lib/db";
 import { entreprisesDuGroupe } from "@/lib/portal-groupe";
 import type { EntrepriseClient } from "@/lib/portal-groupe-regles";
+import { etatPersonne, type PersonneEspace } from "@/lib/portal-personnes";
 import { loadProspectFiche } from "@/lib/queries/prospects-pages";
 import { requireUser } from "@/lib/session";
 
@@ -32,46 +30,30 @@ export default async function ProspectDetailPage({ params }: PageProps) {
   const data = await loadProspectFiche(user, id);
   if (!data) notFound();
 
-  let portal: {
-    status: PortalStatus;
-    email: string | null;
-    autres: EntrepriseClient[];
-    accesPar: { id: string; nom: string; email: string } | null;
-  } | null = null;
+  let portal: { personnes: PersonneEspace[]; autres: EntrepriseClient[]; contact: { nom: string; email: string } } | null = null;
   if (user.role === "ADMIN") {
-    const [acc, prospect, groupe] = await Promise.all([
-      prisma.clientAccount.findUnique({
-        where: { prospectId: id },
-        select: { isActive: true, passwordHash: true, email: true },
-      }),
-      prisma.prospect.findUnique({
-        where: { id },
-        select: { email: true },
-      }),
+    const [prospect, groupe] = await Promise.all([
+      prisma.prospect.findUnique({ where: { id }, select: { email: true, contactPrenom: true, contactNom: true } }),
       entreprisesDuGroupe(id),
     ]);
-    const autres = groupe.filter((e) => e.id !== id);
-    const autreAcces = autres.length
-      ? await prisma.clientAccount.findFirst({
-          where: { prospectId: { in: autres.map((e) => e.id) }, isActive: true },
-          select: { prospectId: true, email: true },
-        })
-      : null;
-    const status: PortalStatus = !acc
-      ? "none"
-      : !acc.isActive
-        ? "disabled"
-        : acc.passwordHash
-          ? "active"
-          : "invited";
+    const comptes = await prisma.clientAccount.findMany({
+      where: { prospectId: { in: groupe.map((e) => e.id) } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, prospectId: true, nom: true, email: true, isActive: true, passwordHash: true, inviteTokenHash: true, lastLoginAt: true },
+    });
     portal = {
-      status,
-      email: acc?.email ?? prospect?.email ?? null,
-      autres,
-      accesPar: autreAcces && {
-        id: autreAcces.prospectId,
-        nom: autres.find((e) => e.id === autreAcces.prospectId)!.nom,
-        email: autreAcces.email,
+      personnes: comptes.map((a) => ({
+        id: a.id,
+        nom: a.nom,
+        email: a.email,
+        etat: etatPersonne(a),
+        derniereConnexion: a.lastLoginAt?.toISOString() ?? null,
+        societe: a.prospectId === id ? null : (groupe.find((e) => e.id === a.prospectId)?.nom ?? null),
+      })),
+      autres: groupe.filter((e) => e.id !== id),
+      contact: {
+        nom: [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim(),
+        email: prospect?.email ?? "",
       },
     };
   }
@@ -92,10 +74,9 @@ export default async function ProspectDetailPage({ params }: PageProps) {
         <div className="mx-auto w-full max-w-5xl px-4 pb-10 md:px-6">
           <AdminPortalAccess
             prospectId={id}
-            status={portal.status}
-            email={portal.email}
+            personnes={portal.personnes}
+            contact={portal.contact}
             autres={portal.autres}
-            accesPar={portal.accesPar}
           />
         </div>
       )}

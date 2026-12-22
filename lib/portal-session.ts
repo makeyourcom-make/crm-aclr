@@ -19,6 +19,9 @@
  * PLUSIEURS SOCIÉTÉS : un client qui en a deux les retrouve dans le même espace
  * (lib/portal-groupe.ts). `entreprises` est tout ce qu'il a le droit de voir,
  * `regardees` ce qu'il a choisi d'afficher (cookie, toujours revérifié).
+ *
+ * PLUSIEURS PERSONNES : chacune a son compte (adresse, mot de passe) sur la même
+ * fiche. `nom` signe ce qu'elle valide, demande ou répond.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -28,6 +31,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { entreprisesDuGroupe } from "@/lib/portal-groupe";
 import { entreprisesRegardees, type EntrepriseClient } from "@/lib/portal-groupe-regles";
+import { etatEspace, etatPersonne } from "@/lib/portal-personnes";
 import { getRealSessionUser } from "@/lib/session";
 
 const COOKIE = "portal_session";
@@ -74,6 +78,8 @@ export interface PortalClient {
   /** Vide en aperçu d'une entreprise dont l'espace n'est pas encore ouvert. */
   id: string;
   email: string;
+  /** La personne connectée, sinon le contact de la fiche. */
+  nom: string | null;
   /** La société du compte : elle seule porte l'identité (contact, dossier des fichiers). */
   prospectId: string;
   raisonSociale: string;
@@ -147,6 +153,12 @@ export function retourSur(retour: string): string {
     : "/prospects";
 }
 
+const SELECT_FICHE = { id: true, email: true, raisonSociale: true, contactPrenom: true, contactNom: true } as const;
+
+function nomDuContact(p: { contactPrenom: string | null; contactNom: string | null }): string | null {
+  return [p.contactPrenom, p.contactNom].filter(Boolean).join(" ").trim() || null;
+}
+
 // ── Résolution ─────────────────────────────────────────────────────────────
 
 async function societes(prospectId: string): Promise<Pick<PortalClient, "entreprises" | "regardees">> {
@@ -160,14 +172,16 @@ async function loadClient(id: string): Promise<PortalClient | null> {
     select: {
       id: true,
       email: true,
+      nom: true,
       isActive: true,
-      prospect: { select: { id: true, raisonSociale: true } },
+      prospect: { select: SELECT_FICHE },
     },
   });
   if (!acc || !acc.isActive) return null;
   return {
     id: acc.id,
     email: acc.email,
+    nom: acc.nom ?? nomDuContact(acc.prospect),
     prospectId: acc.prospect.id,
     raisonSociale: acc.prospect.raisonSociale,
     ...(await societes(acc.prospect.id)),
@@ -178,33 +192,24 @@ async function loadClient(id: string): Promise<PortalClient | null> {
 
 /** Aperçu admin : l'entreprise, que son espace soit ouvert, en attente, coupé ou pas encore créé. */
 async function loadPreview(prospectId: string): Promise<PortalClient | null> {
-  const p = await prisma.prospect.findUnique({
-    where: { id: prospectId },
-    select: {
-      id: true,
-      email: true,
-      raisonSociale: true,
-      clientAccount: { select: { id: true, email: true, isActive: true, passwordHash: true } },
-    },
-  });
+  const p = await prisma.prospect.findUnique({ where: { id: prospectId }, select: SELECT_FICHE });
   if (!p) return null;
   const suite = await societes(p.id);
-  // Un seul accès suffit pour toutes ses sociétés : on montre celui qui est ouvert.
-  const acc =
-    p.clientAccount ??
-    (await prisma.clientAccount.findFirst({
-      where: { prospectId: { in: suite.entreprises.map((e) => e.id) } },
-      orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
-      select: { id: true, email: true, isActive: true, passwordHash: true },
-    }));
+  // Un accès ouvert depuis une de ses sociétés suffit pour toutes.
+  const comptes = await prisma.clientAccount.findMany({
+    where: { prospectId: { in: suite.entreprises.map((e) => e.id) } },
+    orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
+    select: { id: true, email: true, isActive: true, passwordHash: true, inviteTokenHash: true },
+  });
   return {
-    id: acc?.id ?? "",
-    email: acc?.email ?? p.email ?? "",
+    id: comptes[0]?.id ?? "",
+    email: comptes[0]?.email ?? p.email ?? "",
+    nom: nomDuContact(p),
     prospectId: p.id,
     raisonSociale: p.raisonSociale,
     ...suite,
     preview: true,
-    acces: !acc ? "aucun" : !acc.isActive ? "desactive" : acc.passwordHash ? "ouvert" : "invite",
+    acces: etatEspace(comptes.map(etatPersonne)),
   };
 }
 

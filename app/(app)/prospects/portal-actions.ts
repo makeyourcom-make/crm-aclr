@@ -2,8 +2,9 @@
 
 /**
  * Actions ADMIN pour gérer l'accès d'une entreprise à l'espace client.
- * L'admin invite depuis la fiche entreprise ; le client reçoit un e-mail et
- * choisit lui-même son mot de passe (l'admin ne le voit jamais).
+ * L'admin ajoute des personnes depuis la fiche entreprise, puis les invite :
+ * chacune reçoit son e-mail et choisit elle-même son mot de passe (l'admin ne
+ * le voit jamais). Toutes ouvrent le même espace.
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -19,6 +20,7 @@ import {
 import { prisma } from "@/lib/db";
 import { mailInvitation, mailNouveauLien, MODELE_ID } from "@/lib/portal-invitation";
 import { contenuInvitation } from "@/lib/portal-lien";
+import { lirePersonne } from "@/lib/portal-personnes";
 import { entreprisesDuGroupe, reunirEntreprises, sortirDuGroupe } from "@/lib/portal-groupe";
 import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { requireAdmin } from "@/lib/session";
@@ -30,94 +32,100 @@ export interface PortalActionResult {
   error?: string;
 }
 
-/** Invite (ou ré-invite) l'entreprise : (re)génère un lien d'activation + e-mail. */
-export async function inviteClientAccount(
-  prospectId: string,
-): Promise<PortalActionResult> {
+/** Prépare l'accès d'une personne. Aucun mail ne part : l'invitation est un geste à part. */
+export async function ajouterPersonneAction(prospectId: string, nom: string, email: string): Promise<PortalActionResult> {
   const admin = await requireAdmin();
-
-  const prospect = await prisma.prospect.findUnique({
-    where: { id: prospectId },
-    select: { id: true, email: true, raisonSociale: true, mergedIntoId: true },
-  });
+  const lu = lirePersonne(nom, email);
+  if (!lu.ok) return { error: lu.erreur };
+  const prospect = await prisma.prospect.findUnique({ where: { id: prospectId }, select: { mergedIntoId: true } });
   if (!prospect) return { error: "Entreprise introuvable." };
-  if (prospect.mergedIntoId) return { error: "Fiche fusionnée : invitez la fiche maître." };
-  const email = prospect.email?.toLowerCase().trim();
-  if (!email) {
-    return { error: "Renseignez d'abord un e-mail sur la fiche entreprise." };
-  }
-
-  const dejaActif = !!(await prisma.clientAccount.findUnique({ where: { prospectId }, select: { passwordHash: true } }))?.passwordHash;
-  const raw = generateToken();
-  const payload = {
-    email,
-    inviteTokenHash: hashToken(raw),
-    inviteExpiresAt: new Date(Date.now() + INVITE_TTL_MS),
-    isActive: true,
-    invitedById: admin.id,
-  };
-
+  if (prospect.mergedIntoId) return { error: "Fiche fusionnée : ajoute la personne sur la fiche maître." };
+  const pris = await prisma.clientAccount.findUnique({
+    where: { email: lu.email },
+    select: { prospect: { select: { raisonSociale: true } } },
+  });
+  if (pris) return { error: `Cette adresse ouvre déjà l'espace de ${pris.prospect.raisonSociale}.` };
   try {
-    await prisma.clientAccount.upsert({
-      where: { prospectId },
-      create: { prospectId, ...payload },
-      // Ré-invitation : nouveau token, on NE touche PAS au passwordHash existant.
-      update: payload,
+    const cree = await prisma.clientAccount.create({
+      data: { prospectId, nom: lu.nom, email: lu.email, invitedById: admin.id },
+      select: { id: true },
     });
-  } catch {
-    return { error: "Cet e-mail est déjà associé à un autre espace client." };
+    await audit("portal.personne.ajouter", { userId: admin.id, entity: "ClientAccount", entityId: cree.id, metadata: { prospectId } });
+  } catch (erreur) {
+    console.error("[espace client : personne]", erreur);
+    return { error: "La personne n'a pas pu être ajoutée. Réessaie." };
   }
+  await actualiserFiches(prospectId);
+  return { ok: true };
+}
 
-  const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
+/** Envoie à chaque personne SON lien : invitation, ou nouveau lien si son accès est déjà ouvert. */
+export async function inviterPersonnesAction(prospectId: string, ids: string[]): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 20) return { error: "Choisis au moins une personne." };
+  const societes = (await entreprisesDuGroupe(prospectId)).map((e) => e.id);
+  const personnes = await prisma.clientAccount.findMany({
+    where: { id: { in: ids }, prospectId: { in: societes }, isActive: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, nom: true, email: true, passwordHash: true },
+  });
+  if (personnes.length !== new Set(ids).size) return { error: "Une de ces personnes n'a plus d'accès. Recharge la page." };
+
   // Le texte vient du modèle « Invitation à l'espace client » (Templates emails).
-  const modele = await prisma.emailTemplate.findFirst({ where: { id: MODELE_ID, isActive: true }, select: { objet: true, contenu: true } });
-  const mail = dejaActif ? mailNouveauLien(url) : mailInvitation({ ...(await contenuInvitation(prospectId)), url }, modele ?? undefined);
-  const res = await sendMail({
-    from: PORTAL_FROM,
-    fromName: "MakeYourCom",
-    to: email,
-    ...mail,
-  });
-  if (!res.ok) return { error: res.error ?? "Échec de l'envoi de l'e-mail." };
-
-  revalidatePath(`/prospects/${prospectId}`);
+  const [modele, contenu] = await Promise.all([
+    prisma.emailTemplate.findFirst({ where: { id: MODELE_ID, isActive: true }, select: { objet: true, contenu: true } }),
+    contenuInvitation(prospectId),
+  ]);
+  const manques: string[] = [];
+  for (const personne of personnes) {
+    const raw = generateToken();
+    const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
+    const mail = personne.passwordHash ? mailNouveauLien(url) : mailInvitation({ ...contenu, url }, modele ?? undefined);
+    const res = await sendMail({ from: PORTAL_FROM, fromName: "MakeYourCom", to: personne.email, ...mail });
+    if (!res.ok) {
+      console.error("[espace client : invitation]", res.error);
+      manques.push(personne.nom ?? personne.email);
+      continue;
+    }
+    // Le lien ne vaut qu'une fois le mail parti ; le mot de passe existant n'est pas touché.
+    await prisma.clientAccount.update({
+      where: { id: personne.id },
+      data: { inviteTokenHash: hashToken(raw), inviteExpiresAt: new Date(Date.now() + INVITE_TTL_MS), invitedById: admin.id },
+    });
+    await audit("portal.personne.inviter", { userId: admin.id, entity: "ClientAccount", entityId: personne.id, metadata: { prospectId } });
+  }
+  await actualiserFiches(prospectId);
+  if (manques.length) return { error: `Mail non parti pour : ${manques.join(", ")}. Réessaie.` };
   return { ok: true };
 }
 
-/** Désactive l'accès (le client ne peut plus se connecter ; réversible). */
-export async function revokeClientAccess(
-  prospectId: string,
-): Promise<PortalActionResult> {
-  await requireAdmin();
-  const acc = await prisma.clientAccount.findUnique({
-    where: { prospectId },
-    select: { id: true },
-  });
-  if (!acc) return { error: "Aucun accès à désactiver." };
-  await prisma.clientAccount.update({
-    where: { id: acc.id },
-    data: { isActive: false },
-  });
-  revalidatePath(`/prospects/${prospectId}`);
+/** Coupe ou rouvre l'accès d'UNE personne ; les autres ne sont pas touchées. */
+export async function changerAccesPersonneAction(prospectId: string, id: string, actif: boolean): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  const societes = (await entreprisesDuGroupe(prospectId)).map((e) => e.id);
+  const r = await prisma.clientAccount.updateMany({ where: { id, prospectId: { in: societes } }, data: { isActive: actif === true } });
+  if (r.count === 0) return { error: "Cette personne n'est plus dans la liste." };
+  await audit(actif ? "portal.personne.reactiver" : "portal.personne.desactiver", { userId: admin.id, entity: "ClientAccount", entityId: id });
+  await actualiserFiches(prospectId);
   return { ok: true };
 }
 
-/** Réactive un accès précédemment désactivé. */
-export async function reactivateClientAccess(
-  prospectId: string,
-): Promise<PortalActionResult> {
-  await requireAdmin();
-  const acc = await prisma.clientAccount.findUnique({
-    where: { prospectId },
-    select: { id: true },
+/** Retire une personne jamais connectée. Ensuite, on désactive : ses demandes et ses messages restent. */
+export async function retirerPersonneAction(prospectId: string, id: string): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  const societes = (await entreprisesDuGroupe(prospectId)).map((e) => e.id);
+  const r = await prisma.clientAccount.deleteMany({
+    where: { id, prospectId: { in: societes }, passwordHash: null, lastLoginAt: null, messages: { none: {} }, resiliationRequests: { none: {} } },
   });
-  if (!acc) return { error: "Aucun accès à réactiver." };
-  await prisma.clientAccount.update({
-    where: { id: acc.id },
-    data: { isActive: true },
-  });
-  revalidatePath(`/prospects/${prospectId}`);
+  if (r.count === 0) return { error: "Cette personne s'est déjà connectée : désactive plutôt son accès." };
+  await audit("portal.personne.retirer", { userId: admin.id, entity: "ClientAccount", entityId: id, metadata: { prospectId } });
+  await actualiserFiches(prospectId);
   return { ok: true };
+}
+
+/** L'espace est commun à toutes ses sociétés : chaque fiche montre les mêmes personnes. */
+async function actualiserFiches(prospectId: string): Promise<void> {
+  for (const e of await entreprisesDuGroupe(prospectId)) revalidatePath(`/prospects/${e.id}`);
 }
 
 /** Réunit deux sociétés d'un même client dans un seul espace client. */

@@ -871,7 +871,7 @@ model Prospect {
   // supprimer : sans eux la recherche fait un seq scan de ~124k lignes.
 
   // Espace client (portail)
-  clientAccount       ClientAccount?
+  clientAccounts      ClientAccount[]
   demandes            ClientDemande[]
   clientReports       ClientReport[]
   resiliationRequests ResiliationRequest[]
@@ -2206,11 +2206,14 @@ model ClientAccount {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  /// Plusieurs personnes peuvent ouvrir le même espace, chacune avec son accès.
   prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
-  prospectId String   @unique
+  prospectId String
 
   demandes ClientDemande[]
 
+  /// Nom de la personne ; null sur les accès d'avant (le contact de la fiche).
+  nom           String?
   email         String  @unique
   passwordHash  String? // null tant que l'invitation n'est pas activée
   isActive      Boolean @default(true)
@@ -2240,6 +2243,7 @@ model ClientAccount {
   resiliationRequests ResiliationRequest[]
   messages            ClientMessage[]
 
+  @@index([prospectId])
   @@map("client_accounts")
 }
 

@@ -4,139 +4,219 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import {
-  inviteClientAccount,
+  ajouterPersonneAction,
+  changerAccesPersonneAction,
+  inviterPersonnesAction,
   previewClientPortal,
-  reactivateClientAccess,
+  retirerPersonneAction,
   reunirEspacesAction,
-  revokeClientAccess,
   sortirEspaceAction,
   type PortalActionResult,
 } from "@/app/(app)/prospects/portal-actions";
 import { searchProspectsForAttach } from "@/app/(app)/emails/actions";
+import type { EtatPersonne, PersonneEspace } from "@/lib/portal-personnes";
 import type { ProspectSearchHit } from "@/lib/prospect-search";
-
-export type PortalStatus = "none" | "invited" | "active" | "disabled";
 
 const btn =
   "rounded-[10px] px-3 py-2 text-sm font-semibold disabled:opacity-60";
 const btnPrimary = `${btn} bg-foreground text-background`;
 const btnOutline = `${btn} border border-border hover:bg-muted`;
-const btnDanger = `${btn} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`;
+const lienDiscret = "text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-60";
+const champ = "w-full min-w-0 rounded-[10px] border border-border bg-background px-3 py-2 text-sm";
+
+const ETATS: Record<EtatPersonne, { libelle: string; style: string }> = {
+  a_inviter: { libelle: "Pas encore invité(e)", style: "bg-amber-50 text-amber-800" },
+  invitee: { libelle: "Invitation envoyée", style: "bg-muted text-foreground" },
+  active: { libelle: "Accès actif", style: "bg-emerald-50 text-emerald-700" },
+  desactivee: { libelle: "Accès désactivé", style: "bg-red-50 text-red-700" },
+};
 
 export function AdminPortalAccess({
   prospectId,
-  status,
-  email,
+  personnes,
+  contact,
   autres,
-  accesPar,
 }: {
   prospectId: string;
-  status: PortalStatus;
-  email: string | null;
+  /** Tous ceux qui ouvrent cet espace, chacun avec son adresse et son mot de passe. */
+  personnes: PersonneEspace[];
+  /** Le contact de la fiche : proposé pour la première personne. */
+  contact: { nom: string; email: string };
   /** Les autres sociétés du même client, réunies dans cet espace. */
   autres: { id: string; nom: string }[];
-  /** L'accès déjà ouvert depuis une autre de ses sociétés : il suffit pour toutes. */
-  accesPar: { id: string; nom: string; email: string } | null;
 }) {
-  const [msg, setMsg] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-
-  const run = (fn: (id: string) => Promise<PortalActionResult>) =>
-    start(async () => {
-      setMsg(null);
-      const r = await fn(prospectId);
-      setMsg(r.error ?? "✓ Fait.");
-    });
-
-  const label: Record<PortalStatus, string> = {
-    none: "Aucun accès ouvert",
-    invited: "Invitation envoyée — en attente d'activation",
-    active: "Accès actif",
-    disabled: "Accès désactivé",
-  };
+  const [enCours, demarrer] = useTransition();
 
   return (
     <div className="flex flex-col gap-3 rounded-[14px] border border-border p-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">Espace client</h3>
-        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-          {label[status]}
-        </span>
-      </div>
-      {accesPar && status === "none" ? (
-        <p className="text-sm text-muted-foreground">
-          Rien à envoyer ici : l&apos;accès passe par{" "}
-          <Link href={`/prospects/${accesPar.id}`} className="font-medium underline underline-offset-2">
-            {accesPar.nom}
-          </Link>{" "}
-          ({accesPar.email}).
-        </p>
-      ) : email ? (
-        <p className="text-sm text-muted-foreground">
-          Identifiant de connexion : <span className="font-medium">{email}</span>
-        </p>
-      ) : (
-        <p className="text-sm text-amber-700">
-          Renseignez un e-mail sur la fiche pour pouvoir inviter ce client.
-        </p>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={pending}
-          className={btnOutline}
-          onClick={() => start(() => previewClientPortal(prospectId))}
-        >
+        <button type="button" disabled={enCours} className={btnOutline} onClick={() => demarrer(() => previewClientPortal(prospectId))}>
           Voir son espace
         </button>
-        {status === "none" && email && !accesPar && (
-          <button
-            type="button"
-            disabled={pending}
-            className={btnPrimary}
-            onClick={() => run(inviteClientAccount)}
-          >
-            {pending ? "Envoi…" : "Inviter au portail"}
-          </button>
-        )}
-        {(status === "invited" || status === "active") && (
-          <>
-            <button
-              type="button"
-              disabled={pending || !email}
-              className={btnOutline}
-              onClick={() => run(inviteClientAccount)}
-            >
-              {status === "invited" ? "Renvoyer l'invitation" : "Renvoyer un lien d'accès"}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              className={btnDanger}
-              onClick={() => run(revokeClientAccess)}
-            >
-              Désactiver l&apos;accès
-            </button>
-          </>
-        )}
-        {status === "disabled" && (
-          <button
-            type="button"
-            disabled={pending}
-            className={btnOutline}
-            onClick={() => run(reactivateClientAccess)}
-          >
-            Réactiver l&apos;accès
-          </button>
-        )}
       </div>
-
+      <Personnes prospectId={prospectId} personnes={personnes} contact={contact} />
       <Societes prospectId={prospectId} autres={autres} />
-
-      {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
     </div>
   );
+}
+
+/** Les personnes qui ouvrent cet espace. On les prépare d'abord ; l'envoi des mails est toujours confirmé. */
+function Personnes({
+  prospectId,
+  personnes,
+  contact,
+}: {
+  prospectId: string;
+  personnes: PersonneEspace[];
+  contact: { nom: string; email: string };
+}) {
+  const premiere = personnes.length === 0;
+  const [nom, setNom] = useState(premiere ? contact.nom : "");
+  const [email, setEmail] = useState(premiere ? contact.email : "");
+  const [aEnvoyer, setAEnvoyer] = useState<PersonneEspace[] | null>(null);
+  const [message, setMessage] = useState<{ texte: string; erreur: boolean } | null>(null);
+  const [enCours, demarrer] = useTransition();
+  const attente = personnes.filter((p) => p.etat === "a_inviter");
+
+  const lancer = (geste: () => Promise<PortalActionResult>, reussi: string, ensuite?: () => void) =>
+    demarrer(async () => {
+      setMessage(null);
+      const r = await geste();
+      setMessage(r.error ? { texte: r.error, erreur: true } : { texte: reussi, erreur: false });
+      if (!r.error) ensuite?.();
+    });
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-sm font-semibold">Personnes qui ont accès</h4>
+      <p className="text-xs text-muted-foreground">
+        Elles ouvrent toutes le même espace, contrat et factures compris. Chacune a son adresse et son mot de passe.
+      </p>
+
+      {personnes.map((p) => (
+        <div key={p.id} className="flex flex-col gap-2 rounded-[10px] border border-border px-3 py-2.5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="min-w-0 font-medium break-words">
+              {p.nom ?? p.email}
+              {p.societe && <span className="font-normal text-muted-foreground"> · {p.societe}</span>}
+            </span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${ETATS[p.etat].style}`}>{ETATS[p.etat].libelle}</span>
+          </div>
+          {(p.nom || p.derniereConnexion) && (
+            <p className="text-xs break-all text-muted-foreground">
+              {[p.nom && p.email, p.derniereConnexion && `dernière connexion le ${jour(p.derniereConnexion)}`].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {p.etat !== "desactivee" && (
+              <button type="button" disabled={enCours} className={lienDiscret} onClick={() => setAEnvoyer([p])}>
+                {p.etat === "a_inviter" ? "Inviter" : p.etat === "invitee" ? "Renvoyer l'invitation" : "Envoyer un nouveau lien"}
+              </button>
+            )}
+            {p.etat === "active" && (
+              <button
+                type="button"
+                disabled={enCours}
+                className={lienDiscret}
+                onClick={() => lancer(() => changerAccesPersonneAction(prospectId, p.id, false), "Accès désactivé.")}
+              >
+                Désactiver
+              </button>
+            )}
+            {p.etat === "desactivee" && (
+              <button
+                type="button"
+                disabled={enCours}
+                className={lienDiscret}
+                onClick={() => lancer(() => changerAccesPersonneAction(prospectId, p.id, true), "Accès réactivé.")}
+              >
+                Réactiver
+              </button>
+            )}
+            {(p.etat === "a_inviter" || p.etat === "invitee") && (
+              <button
+                type="button"
+                disabled={enCours}
+                className={lienDiscret}
+                onClick={() => lancer(() => retirerPersonneAction(prospectId, p.id), "Personne retirée.", () => setAEnvoyer(null))}
+              >
+                Retirer
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+
+      {aEnvoyer ? (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>
+            {aEnvoyer.length > 1 ? "Un mail différent part tout de suite à chacun :" : "Le mail part tout de suite à :"}{" "}
+            <strong className="break-words">{aEnvoyer.map((p) => p.email).join(", ")}</strong>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={enCours}
+              className={btnPrimary}
+              onClick={() =>
+                lancer(
+                  () => inviterPersonnesAction(prospectId, aEnvoyer.map((p) => p.id)),
+                  aEnvoyer.length > 1 ? "Invitations envoyées." : "Mail envoyé.",
+                  () => setAEnvoyer(null),
+                )
+              }
+            >
+              {enCours ? "Envoi..." : "Oui, envoyer"}
+            </button>
+            <button type="button" disabled={enCours} className={btnOutline} onClick={() => setAEnvoyer(null)}>
+              Annuler
+            </button>
+          </div>
+        </div>
+      ) : (
+        attente.length > 1 && (
+          <button type="button" disabled={enCours} className={`${btnPrimary} self-start`} onClick={() => setAEnvoyer(attente)}>
+            Inviter les {attente.length} personnes
+          </button>
+        )
+      )}
+
+      <form
+        className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          lancer(() => ajouterPersonneAction(prospectId, nom, email), "Personne ajoutée. Aucun mail n'est parti.", () => {
+            setNom("");
+            setEmail("");
+          });
+        }}
+      >
+        <input value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Prénom et nom" aria-label="Prénom et nom" autoComplete="off" className={champ} />
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Adresse e-mail"
+          aria-label="Adresse e-mail"
+          autoComplete="off"
+          className={champ}
+        />
+        <button type="submit" disabled={enCours || !nom.trim() || !email.trim()} className={btnOutline}>
+          Ajouter
+        </button>
+      </form>
+      {message && (
+        <p role={message.erreur ? "alert" : "status"} className={message.erreur ? "text-sm text-red-600" : "text-sm text-muted-foreground"}>
+          {message.texte}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function jour(iso: string): string {
+  return new Date(iso).toLocaleDateString("fr-CH", { timeZone: "Europe/Zurich" });
 }
 
 /** Un client qui a plusieurs sociétés les retrouve toutes dans le même espace. */

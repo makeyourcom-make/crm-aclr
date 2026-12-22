@@ -423,14 +423,7 @@ export async function gestePublicationAction(
   if (geste !== "approuver" && (texte ?? "").trim().length < 2) {
     return { error: "Dites-nous en quelques mots ce qu'il faut changer." };
   }
-  const prospect = await prisma.prospect.findUnique({
-    where: { id: client.prospectId },
-    select: { contactPrenom: true, contactNom: true, raisonSociale: true },
-  });
-  const nom =
-    [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() ||
-    prospect?.raisonSociale ||
-    null;
+  const nom = client.nom ?? client.raisonSociale;
   const societe = await societeDeLaPublication(client.entreprises, publicationId);
   if (!societe) return { error: "Cette publication est introuvable. Rechargez la page, puis réessayez." };
   const r = await gestePlanner(societe, nom, geste, publicationId, (texte ?? "").slice(0, 10_000));
@@ -475,12 +468,7 @@ export async function gesteActiviteAction(saisie: unknown): Promise<{ ok?: boole
   if (client.preview) return { error: "Mode aperçu admin : action désactivée." };
   const lu = SchemaGesteActivite.safeParse(saisie);
   if (!lu.success) return { error: "Demande illisible. Actualisez la page et réessayez." };
-  const prospect = await prisma.prospect.findUnique({
-    where: { id: client.prospectId },
-    select: { contactPrenom: true, contactNom: true, raisonSociale: true },
-  });
-  const nom =
-    [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || prospect?.raisonSociale || null;
+  const nom = client.nom ?? client.raisonSociale;
   try {
     const r = await gesteActiviteClient(client.entreprises, nom, lu.data.activiteId, lu.data.geste);
     if (!r.ok) return { error: r.erreur };
