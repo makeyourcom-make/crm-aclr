@@ -6,7 +6,8 @@
  * - Android : l'installation du navigateur s'ouvre au clic quand il la propose.
  * - iPhone, iPad : Apple ne permet pas de la lancer, on montre les étapes.
  * - Ordinateur : un QR code amène l'espace client sur le téléphone.
- * - Déjà ouvert comme une application : le bouton disparaît.
+ * - Déjà ouvert comme une application sur le téléphone : le bouton disparaît. Sur
+ *   ordinateur il reste, car le QR code sert toujours pour le téléphone.
  */
 import { X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
@@ -41,17 +42,18 @@ const sAbonner = (f: () => void) => {
   return () => void abonnes.delete(f);
 };
 
-const ouverteEnApplication = () =>
-  installee ||
-  window.matchMedia("(display-mode: standalone)").matches ||
-  (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+const dejaSurLeTelephone = () =>
+  appareil() !== "ordinateur" &&
+  (installee ||
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
 
 /** Posé dans la mise en page de l'espace client, connexion comprise, pour ne pas manquer l'invitation. */
 export function EcouteInstallation() {
   return null;
 }
 
-export const useDejaInstallee = () => useSyncExternalStore(sAbonner, ouverteEnApplication, () => false);
+export const useDejaInstallee = () => useSyncExternalStore(sAbonner, dejaSurLeTelephone, () => false);
 
 type Appareil = "iphone" | "android" | "ordinateur";
 

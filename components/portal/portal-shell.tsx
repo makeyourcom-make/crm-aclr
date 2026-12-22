@@ -110,7 +110,8 @@ function MenuEspace({
   onInstaller: () => void;
   onNavigate?: () => void;
 }) {
-  const installee = useDejaInstallee();
+  // En aperçu, l'équipe voit toujours le bouton, même depuis l'application du CRM.
+  const installee = useDejaInstallee() && !client.preview;
   return (
     <div className="flex flex-col gap-5 px-3.5 pb-5">
       {client.entreprises.length > 1 ? (
