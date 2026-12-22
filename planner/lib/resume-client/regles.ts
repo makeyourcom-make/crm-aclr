@@ -41,6 +41,8 @@ export interface DonneesResume {
   /** Fiches Google du client (vide : il n'en a pas). */
   fichesGoogle: { reliee: boolean; luLe: string | null; revueLe: string | null; aValider: number }[] | null;
   plan: { plan: PlanSite | null; sites: number; /** Un site peut-il recevoir les articles (blog réglé ou WordPress relié) ? */ articlesPossibles: boolean; prochainArticle: string | null } | null;
+  /** Travail mensuel sur le site (section 82) ; null : pas de site, ou pas lu. */
+  travailSite: { actif: boolean; relie: boolean; revueLe: string | null; aValider: number; aFaire: number; seul: boolean } | null;
   /** null : les résultats de ce client ne sont pas suivis. */
   resultats: { suivis: boolean; dernierBilan: string | null } | null;
   tendances: { videos: number; derniere: string | null } | null;
@@ -101,8 +103,21 @@ function referencement(d: DonneesResume): PointResume | null {
   const r = d.plan.plan?.referencement;
   if (!r || (!r.motsCles.trim() && !r.zones.trim() && !r.attentes.trim())) return { ...base, etat: "absent", detail: "pas encore rempli" };
   if (!r.motsCles.trim()) return { ...base, etat: "partiel", detail: "mots-clés à remplir" };
-  // Des objectifs écrits ne sont pas un travail : aucun robot n'améliore encore les pages du site chaque mois (section 81).
-  return { ...base, etat: "partiel", detail: `${r.zones.trim() ? "objectifs renseignés" : "zone à remplir"} · pas encore de travail mensuel sur le site` };
+  // Des objectifs écrits ne sont pas un travail : vert seulement quand le site est repris chaque mois ET connecté (section 82).
+  const t = d.travailSite;
+  if (!t?.actif) return { ...base, etat: "partiel", detail: `${r.zones.trim() ? "objectifs renseignés" : "zone à remplir"} · ${t ? "travail mensuel à allumer" : "pas de site relié"}` };
+  const recent = t.revueLe !== null && d.maintenant.getTime() - Date.parse(t.revueLe) < 40 * JOUR;
+  return {
+    ...base,
+    etat: recent && t.relie && !t.aValider && !t.aFaire ? "actif" : "partiel",
+    detail: [
+      t.revueLe ? `site revu le ${d.date(t.revueLe)}` : "première revue du site à venir",
+      ...(t.relie ? [] : ["WordPress à connecter"]),
+      ...(t.aValider ? [`${t.aValider} à valider`] : []),
+      ...(t.aFaire ? [`${t.aFaire} à faire à la main`] : []),
+      ...(!t.aValider && !t.aFaire && t.relie ? [t.seul ? "améliorations automatiques" : "améliorations validées par l'équipe"] : []),
+    ].join(" · "),
+  };
 }
 
 function blog(d: DonneesResume): PointResume | null {
@@ -146,6 +161,7 @@ function phraseDe(points: PointResume[], d: DonneesResume): string {
   if (pub && d.agent) morceaux.push(d.agent.autonome?.actif && !d.agent.autonome.arret ? "propose et publie tout seul" : "propose des publications que l'équipe valide");
   if (actif("avis")) morceaux.push("relève les avis et commentaires");
   if (actif("fiche_google")) morceaux.push("revoit la fiche Google chaque mois");
+  if (d.travailSite?.actif && d.travailSite.revueLe) morceaux.push("analyse le référencement du site chaque mois");
   const b = d.plan?.plan?.blog;
   if (actif("blog") && b) morceaux.push(`prépare ${FREQUENCES.find((f) => f.cle === b.frequence)?.libelle.toLowerCase() ?? "des articles"} pour le blog`);
   if (actif("resultats")) morceaux.push("analyse les résultats");

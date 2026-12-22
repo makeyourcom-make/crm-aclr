@@ -29,6 +29,7 @@ import { SectionInspiration } from "@planner/components/clients/section-inspirat
 import { ResumeClient } from "@planner/components/clients/resume-client";
 import { SectionFicheGoogle } from "@planner/components/clients/section-fiche-google";
 import { SectionPlanSite } from "@planner/components/clients/section-plan-site";
+import { SectionReferencement } from "@planner/components/clients/section-referencement";
 import { SectionReglages } from "@planner/components/clients/section-reglages";
 import { SectionStatistiques } from "@planner/components/clients/section-statistiques";
 import { AvatarMarque } from "@planner/components/commun/avatar-marque";
@@ -58,6 +59,7 @@ import { COOKIE_RETOUR_YOUTUBE, lireRetourYoutube } from "@planner/lib/google/co
 import { formatDate, pluriel } from "@planner/lib/format";
 import { lireFicheMarque } from "@planner/lib/fiche-marque";
 import { planAvecEtats, type PlanVue } from "@planner/lib/plan-site";
+import { referencementDuClient, type ReferencementVue } from "@planner/lib/referencement";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 import type { FicheMarque } from "@planner/lib/fiche-marque/regles";
 import { listerInspiration } from "@planner/lib/inspiration";
@@ -153,6 +155,7 @@ export default async function PageFicheClient({
     planSite,
     matiere,
     ficheGoogle,
+    referencement,
   ] = await Promise.all([
     lireSansBloquer<ContactVue>("contacts", () => listerContacts(acteur, marque.id)),
     admin
@@ -233,6 +236,7 @@ export default async function PageFicheClient({
         : [],
     ),
     lireSansBloquer<FicheGoogleVue>("fiche Google", async () => (canaux.some((c) => c.reseau === "GBP") ? fichesGoogleDuClient(acteur, marque.id) : [])),
+    lireSansBloquer<ReferencementVue>("référencement mensuel", async () => (marque.archive ? [] : referencementDuClient(acteur, marque.id))),
   ]);
   // Fenêtres connectées des réseaux de ce client : elles servent au bouton « Synchroniser ».
   const reseauxDuClient = new Set(canaux.map((c) => c.reseau));
@@ -280,6 +284,7 @@ export default async function PageFicheClient({
   // Contrat, section 68 : ce qui tourne pour ce client, calculé à partir de ses vrais réglages.
   const aujourdhui = utcVersLocal(maintenant, marque.fuseau).slice(0, 10);
   const plan = planSite.erreur ? null : (planSite.lignes[0] ?? null);
+  const siteSuivi = referencement.lignes.find((s) => s.actif) ?? referencement.lignes[0] ?? null;
   const resume = marque.archive
     ? null
     : resumeClient({
@@ -297,6 +302,14 @@ export default async function PageFicheClient({
           sites: plan.sites.length,
           articlesPossibles: plan.sites.some((x) => x.actif && x.blogRegle && (!plan.plan?.blog?.canalId || x.id === plan.plan.blog.canalId)),
           prochainArticle: plan.lignes.filter((l) => !l.publicationId && l.date >= aujourdhui).map((l) => l.date).sort()[0] ?? null,
+        },
+        travailSite: siteSuivi && {
+          actif: siteSuivi.actif,
+          relie: siteSuivi.relie,
+          revueLe: siteSuivi.revueLe,
+          aValider: siteSuivi.modifs.filter((m) => m.statut === "a_valider").length,
+          aFaire: siteSuivi.modifs.filter((m) => m.statut === "validee" || m.statut === "echec").length,
+          seul: siteSuivi.mode === "auto",
         },
         resultats: resultats.erreur ? null : { suivis: resultats.lignes.length > 0, dernierBilan: resultats.lignes[0]?.bilans[0]?.jour ?? null },
         tendances: tendances.erreur || !tendances.lignes[0]
@@ -459,6 +472,7 @@ export default async function PageFicheClient({
                   aujourdhui={cleDuJour(maintenant)}
                   erreurLecture={planSite.erreur}
                 />
+                {(referencement.lignes.length > 0 || referencement.erreur) && <SectionReferencement marqueId={marque.id} sites={referencement.lignes} erreurLecture={referencement.erreur} />}
                 {canaux.some((c) => c.reseau === "GBP") && <SectionFicheGoogle marqueId={marque.id} fiches={ficheGoogle.lignes} erreurLecture={ficheGoogle.erreur} />}
                 <SectionInspiration marqueId={marque.id} comptes={inspiration.lignes} erreurLecture={inspiration.erreur} />
               </div>

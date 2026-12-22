@@ -290,3 +290,17 @@ export async function classement(
   }
   return lues;
 }
+
+export interface LigneRequetePage extends ChiffresRecherche {
+  requete: string;
+  page: string;
+}
+
+/** Les recherches, chacune avec la page du site que Google a montrée (contrat, section 82). */
+export async function requetesParPage(jeton: string, propriete: string, du: string, au: string, requeteur: Requeteur = fetch): Promise<LigneRequetePage[]> {
+  const brutes = await lignes(jeton, propriete, { startDate: du, endDate: au, dimensions: ["query", "page"], type: "web", rowLimit: 5000 }, requeteur);
+  return brutes.flatMap((ligne) => {
+    const [requete, page] = Array.isArray(ligne.keys) ? ligne.keys : [];
+    return typeof requete === "string" && typeof page === "string" ? [{ requete, page, ...chiffres(ligne) }] : [];
+  });
+}

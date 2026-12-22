@@ -111,14 +111,14 @@ function DialogueWordpress({ canal, marqueId, wordpress, onFermer }: { canal: Ca
           <DialogHeader>
             <DialogTitle className="font-display text-lg leading-tight font-extrabold">{`WordPress de ${canal.libelle}`}</DialogTitle>
             <DialogDescription>
-              Les articles programmés ici arrivent dans le blog du site, avec leurs images. Rien d&apos;autre n&apos;est modifié :
-              ni les pages, ni le design, ni la boutique.
+              Les articles programmés ici arrivent dans le blog du site, avec leurs images. Le référencement mensuel, s&apos;il est allumé, améliore des titres Google et des phrases.
+              Jamais le design, les prix ni une page entière.
             </DialogDescription>
           </DialogHeader>
 
           <Encart icone={KeyRound} titre="Créer la clé, une seule fois">
             <ol className="list-decimal space-y-1 pl-4">
-              <li>Dans WordPress, crée de préférence un compte « Make Your Com » avec le rôle « Éditeur », et connecte-toi avec.</li>
+              <li>Dans WordPress, crée de préférence un compte pour l&apos;agence avec le rôle « Éditeur » (« Gestionnaire de boutique » si le site vend des produits), et connecte-toi avec.</li>
               <li>Ouvre la page de la clé ci-dessous et approuve : WordPress affiche un mot de passe de 24 caractères.</li>
               <li>Colle-le ici. Il est essayé tout de suite, puis gardé chiffré.</li>
             </ol>
@@ -135,6 +135,7 @@ function DialogueWordpress({ canal, marqueId, wordpress, onFermer }: { canal: Ca
               Identifiant du compte WordPress
             </label>
             <input id={`${id}-utilisateur`} type="text" value={utilisateur} disabled={enCours} maxLength={200} autoComplete="off" onChange={(e) => setUtilisateur(e.target.value)} className={CLASSE_CHAMP} />
+            <p className={CLASSE_AIDE}>La ligne « Identifiant » dans Comptes, Profil, ou l&apos;adresse e-mail du compte. Pas le nom donné à la clé.</p>
           </div>
 
           <div>

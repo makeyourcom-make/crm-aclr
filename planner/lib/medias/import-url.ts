@@ -167,7 +167,7 @@ export async function adresseVerifiee(url: URL, resoudre: (hote: string) => Prom
 
 // ───────────────────────── Réception ─────────────────────────
 
-function telechargerParDefaut(url: URL, adresse: string): Promise<ReponseTelechargement> {
+export function telechargerParDefaut(url: URL, adresse: string): Promise<ReponseTelechargement> {
   return new Promise((resolve, reject) => {
     const famille = isIP(adresse);
     const requete = https.request(

@@ -23,8 +23,10 @@ import {
   classement,
   ErreurRecherche,
   type FiltrePage,
+  requetesParPage,
   type JourRecherche,
   type LigneClassement,
+  type LigneRequetePage,
 } from "@planner/lib/recherche/api";
 import { seriesRecherche, totauxRecherche, type SeriesRecherche, type TotauxRecherche } from "@planner/lib/recherche/calcul";
 import {
@@ -363,4 +365,25 @@ export async function chargerRechercheArticles(
 /** Les chiffres d'une page dans la table rendue par `chargerRecherchePages`. */
 export function chiffresDeLaPage(table: ReadonlyMap<string, TotauxRecherche>, adresse: string): TotauxRecherche | null {
   return table.get(sansBarre(adresse)) ?? null;
+}
+
+// ───────────────────────── Tout un site, pour le travail mensuel ─────────────────────────
+
+export interface RechercheDuSite {
+  totaux: TotauxRecherche;
+  pages: LigneClassement[];
+  requetes: LigneRequetePage[];
+}
+
+/**
+ * Totaux, pages et recherches d'un site sur une période (contrat, section 82).
+ * L'appelant a vérifié l'accès. Lève les mêmes erreurs que les autres lectures.
+ */
+export async function chargerRechercheDuSite(canalId: string, periode: Periode, requeteur: Requeteur = fetch): Promise<RechercheDuSite> {
+  const [jours, pages, requetes] = await Promise.all([
+    lireJours(canalId, periode, requeteur),
+    lireClassement(canalId, "page", periode, 1000, requeteur),
+    lireChezGoogle(canalId, `requetes-pages|${periode.debut}|${periode.fin}`, (jeton, propriete) => requetesParPage(jeton, propriete, periode.debut, periode.fin, requeteur), requeteur),
+  ]);
+  return { totaux: totauxRecherche(jours), pages, requetes };
 }

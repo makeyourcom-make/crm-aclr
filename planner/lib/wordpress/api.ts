@@ -92,6 +92,8 @@ export class ErreurWordpress extends ErreurMetier {
 function phrase(statut: number, code: string): string {
   if (code === "rest_not_logged_in") return "Le site n'a pas reçu la clé : son hébergeur ou une extension de sécurité la bloque avant WordPress.";
   if (code === "application_passwords_disabled" || code === "application_passwords_disabled_for_user") return "Les mots de passe d'application sont désactivés sur ce site ou pour ce compte.";
+  if (code === "invalid_username" || code === "invalid_email") return "WordPress ne connaît pas cet identifiant. Ce n'est pas le nom donné à la clé ni le nom affiché : c'est la ligne « Identifiant » dans Comptes, Profil. L'adresse e-mail du compte marche aussi.";
+  if (code === "incorrect_password") return "L'identifiant existe, mais cette clé n'est pas la sienne : crée la clé en étant connecté avec ce compte, puis colle-la ici.";
   if (statut === 401) return "WordPress refuse cet identifiant ou cette clé. Vérifie l'identifiant, ou crée une nouvelle clé.";
   if (statut === 403) return "WordPress refuse cette action : le compte n'a pas le bon rôle (il faut « Éditeur »), ou une extension de sécurité la bloque.";
   if (statut === 404) return "WordPress ne répond pas à l'adresse attendue : son interface est peut-être fermée par une extension.";
