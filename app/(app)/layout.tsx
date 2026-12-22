@@ -3,6 +3,7 @@ import { CallInProgressWidget } from "@/components/call/call-in-progress-widget"
 import { CallResultModal } from "@/components/call/call-result-modal";
 import { CallSessionProvider } from "@/components/call/call-session-provider";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
+import { BrouillonsEnAttente } from "@/components/emails/brouillons-en-attente";
 import { CadreProductionSeule } from "@/components/layout/cadre-production";
 import { BottomTabBar } from "@/components/layout/bottom-tab-bar";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -111,6 +112,9 @@ export default async function AppLayout({
         {/* Widget flottant + modale de résultat (gérés par le provider) */}
         <CallInProgressWidget />
         <CallResultModal />
+
+        {/* Mails en cours d'écriture restés sans confirmation du serveur */}
+        <BrouillonsEnAttente userId={user.id} />
 
         <Toaster richColors position="top-right" />
 

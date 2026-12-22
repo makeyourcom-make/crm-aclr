@@ -120,6 +120,8 @@ export function creerEnregistreur<T>({
     existe: () => existe,
     /** Vrai si cet enregistreur a envoyé quelque chose au serveur. */
     aServi: () => aServi,
+    /** Vrai si quelque chose n'est pas encore confirmé par le serveur. */
+    enAttente: aEnregistrer,
     ecrire(contenu: T, estVide: boolean) {
       courant = contenu;
       vide = estVide;

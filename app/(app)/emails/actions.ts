@@ -127,7 +127,15 @@ const SaveDraftSchema = z.object({
    * adresse à moitié tapée sont gardés tels quels, contrôlés à l'envoi.
    */
   auto: z.boolean().optional(),
+  /**
+   * Copie de secours renvoyée par le navigateur : temps écoulé depuis la frappe.
+   * Elle ne remplace pas un brouillon modifié ailleurs entre-temps.
+   */
+  ageMs: z.number().nonnegative().optional(),
 });
+
+/** Un enregistrement arrive quelques secondes après la frappe. */
+const TOLERANCE_COPIE_MS = 30_000;
 
 /** Retire le brouillon d'un mail qui vient de partir. N'annule jamais l'envoi. */
 async function retirerBrouillon(brouillonId: string | undefined, userId: string): Promise<void> {
@@ -1795,7 +1803,8 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
   const parsed = SaveDraftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Formulaire invalide." };
 
-  const { draftId, cle, auto, prospectId, to, replyToEmailId, transfertDe } = parsed.data;
+  const { draftId, cle, auto, prospectId, to, replyToEmailId, transfertDe, ageMs } = parsed.data;
+  if (auto && !draftId && !cle) return { ok: false, error: "Formulaire invalide." };
   let attachments = parsed.data.attachments;
   let objet = (parsed.data.objet ?? "").trim();
   const richHtml = parsed.data.contenuHtml
@@ -1845,6 +1854,7 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
           inReplyTo: true,
           destinataireEmail: true,
           prospectId: true,
+          updatedAt: true,
         },
       })
     : null;
@@ -1853,6 +1863,12 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
     if (existing.userId !== user.id) return { ok: false, error: "Accès refusé." };
     if (existing.statut !== "BROUILLON") {
       return { ok: false, error: "Ce message a déjà été envoyé." };
+    }
+    if (
+      ageMs !== undefined &&
+      existing.updatedAt.getTime() > Date.now() - ageMs + TOLERANCE_COPIE_MS
+    ) {
+      return { ok: false, error: "Ce brouillon a été modifié depuis." };
     }
   }
 
