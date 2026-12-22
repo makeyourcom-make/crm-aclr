@@ -102,7 +102,7 @@ export function ChampExemples({
                 <ImageIcon aria-hidden="true" className="size-4 shrink-0" />
               )}
               <span className="min-w-0 flex-1 truncate">{f.nom}</span>
-              <span role="status" className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              <span role="status" className="shrink-0 py-2 pr-2 text-xs text-muted-foreground tabular-nums">
                 {f.adresse === null ? (f.part > 0 ? `${Math.round(f.part * 100)} %` : "Préparation…") : "Joint"}
               </span>
               {f.adresse !== null && (

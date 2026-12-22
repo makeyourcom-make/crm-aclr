@@ -19,7 +19,7 @@ export function ListeExemples({ exemples }: { exemples: readonly string[] }) {
             ) : genre === "image" ? (
               <a href={adresse} target="_blank" rel="noopener noreferrer" title="Ouvrir l'image" className="block">
                 {/* eslint-disable-next-line @next/next/no-img-element -- fichier du stockage, déjà léger */}
-                <img src={adresse} alt="Image d'exemple" loading="lazy" className="h-24 w-auto max-w-full rounded-[10px] border border-border object-cover" />
+                <img src={adresse} alt="Image d'exemple" loading="lazy" className="size-28 rounded-[10px] border border-border object-cover" />
               </a>
             ) : (
               <a href={adresse} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[10px] border border-border bg-card px-3 text-[13px] font-bold text-foreground hover:bg-muted">
