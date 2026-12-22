@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Check,
   ClipboardList,
+  Download,
   FileSignature,
   LogOut,
   Menu,
@@ -23,10 +24,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useTransition, type ReactNode } from "react";
+import { Fragment, useRef, useTransition, type ReactNode } from "react";
 
 import { choisirEntrepriseAction, portalLogoutAction } from "@/app/(portail)/espace-client/actions";
 import { Logo } from "@/components/brand/logo";
+import { FenetreInstallation, lancerInstallation, useDejaInstallee } from "@/components/portal/installer-application";
 import { cn } from "@/lib/utils";
 
 const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
@@ -99,13 +101,16 @@ function MenuEspace({
   client,
   chemin,
   aValider,
+  onInstaller,
   onNavigate,
 }: {
   client: Identite;
   chemin: string;
   aValider: ReactNode;
+  onInstaller: () => void;
   onNavigate?: () => void;
 }) {
+  const installee = useDejaInstallee();
   return (
     <div className="flex flex-col gap-5 px-3.5 pb-5">
       {client.entreprises.length > 1 ? (
@@ -124,22 +129,37 @@ function MenuEspace({
           {RUBRIQUES.filter((r) => client.blog || r.href !== "/espace-client/blog").map(({ href, libelle, icone: Icone }) => {
             const actif = estIci(chemin, href);
             return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  onClick={onNavigate}
-                  aria-current={actif ? "page" : undefined}
-                  className={cn(
-                    "flex h-11 items-center gap-3 rounded-[12px] px-3 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/70",
-                    actif ? "bg-navy-600 text-white" : "text-navy-200 hover:bg-navy-600/70 hover:text-white",
-                  )}
-                >
-                  <Icone aria-hidden="true" className={cn("size-[18px] shrink-0", actif ? "text-coral-400" : "text-navy-300")} />
-                  <span className="flex-1">{libelle}</span>
-                  {href === "/espace-client/publications" && aValider}
-                  {actif && <span aria-hidden="true" className="h-[18px] w-1 shrink-0 rounded-full bg-coral-400" />}
-                </Link>
-              </li>
+              <Fragment key={href}>
+                {href === "/espace-client/securite" && !installee && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={onInstaller}
+                      aria-haspopup="dialog"
+                      className="flex h-11 w-full items-center gap-3 rounded-[12px] px-3 text-left text-sm font-semibold text-navy-200 transition-colors outline-none hover:bg-navy-600/70 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <Download aria-hidden="true" className="size-[18px] shrink-0 text-navy-300" />
+                      Télécharger l&apos;application
+                    </button>
+                  </li>
+                )}
+                <li>
+                  <Link
+                    href={href}
+                    onClick={onNavigate}
+                    aria-current={actif ? "page" : undefined}
+                    className={cn(
+                      "flex h-11 items-center gap-3 rounded-[12px] px-3 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/70",
+                      actif ? "bg-navy-600 text-white" : "text-navy-200 hover:bg-navy-600/70 hover:text-white",
+                    )}
+                  >
+                    <Icone aria-hidden="true" className={cn("size-[18px] shrink-0", actif ? "text-coral-400" : "text-navy-300")} />
+                    <span className="flex-1">{libelle}</span>
+                    {href === "/espace-client/publications" && aValider}
+                    {actif && <span aria-hidden="true" className="h-[18px] w-1 shrink-0 rounded-full bg-coral-400" />}
+                  </Link>
+                </li>
+              </Fragment>
             );
           })}
         </ul>
@@ -173,6 +193,11 @@ export function PortalShell({
   const tiroir = useRef<HTMLDialogElement>(null);
   const actuelle = RUBRIQUES.find((r) => estIci(chemin, r.href))?.libelle ?? "Espace client";
   const fermer = () => tiroir.current?.close();
+  const fenetreInstallation = useRef<HTMLDialogElement>(null);
+  const installer = () => {
+    fermer();
+    lancerInstallation(fenetreInstallation, client.preview);
+  };
   const societe = client.entreprises.find((e) => e.id === client.choisie)?.nom;
 
   return (
@@ -214,7 +239,7 @@ export function PortalShell({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <MenuEspace client={client} chemin={chemin} aValider={aValider} onNavigate={fermer} />
+        <MenuEspace client={client} chemin={chemin} aValider={aValider} onInstaller={installer} onNavigate={fermer} />
       </dialog>
 
       {/* Ordinateur : menu à gauche */}
@@ -223,9 +248,11 @@ export function PortalShell({
           <div className="px-6 pt-6 pb-5">
             <Logo variant="wordmark" tone="dark" size={38} />
           </div>
-          <MenuEspace client={client} chemin={chemin} aValider={aValider} />
+          <MenuEspace client={client} chemin={chemin} aValider={aValider} onInstaller={installer} />
         </div>
       </aside>
+
+      <FenetreInstallation ref={fenetreInstallation} preview={client.preview} />
 
       <main className="min-w-0 flex-1">
         <div className={cn("w-full px-4 py-6 md:px-10 md:py-10", PAGES_LARGES.includes(chemin) ? "max-w-6xl" : "max-w-4xl")}>{children}</div>

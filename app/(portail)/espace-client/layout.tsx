@@ -1,11 +1,16 @@
 import type { ReactNode } from "react";
 
 import { stopClientPortalPreview } from "@/app/(app)/prospects/portal-actions";
+import { EcouteInstallation } from "@/components/portal/installer-application";
 import { getPortalClient } from "@/lib/portal-session";
 
 export const metadata = {
   title: "Espace client - MakeYourCom",
   robots: { index: false, follow: false },
+  applicationName: "Espace client Make Your Com",
+  // L'icône posée sur le téléphone ouvre l'espace client, pas le CRM.
+  manifest: "/espace-client/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "MakeYourCom", statusBarStyle: "black" as const },
 };
 
 /** Précision du bandeau quand le client ne peut pas encore (ou plus) se connecter. */
@@ -25,6 +30,7 @@ export default async function PortalLayout({
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <EcouteInstallation />
       {client?.preview && (
         <div className="bg-amber-500 text-amber-950">
           <div className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
