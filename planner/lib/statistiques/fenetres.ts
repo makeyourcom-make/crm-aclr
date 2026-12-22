@@ -24,6 +24,7 @@ import { prisma } from "@planner/lib/db";
 import { rangerFicheBing } from "@planner/lib/bing-places/releve";
 import { lireFicheBing } from "@planner/lib/bing-places/stockage";
 import { ErreurMetier } from "@planner/lib/erreurs";
+import { lireEtablissements } from "@planner/lib/fiches-google/chrome";
 import { rangerMomentsTikTok } from "@planner/lib/moments";
 import { whereMarques, type Acteur } from "@planner/lib/permissions";
 import { etatPoste, rendreResultat, VERSION_POSTE_STATISTIQUES, type ChargeStatistiques, type SaisieResultat } from "@planner/lib/poste";
@@ -267,6 +268,15 @@ async function ficheGoogle(acteur: Acteur, vise: { marqueId: string; canalId: st
 }
 
 /**
+ * Le nom de l'établissement, celui que Bing Places reprend de Google. Le nom du
+ * canal (souvent « Fiche Google ») ne permet pas de le retrouver chez Bing.
+ */
+async function nomChezGoogle(canal: { libelle: string; identifiantExterne: string | null }): Promise<string> {
+  const liste = canal.identifiantExterne ? await lireEtablissements() : null;
+  return liste?.fiches.find((f) => f.id === canal.identifiantExterne)?.nom ?? canal.libelle;
+}
+
+/**
  * Bouton « Synchroniser » d'une fiche (onglet Canaux, contrat section 31 bis). Le
  * canal n'a pas besoin d'être rattaché à une fenêtre : la fenêtre « Fiche Google »
  * est connectée au compte Bing Places de l'agence, qui contient toutes les fiches.
@@ -296,7 +306,7 @@ export async function demanderFicheBing(
     return {
       demandee: false,
       message:
-        "Bing Places se lit dans la fenêtre « Fiche Google », et elle n'est pas ouverte. Ouvre-la, connecte-toi à Bing Places avec ton compte Microsoft, laisse-la ouverte, puis clique de nouveau sur « Synchroniser ».",
+        "Bing Places se lit dans une fenêtre à part, « Fiche Google », et elle n'est pas ouverte (ton Chrome habituel ne compte pas). Ouvre-la, connecte-toi à Bing Places avec ton compte Microsoft, laisse-la ouverte, puis clique de nouveau sur « Synchroniser ».",
     };
   }
 
@@ -323,7 +333,7 @@ export async function demanderFicheBing(
 
   const charge: ChargeStatistiques = {
     canalId: canal.id,
-    compte: { libelle: canal.libelle, identifiant: canal.identifiantExterne, url: canal.urlPublique, sousType: canal.sousType },
+    compte: { libelle: await nomChezGoogle(canal), identifiant: canal.identifiantExterne, url: canal.urlPublique, sousType: canal.sousType },
   };
   await prisma.travailPoste.create({
     data: {

@@ -25,7 +25,7 @@ export function WordpressSite({ canal, marqueId, wordpress }: { canal: CanalFich
   const [ouvert, setOuvert] = useState(false);
   const [test, demarrer] = useTransition();
   const relie = wordpress.etat === "RELIE";
-  const arrivee = ARRIVEES.find((a) => a.cle === wordpress.arrivee)?.libelle.toLowerCase();
+  const arrivee = wordpress.arrivee === "publie" ? "en ligne directement" : "en brouillon dans WordPress";
 
   function tester() {
     demarrer(async () => {
