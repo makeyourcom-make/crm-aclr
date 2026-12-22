@@ -1,11 +1,10 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { AdsDuMois, EnLecture, SiteDuMois, StatistiquesGroupe, StatistiquesMarque } from "@/components/portal/statistiques-marque";
+import { Pastille } from "@/components/portal/pastille";
 import { requirePortalClient } from "@/lib/portal-session";
 import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
 import { derniersMois, libelleMois, moisParDefaut, periodeDuMois } from "@/lib/portal-stats";
-import { cn } from "@/lib/utils";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 
 const BASE = "/espace-client/statistiques";
@@ -122,21 +121,6 @@ export default async function PortalStatistiques({
         </>
       )}
     </div>
-  );
-}
-
-function Pastille({ href, actif, children }: { href: string; actif: boolean; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-current={actif ? "true" : undefined}
-      className={cn(
-        "inline-flex min-h-9 items-center rounded-full px-3.5 text-[13px] font-semibold outline-none focus-visible:ring-4 focus-visible:ring-navy-100",
-        actif ? "bg-foreground text-background" : "border border-border bg-card hover:bg-muted",
-      )}
-    >
-      {children}
-    </Link>
   );
 }
 

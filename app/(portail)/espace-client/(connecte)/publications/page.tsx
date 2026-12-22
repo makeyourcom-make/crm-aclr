@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Pastille } from "@/components/portal/pastille";
 import { PublicationCard } from "@/components/portal/publication-card";
 import { prisma } from "@/lib/db";
 import { chargerEspaces, type PublicationEspace } from "@/lib/planner-espace";
@@ -9,6 +10,7 @@ import { requirePortalClient } from "@/lib/portal-session";
  * Espace client - « Mes publications » : ce que l'équipe a préparé pour les
  * réseaux du client, lu dans le MYC Planner. Le client valide ou demande une
  * correction ; il voit aussi ce qui est programmé et ce qui est déjà paru.
+ * Plusieurs entités : tout le groupe, ou une seule.
  */
 const ONGLETS = [
   { cle: "a-valider", libelle: "À valider" },
@@ -17,13 +19,16 @@ const ONGLETS = [
 ] as const;
 type Onglet = (typeof ONGLETS)[number]["cle"];
 
+const BASE = "/espace-client/publications";
+
 export default async function PortalPublications({
   searchParams,
 }: {
-  searchParams: Promise<{ onglet?: string | string[] }>;
+  searchParams: Promise<{ onglet?: string | string[]; marque?: string | string[] }>;
 }) {
   const client = await requirePortalClient();
-  const demande = (await searchParams).onglet;
+  const parametres = await searchParams;
+  const demande = ONGLETS.find((o) => o.cle === parametres.onglet)?.cle ?? null;
   const prospect = await prisma.prospect.findUnique({
     where: { id: client.prospectId },
     select: { contactPrenom: true, contactNom: true },
@@ -31,10 +36,15 @@ export default async function PortalPublications({
   const nom = [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() || null;
   const espace = await chargerEspaces(client.regardees, nom);
 
-  const marques = espace.etat === "ok" ? espace.marques.filter((m) => !m.accesCoupe) : [];
+  const toutes =
+    espace.etat === "ok"
+      ? espace.marques.filter((m) => !m.accesCoupe).sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
+      : [];
+  const marque = toutes.find((m) => m.id === parametres.marque) ?? null;
+  const marques = marque ? [marque] : toutes;
   const plusieurs = marques.length > 1;
   const avecMarque = <T extends PublicationEspace>(liste: (m: (typeof marques)[number]) => T[]) =>
-    marques.flatMap((m) => liste(m).map((p) => ({ p, marque: m.nom })));
+    marques.flatMap((m) => liste(m).map((p) => ({ p, nomMarque: m.nom })));
 
   const aValider = avecMarque((m) => m.aValider);
   const programmees = avecMarque((m) => m.programmees).sort((a, b) =>
@@ -46,9 +56,16 @@ export default async function PortalPublications({
   const listes: Record<Onglet, typeof aValider> = { "a-valider": aValider, programmees, parues };
 
   const parDefaut: Onglet = aValider.length > 0 ? "a-valider" : "programmees";
-  const onglet: Onglet = ONGLETS.some((o) => o.cle === demande) ? (demande as Onglet) : parDefaut;
+  const onglet: Onglet = demande ?? parDefaut;
   const liste = listes[onglet];
   const tacite = marques.find((m) => m.validationTaciteHeures !== null)?.validationTaciteHeures ?? null;
+  const adresse = (o: Onglet | null, marqueId: string | null) => {
+    const p = new URLSearchParams();
+    if (o) p.set("onglet", o);
+    if (marqueId) p.set("marque", marqueId);
+    const suite = p.toString();
+    return suite ? `${BASE}?${suite}` : BASE;
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,6 +89,19 @@ export default async function PortalPublications({
         </p>
       )}
 
+      {toutes.length > 1 && (
+        <nav aria-label="Choisir l'entité" className="flex flex-wrap gap-2">
+          <Pastille href={adresse(demande, null)} actif={!marque}>
+            Tout le groupe
+          </Pastille>
+          {toutes.map((m) => (
+            <Pastille key={m.id} href={adresse(demande, m.id)} actif={m.id === marque?.id} nombre={m.aValider.length}>
+              {m.nom}
+            </Pastille>
+          ))}
+        </nav>
+      )}
+
       {marques.length > 0 && (
         <>
           <nav aria-label="Publications" className="grid grid-cols-3 gap-1 rounded-[12px] bg-muted p-1 text-sm">
@@ -81,7 +111,7 @@ export default async function PortalPublications({
               return (
                 <Link
                   key={o.cle}
-                  href={`/espace-client/publications?onglet=${o.cle}`}
+                  href={adresse(o.cle, marque?.id ?? null)}
                   aria-current={actif ? "page" : undefined}
                   className={
                     actif
@@ -116,9 +146,9 @@ export default async function PortalPublications({
             </p>
           ) : (
             <div className="flex flex-col gap-4">
-              {liste.map(({ p, marque }) => (
+              {liste.map(({ p, nomMarque }) => (
                 <div key={p.id} className="flex flex-col gap-1.5">
-                  {plusieurs && <span className="text-xs font-semibold text-muted-foreground">{marque}</span>}
+                  {plusieurs && <span className="text-xs font-semibold text-muted-foreground">{nomMarque}</span>}
                   <PublicationCard
                     p={p}
                     mode={onglet === "a-valider" ? "a-valider" : onglet === "programmees" ? "programmee" : "parue"}
