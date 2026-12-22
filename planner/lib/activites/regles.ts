@@ -214,3 +214,8 @@ export interface CompteSuivi {
   /** Gestes en attente du prochain passage. */
   enAttente: number;
 }
+
+/** « Suivre en retour automatiquement » se propose : le compte peut être lu, est suivi, et sait s'abonner. */
+export function suiviEnRetourReglable(compte: Pick<CompteSuivi, "pret" | "sansSuiviEnRetour" | "suivi">): boolean {
+  return compte.pret && compte.suivi.actif && !compte.sansSuiviEnRetour;
+}

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { ListeActivites } from "@planner/components/activites/liste";
+import { SuiviEnRetour } from "@planner/components/activites/suivi-en-retour";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
 import { EntetePage } from "@planner/components/commun/entete-page";
@@ -64,6 +65,8 @@ export default async function PageActivites({ searchParams }: { searchParams: Pa
           </details>
           </Encart>
         )}
+
+        <SuiviEnRetour comptes={canalId ? comptes.filter((c) => c.canalId === canalId) : comptes} />
 
         <CarteSection
           titre={tout ? "Toutes les activités" : "À traiter"}

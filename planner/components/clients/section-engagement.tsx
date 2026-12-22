@@ -12,6 +12,7 @@ import { MessagesSquare } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { ListeActivites } from "@planner/components/activites/liste";
+import { SuiviEnRetour } from "@planner/components/activites/suivi-en-retour";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
 import { EtatVide } from "@planner/components/commun/etat-vide";
@@ -89,6 +90,8 @@ export function SectionEngagement({
           </details>
         </Encart>
       )}
+
+      <SuiviEnRetour comptes={suivables.map((c) => c.suivi!)} />
 
       <CarteSection
         titre={tout ? "Toutes les activités" : "À traiter"}
