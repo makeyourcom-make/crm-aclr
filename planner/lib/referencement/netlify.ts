@@ -121,7 +121,7 @@ async function ouvrir(acces: AccesNetlify, adresse: string, outils: Outils) {
   const site = await lireEnLigne(acces, outils);
   const fichier = fichierDeLaPage(site.fichiers, adresse);
   if (!fichier) throw new ErreurMetier("Cette page n'est pas un fichier du site. Si c'est un article du blog, il se change ici, dans la Production.");
-  return { site, fichier, html: await lireFichier(site, fichier, outils) };
+  return { site, fichier, html: await lireFichier(acces, site, fichier, outils) };
 }
 
 const chemin = (adresse: string) => new URL(adresse).pathname;

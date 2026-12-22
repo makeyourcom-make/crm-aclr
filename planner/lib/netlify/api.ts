@@ -171,13 +171,30 @@ async function lirePublic(adresse: string, transport: Transport): Promise<Repons
   return envoyer({ methode: "GET", url: new URL(adresse), enTetes: { Accept: "text/html,*/*" } }, transport);
 }
 
-/** Le contenu exact d'un fichier en ligne ; refusé s'il ne correspond pas à son empreinte. */
-export async function lireFichier(site: EnLigne, fichier: string, outils: Outils = {}): Promise<string> {
-  const vu = await lirePublic(site.adresseVersion + adressePropre(fichier), outils.transport ?? transportReel);
+const estLeFichier = (corps: string, sha: string) => empreinte(Buffer.from(corps, "utf8")) === sha;
+
+/**
+ * Le contenu exact d'un fichier en ligne ; refusé s'il ne correspond pas à son empreinte.
+ * Une page qui porte un formulaire Netlify se montre sans sa marque (`data-netlify`) : la
+ * recopier telle qu'affichée éteindrait la réception. On demande alors le fichier d'origine.
+ */
+export async function lireFichier(acces: AccesNetlify, site: EnLigne, fichier: string, outils: Outils = {}): Promise<string> {
+  const transport = outils.transport ?? transportReel;
+  const vu = await lirePublic(site.adresseVersion + adressePropre(fichier), transport);
   if (vu.statut !== 200) throw new ErreurNetlify("La page n'a pas pu être lue chez Netlify : réessaie dans un moment.", 502);
-  if (empreinte(Buffer.from(vu.corps, "utf8")) !== site.fichiers[fichier]) throw new ErreurMetier("Netlify transforme cette page avant de la montrer : elle se modifie dans son code.");
-  return vu.corps;
+  if (estLeFichier(vu.corps, site.fichiers[fichier])) return vu.corps;
+  const brut = "application/vnd.bitballoon.v1.raw";
+  const origine = await envoyer(
+    { methode: "GET", url: new URL(`${API}sites/${acces.siteId}/files${encodeURI(fichier)}`), enTetes: { Authorization: `Bearer ${acces.cle}`, "Content-Type": brut, Accept: brut } },
+    transport,
+  );
+  if (origine.statut !== 200 || !estLeFichier(origine.corps, site.fichiers[fichier])) throw new ErreurMetier("Netlify transforme cette page avant de la montrer : elle se modifie dans son code.");
+  return origine.corps;
 }
+
+const FORMULAIRE_NETLIFY = /<form\b[^>]*\b(?:data-)?netlify\b[^>]*>/gi;
+/** Une page sans ce que Netlify réécrit dans ses formulaires : la balise « form » et le champ « form-name ». */
+const sansMarque = (html: string) => html.replace(/<form\b[^>]*>/gi, "<form>").replace(/<input\b[^>]*\bname=["']?form-name\b[^>]*>\s*/gi, "");
 
 const ESSAIS = 25;
 
@@ -200,32 +217,39 @@ async function creerVersion(acces: AccesNetlify, fichiers: Record<string, string
 }
 
 /** Pages comparées entre le site et sa copie : l'accueil et quelques autres, pour voir qu'aucune n'a bougé. */
-async function controlerCopie(site: EnLigne, copie: string, fichiers: Record<string, string>, outils: Outils): Promise<void> {
+async function controlerCopie(site: EnLigne, copie: string, changee: string | null, outils: Outils): Promise<void> {
   const transport = outils.transport ?? transportReel;
-  const pages = Object.keys(fichiers).filter((f) => f.endsWith("/index.html")).sort((a, b) => a.length - b.length).slice(0, 6);
-  const vues = await Promise.all(pages.map((f) => lirePublic(copie + adressePropre(f), transport)));
-  pages.forEach((f, i) => {
-    if (vues[i].statut !== 200 || empreinte(Buffer.from(vues[i].corps, "utf8")) !== fichiers[f]) throw new ErreurMetier("La copie de contrôle n'est pas identique au site : rien n'a été mis en ligne.");
-  });
+  const pages = Object.keys(site.fichiers).filter((f) => f.endsWith("/index.html") && f !== changee).sort((a, b) => a.length - b.length).slice(0, 6);
+  await Promise.all(
+    pages.map(async (f) => {
+      const vue = await lirePublic(copie + adressePropre(f), transport);
+      if (vue.statut === 200 && estLeFichier(vue.corps, site.fichiers[f])) return;
+      // Netlify réécrit cette page (un formulaire) : elle doit se montrer comme sur le site en ligne.
+      const enLigne = await lirePublic(site.adresseVersion + adressePropre(f), transport);
+      if (vue.statut !== 200 || enLigne.statut !== 200 || vue.corps !== enLigne.corps) throw new ErreurMetier("La copie de contrôle n'est pas identique au site : rien n'a été mis en ligne.");
+    }),
+  );
 }
 
 /** Essai complet sans rien publier : la copie invisible doit être identique au site. */
 export async function essayerCopie(acces: AccesNetlify, outils: Outils = {}): Promise<{ nom: string }> {
   const site = await lireEnLigne(acces, outils);
   const copie = await creerVersion(acces, site.fichiers, true, "Make Your Com : essai de connexion, copie invisible", null, outils);
-  await controlerCopie(site, copie.deploy_ssl_url, site.fichiers, outils);
+  await controlerCopie(site, copie.deploy_ssl_url, null, outils);
   return { nom: site.nom };
 }
 
 /** Met en ligne une seule page changée. Tout le reste du site garde ses fichiers. */
 export async function publierPage(acces: AccesNetlify, site: EnLigne, fichier: string, html: string, titre: string, outils: Outils = {}): Promise<void> {
   const contenu = Buffer.from(html, "utf8");
+  const formulaires = html.match(FORMULAIRE_NETLIFY)?.length ?? 0;
   const fichiers = { ...site.fichiers, [fichier]: empreinte(contenu) };
   const nouveau = { fichier, contenu };
   const copie = await creerVersion(acces, fichiers, true, `${titre} (copie de contrôle)`, nouveau, outils);
-  await controlerCopie(site, copie.deploy_ssl_url, fichiers, outils);
+  await controlerCopie(site, copie.deploy_ssl_url, fichier, outils);
   const vue = await lirePublic(copie.deploy_ssl_url + adressePropre(fichier), outils.transport ?? transportReel);
-  if (vue.statut !== 200 || empreinte(Buffer.from(vue.corps, "utf8")) !== fichiers[fichier]) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
+  const conforme = estLeFichier(vue.corps, fichiers[fichier]) || (formulaires > 0 && sansMarque(vue.corps) === sansMarque(html));
+  if (vue.statut !== 200 || !conforme) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
   // Quelqu'un a mis le site à jour entre-temps : ne rien écraser.
   if ((await lireEnLigne(acces, outils)).versionId !== site.versionId) throw new ErreurNetlify("Le site vient d'être mis à jour par ailleurs : réessaie.", 409);
   const version = await creerVersion(acces, fichiers, false, titre, nouveau, outils);

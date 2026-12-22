@@ -4,7 +4,7 @@
  * l'agent et ce qui manque. Tout est calculé à partir des vrais réglages : rien
  * n'est écrit à la main, et rien n'est promis qui ne tourne pas. Équipe seulement.
  */
-import { FREQUENCES, type PlanSite } from "@planner/lib/plan-site/regles";
+import { FREQUENCES, type EtatLigne, type PlanSite } from "@planner/lib/plan-site/regles";
 
 export type EtatPoint = "actif" | "partiel" | "absent";
 /** L'onglet de la fiche client où se règle le point. */
@@ -40,7 +40,7 @@ export interface DonneesResume {
   suivis: { pret: boolean; actif: boolean; passagesParJour: number; reponsesProgrammees: number }[] | null;
   /** Fiches Google du client (vide : il n'en a pas). */
   fichesGoogle: { reliee: boolean; luLe: string | null; revueLe: string | null; aValider: number }[] | null;
-  plan: { plan: PlanSite | null; sites: number; /** Un site peut-il recevoir les articles (blog réglé ou WordPress relié) ? */ articlesPossibles: boolean; prochainArticle: string | null } | null;
+  plan: { plan: PlanSite | null; sites: number; /** Un site peut-il recevoir les articles (blog réglé ou WordPress relié) ? */ articlesPossibles: boolean; /** La prochaine ligne du plan, et où en est son article. */ prochainArticle: { date: string; etat: EtatLigne } | null } | null;
   /** Travail mensuel sur le site (section 82) ; null : pas de site, ou pas lu. */
   travailSite: { actif: boolean; relie: boolean; chez: string; revueLe: string | null; aValider: number; aFaire: number; seul: boolean } | null;
   /** null : les résultats de ce client ne sont pas suivis. */
@@ -128,7 +128,9 @@ function blog(d: DonneesResume): PointResume | null {
   const rythme = FREQUENCES.find((f) => f.cle === b.frequence)?.libelle.toLowerCase() ?? "";
   if (d.plan.sites === 0) return { ...base, etat: "partiel", detail: `${rythme} · pas de site relié` };
   if (!d.plan.articlesPossibles) return { ...base, etat: "partiel", detail: `${rythme} · en brouillon · site à connecter` };
-  return { ...base, etat: "actif", detail: [rythme, "en brouillon", ...(d.plan.prochainArticle ? [`prochain le ${d.date(d.plan.prochainArticle)}`] : [])].join(" · ") };
+  const p = d.plan.prochainArticle;
+  const suite = p && `${p.etat === "programme" ? "article programmé le" : p.etat === "en_preparation" ? "article à relire pour le" : "prochain à écrire pour le"} ${d.date(p.date)}`;
+  return { ...base, etat: "actif", detail: [rythme, ...(suite ? [suite] : [])].join(" · ") };
 }
 
 function resultats(d: DonneesResume): PointResume | null {
