@@ -37,6 +37,9 @@ import {
   requirePortalClient,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
+import { preparerExempleCrm } from "@planner/lib/crm/espace";
+import type { ResultatAction } from "@planner/lib/erreurs";
+import type { EnvoiExemple } from "@planner/lib/exemples";
 import { creerTacheDemande, TYPES_DEMANDE, validerPieces, type TypeDemande } from "@/lib/demandes";
 import { gestePlanner } from "@/lib/planner-espace";
 import { gesteActiviteClient } from "@/lib/portal-activites";
@@ -408,11 +411,21 @@ export async function gestePublicationAction(
     [prospect?.contactPrenom, prospect?.contactNom].filter(Boolean).join(" ").trim() ||
     prospect?.raisonSociale ||
     null;
-  const r = await gestePlanner(client.prospectId, nom, geste, publicationId, (texte ?? "").slice(0, 5000));
+  const r = await gestePlanner(client.prospectId, nom, geste, publicationId, (texte ?? "").slice(0, 10_000));
   if (!r.ok) return { error: r.erreur };
   revalidatePath("/espace-client");
   revalidatePath("/espace-client/publications");
   return { ok: true };
+}
+
+/** Image ou vidéo d'exemple jointe à une demande de correction : le droit d'envoyer CE fichier. */
+export async function preparerExempleAction(publicationId: string, type: string, taille: number): Promise<ResultatAction<EnvoiExemple>> {
+  const client = await requirePortalClient();
+  if (client.preview) return { ok: false, erreur: "Mode aperçu admin : action désactivée." };
+  if (typeof publicationId !== "string" || typeof type !== "string" || typeof taille !== "number") {
+    return { ok: false, erreur: "Fichier refusé." };
+  }
+  return preparerExempleCrm(client.prospectId, publicationId, type, taille);
 }
 
 // ===========================================================================

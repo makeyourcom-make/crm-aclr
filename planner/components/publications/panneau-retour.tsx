@@ -18,6 +18,7 @@ import {
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
 import { CLASSE_AIDE, CLASSE_LIBELLE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
+import { TexteAvecExemples } from "@planner/components/exemples/liste-exemples";
 import { Button } from "@planner/components/ui/button";
 import { MediasPublication } from "@planner/components/validation/medias-publication";
 import type { ResultatAction } from "@planner/lib/erreurs";
@@ -73,7 +74,7 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
     >
       <div className="flex min-w-0 flex-col gap-4">
         <blockquote className="rounded-[14px] bg-info-50 px-3.5 py-3">
-          <p className={CLASSE_TEXTE}>{retour.texte}</p>
+          <TexteAvecExemples texte={retour.texte} className={CLASSE_TEXTE} />
         </blockquote>
 
         {!retour.modifiable && (

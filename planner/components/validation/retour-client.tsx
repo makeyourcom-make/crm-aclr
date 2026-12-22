@@ -9,9 +9,11 @@ import { CircleCheck, Clock, Loader2, MessageSquarePlus, Send } from "lucide-rea
 import { useId, useRef, useState } from "react";
 
 import { CLASSE_AIDE, CLASSE_ERREUR_CHAMP, CLASSE_LIBELLE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
+import { ChampExemples } from "@planner/components/exemples/champ-exemples";
 import { Button } from "@planner/components/ui/button";
 import { FilCommentaires } from "@planner/components/validation/fil-commentaires";
 import type { ActionsValidation, PublicationLue } from "@planner/components/validation/types";
+import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 import type { CommentaireVue } from "@planner/lib/publications/vues";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
 import { cn } from "@planner/lib/utils";
@@ -21,15 +23,17 @@ const PANNE = "L'envoi n'a pas abouti. Vérifiez votre connexion, puis réessaye
 export interface RetourClientProps {
   publication: Pick<PublicationLue, "id" | "commentaires" | "retour">;
   commenter: ActionsValidation["commenter"];
+  preparerExemple: ActionsValidation["preparerExemple"];
   /** La publication est déjà en ligne. */
   partie: boolean;
 }
 
-export function RetourClient({ publication, commenter, partie }: RetourClientProps) {
+export function RetourClient({ publication, commenter, preparerExemple, partie }: RetourClientProps) {
   const id = useId();
   const zone = useRef<HTMLTextAreaElement>(null);
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
+  const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [recus, setRecus] = useState<CommentaireVue[] | null>(null);
@@ -47,13 +51,19 @@ export function RetourClient({ publication, commenter, partie }: RetourClientPro
       zone.current?.focus();
       return;
     }
+    const message = messageComplet(texte, exemples, true);
+    if ("erreur" in message) {
+      setErreur(message.erreur);
+      return;
+    }
     setErreur(null);
     setEnCours(true);
     try {
-      const resultat = await commenter({ id: publication.id, texte });
+      const resultat = await commenter({ id: publication.id, texte: message.texte });
       if (resultat.ok) {
         setRecus(resultat.commentaires);
         setTexte("");
+        setExemples(SANS_EXEMPLE);
         setOuvert(false);
       } else setErreur(resultat.erreur);
     } catch {
@@ -117,8 +127,9 @@ export function RetourClient({ publication, commenter, partie }: RetourClientPro
               </p>
             )}
           </div>
+          <ChampExemples vous valeur={exemples} changer={setExemples} preparer={(f) => preparerExemple({ id: publication.id, ...f })} disabled={enCours} />
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="submit" size="lg" disabled={enCours}>
+            <Button type="submit" size="lg" disabled={enCours || envoiEnCours(exemples)}>
               {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
               {enCours ? "Envoi en cours…" : "Envoyer le retour"}
             </Button>

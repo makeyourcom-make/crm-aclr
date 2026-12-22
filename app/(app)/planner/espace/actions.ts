@@ -10,6 +10,7 @@ import {
   gesteApprouver,
   gesteCommenter,
   gesteDemanderModification,
+  gestePreparerExemple,
   gesteToutApprouver,
   refusSiEquipe,
 } from "@planner/components/validation/gestes";
@@ -18,6 +19,8 @@ import type {
   ResultatToutApprouver,
   ResultatValidation,
 } from "@planner/components/validation/types";
+import type { ResultatAction } from "@planner/lib/erreurs";
+import type { EnvoiExemple } from "@planner/lib/exemples";
 import type { Acteur } from "@planner/lib/permissions";
 import { acteurCourant, apercuCourant, messageSansSession } from "@planner/lib/session";
 
@@ -58,6 +61,12 @@ export async function commenterPublication(saisie: unknown): Promise<ResultatCom
   const acteur = await acteurDeLEspace();
   if (estRefus(acteur)) return acteur;
   return gesteCommenter(acteur, saisie);
+}
+
+export async function preparerExemplePublication(saisie: unknown): Promise<ResultatAction<EnvoiExemple>> {
+  const acteur = await acteurDeLEspace();
+  if (estRefus(acteur)) return acteur;
+  return gestePreparerExemple(acteur, saisie);
 }
 
 export async function toutApprouver(saisie: unknown): Promise<ResultatToutApprouver> {

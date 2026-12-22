@@ -2,8 +2,10 @@
 
 import { useState, useTransition } from "react";
 
-import { gestePublicationAction } from "@/app/(portail)/espace-client/actions";
+import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
 import type { PublicationEspace } from "@/lib/planner-espace";
+import { ChampExemples } from "@planner/components/exemples/champ-exemples";
+import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 
 const RESEAU: Record<string, string> = {
   FACEBOOK: "Facebook",
@@ -75,6 +77,7 @@ export function PublicationCard({
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
+  const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [fait, setFait] = useState<null | "approuve" | "modifie">(null);
   const [pending, start] = useTransition();
@@ -82,13 +85,18 @@ export function PublicationCard({
   const reseaux = Array.from(new Set(p.reseaux.map((r) => RESEAU[r.reseau] ?? r.reseau)));
   const date = mode === "parue" ? quand(p.publieLe ?? p.dateProgrammee, p.fuseau) : quand(p.dateProgrammee, p.fuseau);
 
-  const agir = (geste: "approuver" | "modifier") =>
+  const agir = (geste: "approuver" | "modifier") => {
+    // Une demande sans mots ne dit pas quoi reprendre de l'exemple.
+    if (geste === "modifier" && texte.trim().length < 2) return setErreur("Dites-nous en quelques mots ce qu'il faut changer.");
+    const message = geste === "modifier" ? messageComplet(texte, exemples, true) : { texte: "" };
+    if ("erreur" in message) return setErreur(message.erreur);
     start(async () => {
       setErreur(null);
-      const r = await gestePublicationAction(geste, p.id, geste === "modifier" ? texte : "");
+      const r = await gestePublicationAction(geste, p.id, message.texte);
       if (r.error) setErreur(r.error);
       else setFait(geste === "approuver" ? "approuve" : "modifie");
     });
+  };
 
   return (
     <article className="flex flex-col gap-3 rounded-[14px] border border-border p-4">
@@ -163,10 +171,17 @@ export function PublicationCard({
                 placeholder="Exemple : le 24, nous fermons à 15h."
                 className="w-full rounded-[10px] border border-border bg-background px-3 py-2 text-sm outline-none focus:border-foreground/40"
               />
+              <ChampExemples
+                vous
+                valeur={exemples}
+                changer={setExemples}
+                preparer={(f) => preparerExempleAction(p.id, f.type, f.taille)}
+                disabled={pending}
+              />
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || envoiEnCours(exemples)}
                   onClick={() => agir("modifier")}
                   className="rounded-[10px] bg-foreground px-4 py-2.5 text-sm font-semibold text-background disabled:opacity-60"
                 >

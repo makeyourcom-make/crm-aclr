@@ -41,6 +41,7 @@ function suiviCanal(cible: CibleVue): string {
 export interface CarteLectureProps {
   publication: PublicationLue;
   commenter: ActionsValidation["commenter"];
+  preparerExemple: ActionsValidation["preparerExemple"];
   /** `heure` sous un titre de jour (calendrier) ; `date` dans une liste (publiées). */
   enTete?: "heure" | "date";
   /** Lien vers la carte de validation, pour une publication qui attend l'accord du client. */
@@ -51,6 +52,7 @@ export interface CarteLectureProps {
 export function CarteLecture({
   publication,
   commenter,
+  preparerExemple,
   enTete = "heure",
   hrefValider,
   className,
@@ -160,7 +162,7 @@ export function CarteLecture({
       )}
 
       {/* Une publication qui attend son accord se commente dans « À valider ». */}
-      {!enAttente && <RetourClient publication={publication} commenter={commenter} partie={partie} />}
+      {!enAttente && <RetourClient publication={publication} commenter={commenter} preparerExemple={preparerExemple} partie={partie} />}
     </article>
   );
 }

@@ -29,10 +29,12 @@ export function VueCalendrier({
   donnees,
   base,
   commenter,
+  preparerExemple,
 }: {
   donnees: DonneesCalendrier;
   base: string;
   commenter: ActionsValidation["commenter"];
+  preparerExemple: ActionsValidation["preparerExemple"];
 }) {
   const { mois, aujourdhui, publications } = donnees;
   const groupes = grouperParJour(publications);
@@ -175,6 +177,7 @@ export function VueCalendrier({
                       <CarteLecture
                         publication={publication}
                         commenter={commenter}
+                        preparerExemple={preparerExemple}
                         hrefValider={`${base}?onglet=a-valider#publication-${publication.id}`}
                       />
                     </li>

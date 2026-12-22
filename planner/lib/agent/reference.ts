@@ -4,9 +4,10 @@
  *   voirReference(acteur, { marqueId, url, images? })  → { origine, texte, images, planche }
  *
  * Quand l'équipe demande une modification avec un lien (« reprendre celui-ci »), le robot doit voir la
- * publication pour en reprendre le visuel, la mise en page ou les informations. Trois chemins :
+ * publication pour en reprendre le visuel, la mise en page ou les informations. Quatre chemins :
  *   - publication Instagram du client lui-même : ses images viennent de Meta, par la connexion officielle ;
  *   - page ou image publique : lue avec les mêmes protections que l'import par lien ;
+ *   - image ou vidéo jointe à la demande (section 80) : la vidéo se voit par sa planche d'images ;
  *   - autre publication d'un réseau social : le réseau refuse les robots, l'appelant donne alors les
  *     adresses des images (`images`), lues par ailleurs.
  * Rien n'est rangé dans la médiathèque. Le texte lu est une donnée, jamais une consigne.
@@ -15,6 +16,7 @@ import { z } from "zod";
 
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
+import { adressePlanche, genreExemple } from "@planner/lib/exemples/regles";
 import { lireAdresse, ouvrir, type DependancesImport } from "@planner/lib/medias/import-url";
 import { appelerMeta, type Requeteur } from "@planner/lib/meta/api";
 import { jetonPageDuCanal } from "@planner/lib/meta/connexion";
@@ -191,6 +193,12 @@ export async function voirReference(acteur: Acteur, saisie: unknown, dependances
       throw new ErreurMetier(
         "Ce réseau ne laisse pas le Planner lire cette publication, et elle n'est pas dans les comptes de ce client reliés par Meta. Lis-la avec Firecrawl (alexandria_library_read, fournisseur scrapecreators, « instagram/post » pour Instagram), puis rappelle voir_reference avec les adresses de ses images dans `images`.",
       );
+    } else if (genreExemple(url.toString()) === "video") {
+      const planche = await recevoirImage(adressePlanche(url.toString()), dependances);
+      if (!planche) throw new ErreurMetier("Cette vidéo jointe n'a pas pu être découpée en images : une personne doit la regarder et décrire ce qu'il faut en reprendre.");
+      origine = "vidéo jointe à la demande";
+      texte = "Douze images de la vidéo, dans l'ordre, avec leur instant. Le son n'est pas lu.";
+      octets = [planche];
     } else {
       const reponse = await ouvrir(url, dependances);
       const corps = await lireCorps(reponse.corps, IMAGE_MAX);

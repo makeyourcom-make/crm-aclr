@@ -5,6 +5,7 @@
  */
 import type { LigneFait } from "@planner/lib/fait/domaines";
 import type { ResultatAction } from "@planner/lib/erreurs";
+import type { EnvoiExemple } from "@planner/lib/exemples";
 import type { CommentaireVue, MarqueVue, PublicationVue } from "@planner/lib/publications/vues";
 import type { StatistiquesFiches } from "@planner/lib/fiches-google/lecture";
 import type { StatistiquesAds } from "@planner/lib/google-ads/lecture";
@@ -106,4 +107,6 @@ export interface ActionsValidation {
   demanderModification(saisie: { id: string; texte: string }): Promise<ResultatValidation>;
   commenter(saisie: { id: string; texte: string }): Promise<ResultatCommentaire>;
   toutApprouver(saisie: { ids: string[] }): Promise<ResultatToutApprouver>;
+  /** Image ou vidéo d'exemple jointe à un message (section 80). */
+  preparerExemple(saisie: { id: string; type: string; taille: number }): Promise<ResultatAction<EnvoiExemple>>;
 }

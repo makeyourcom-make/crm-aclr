@@ -13,13 +13,15 @@ import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { accepterPropositionDeLAgent, annulerRetoucheDeLAgent, changerAgent, changerAutonomie, changerStories, demanderRetoucheDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
+import { accepterPropositionDeLAgent, annulerRetoucheDeLAgent, changerAgent, changerAutonomie, changerStories, demanderRetoucheDeLAgent, preparerExempleDeLAgent, refuserPropositionDeLAgent, relancerMontageDeLAgent } from "@/app/(app)/planner/clients/actions-agent";
 import { InterrupteurExplique } from "@planner/components/clients/champs";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { Encart } from "@planner/components/commun/encart";
 import { EtatVide } from "@planner/components/commun/etat-vide";
 import { PastilleReseau } from "@planner/components/commun/pastille-reseau";
 import { CLASSE_AIDE, CLASSE_CHAMP, CLASSE_LIBELLE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
+import { ChampExemples } from "@planner/components/exemples/champ-exemples";
+import { ListeExemples } from "@planner/components/exemples/liste-exemples";
 import { Button } from "@planner/components/ui/button";
 import type { CibleSaisie } from "@planner/components/publications/formulaire";
 import { ReglagesCanal } from "@planner/components/publications/reglages-canal";
@@ -27,6 +29,7 @@ import { MediasPublication } from "@planner/components/validation/medias-publica
 import type { Reseau } from "@myc/planner-prisma";
 import type { EtatAgent } from "@planner/lib/agent";
 import { estPerimee, heureDuCompte, postDeDepart, RETOUCHE_MAX, TEXTE_PROPOSE_MAX, texteDuCompte, type EtatMontage, type PropositionAgent } from "@planner/lib/agent/regles";
+import { envoiEnCours, messageComplet, SANS_EXEMPLE, separerExemples } from "@planner/lib/exemples/regles";
 import { formatDateHeure } from "@planner/lib/format";
 import { LIBELLES_RESEAU } from "@planner/lib/labels";
 import { CATEGORIES_YOUTUBE, RESEAUX } from "@planner/lib/reseaux";
@@ -133,7 +136,8 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
             {enRetouche.map((p) => (
               <li key={p.id}>
                 <Encart teinte="or" icone={PencilLine} titre={`En cours de modification : ${p.idee}`}>
-                  {`${p.retouche?.parNom ?? "L'équipe"} a demandé : « ${(p.retouche?.demande ?? "").replace(/[.!…\s]+$/, "")} ». ${p.retouche?.blocage ? `L'agent n'y arrive pas : ${p.retouche.blocage.replace(/[.!…\s]+$/, "")}. Il réessaiera ; tu peux aussi annuler et préciser ta demande.` : "L'agent prépare une nouvelle version, dans l'heure en journée. Elle arrivera ici, à décider."}`}
+                  {`${p.retouche?.parNom ?? "L'équipe"} a demandé : « ${separerExemples(p.retouche?.demande ?? "").texte.replace(/[.!…\s]+$/, "")} ». ${p.retouche?.blocage ? `L'agent n'y arrive pas : ${p.retouche.blocage.replace(/[.!…\s]+$/, "")}. Il réessaiera ; tu peux aussi annuler et préciser ta demande.` : "L'agent prépare une nouvelle version, dans l'heure en journée. Elle arrivera ici, à décider."}`}
+                  <ListeExemples exemples={separerExemples(p.retouche?.demande ?? "").exemples} />
                   <Button type="button" variant="outline" size="sm" className="mt-2 flex min-h-11 sm:min-h-9" disabled={enCours} onClick={() => annulerDemande(p.id)}>
                     Annuler cette demande
                   </Button>
@@ -179,7 +183,7 @@ export function SectionAgent({ marqueId, etat }: { marqueId: string; etat: EtatA
                   {p.statut === "a_decider"
                     ? "Heure passée sans décision"
                     : p.statut === "retouchee"
-                      ? `Modifiée à la demande de ${p.retouche?.parNom ?? "l'équipe"}${p.retouche ? ` : « ${p.retouche.demande} »` : ""} · remplacée par la version ${p.version + 1}`
+                      ? `Modifiée à la demande de ${p.retouche?.parNom ?? "l'équipe"}${p.retouche ? ` : « ${separerExemples(p.retouche.demande).texte} »` : ""} · remplacée par la version ${p.version + 1}`
                       : `${p.statut === "acceptee" ? "Acceptée" : "Refusée"} par ${p.decidePar}${p.decideLe ? `, ${formatDateHeure(p.decideLe)}` : ""}${p.texteCorrige ? " · texte corrigé" : ""}${p.motif ? ` · ${p.motif}` : ""}`}
                 </p>
                 {p.publicationId && (
@@ -245,6 +249,7 @@ function Proposition({
   const [portee, setPortee] = useState<string>("tout");
   const [motif, setMotif] = useState("");
   const [demande, setDemande] = useState("");
+  const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const corrige = comptesCoches.some(changeDe) || choisis.length !== p.canalIds.length || choisis.some((c) => !p.canalIds.includes(c));
@@ -285,13 +290,15 @@ function Proposition({
     });
   }
   function demanderModification() {
+    const message = messageComplet(demande, exemples, false);
+    if ("erreur" in message) return setErreur(message.erreur);
     setErreur(null);
     demarrer(async () => {
       // « Tout » : le visuel, l'idée, l'heure… pour tous les réseaux d'un coup. Sinon : le texte d'un seul réseau.
       const r = await demanderRetoucheDeLAgent({
         marqueId,
         propositionId: p.id,
-        demande,
+        demande: message.texte,
         canalId: portee === "tout" ? null : portee,
         textes: Object.fromEntries(comptesCoches.filter((c) => posts[c.id].texte !== texteDuCompte(p, c.id)).map((c) => [c.id, posts[c.id].texte])),
       });
@@ -320,7 +327,8 @@ function Proposition({
       </div>
       {p.versionDe && p.retouche && (
         <Encart teinte="vert" icone={PencilLine} titre={`Version ${p.version}, refaite à la demande de ${p.retouche.parNom}`}>
-          {`« ${p.retouche.demande} »`}
+          {`« ${separerExemples(p.retouche.demande).texte} »`}
+          <ListeExemples exemples={separerExemples(p.retouche.demande).exemples} />
         </Encart>
       )}
       {p.seul && <Encart teinte="or">{`Laissée à l'équipe : ${p.seul}`}</Encart>}
@@ -511,16 +519,17 @@ function Proposition({
             maxLength={RETOUCHE_MAX}
             onChange={(e) => setDemande(e.target.value)}
             disabled={enCours}
-            placeholder={portee === "tout" ? "Ex. : reprendre la présentation de https://www.instagram.com/p/… (colle un lien, l'agent l'ouvre et s'en inspire)." : "Ex. : remplacer ce texte par « … », un ton plus chaleureux."}
+            placeholder={portee === "tout" ? "Ex. : reprendre la présentation de l'exemple ci-dessous, avec nos couleurs." : "Ex. : remplacer ce texte par « … », un ton plus chaleureux."}
             className={cn(CLASSE_ZONE_TEXTE, "field-sizing-content")}
           />
+          <ChampExemples valeur={exemples} changer={setExemples} preparer={(f) => preparerExempleDeLAgent({ marqueId, ...f })} disabled={enCours} />
           <p className={cn(CLASSE_AIDE, "mt-0")}>
             {portee === "tout"
               ? "L'agent refait cette proposition pour tous les réseaux d'un coup, puis s'en souvient pour les suivantes."
               : "L'agent ne change que ce texte ; le reste de la proposition ne bouge pas."}
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="button" size="lg" disabled={enCours || !demande.trim()} onClick={demanderModification}>
+            <Button type="button" size="lg" disabled={enCours || !demande.trim() || envoiEnCours(exemples)} onClick={demanderModification}>
               {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <PencilLine aria-hidden="true" />}
               Envoyer la demande
             </Button>

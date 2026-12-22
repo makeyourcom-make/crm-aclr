@@ -16,6 +16,7 @@ import {
   gesteApprouver,
   gesteCommenter,
   gesteDemanderModification,
+  gestePreparerExemple,
   gesteToutApprouver,
 } from "@planner/components/validation/gestes";
 import {
@@ -32,6 +33,8 @@ import type {
 } from "@planner/components/validation/types";
 import { acteurDepuisLien } from "@planner/lib/auth/liens";
 import { NOM_AGENCE } from "@planner/lib/constants";
+import type { ResultatAction } from "@planner/lib/erreurs";
+import type { EnvoiExemple } from "@planner/lib/exemples";
 import type { Acteur } from "@planner/lib/permissions";
 
 type Refus = { ok: false; erreur: string };
@@ -82,6 +85,12 @@ export async function commenterParLien(jeton: string, saisie: unknown): Promise<
   const acteur = await acteurDuLien(jeton);
   if (estRefus(acteur)) return acteur;
   return gesteCommenter(acteur, saisie);
+}
+
+export async function preparerExempleParLien(jeton: string, saisie: unknown): Promise<ResultatAction<EnvoiExemple>> {
+  const acteur = await acteurDuLien(jeton);
+  if (estRefus(acteur)) return acteur;
+  return gestePreparerExemple(acteur, saisie);
 }
 
 export async function toutApprouverParLien(

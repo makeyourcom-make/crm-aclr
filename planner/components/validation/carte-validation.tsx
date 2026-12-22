@@ -32,6 +32,7 @@ import {
   CLASSE_LIBELLE,
   CLASSE_ZONE_TEXTE,
 } from "@planner/components/commun/styles-formulaire";
+import { ChampExemples } from "@planner/components/exemples/champ-exemples";
 import { Button } from "@planner/components/ui/button";
 import { etatPourClient } from "@planner/components/validation/etat-client";
 import { FilCommentaires } from "@planner/components/validation/fil-commentaires";
@@ -42,6 +43,7 @@ import type {
   PublicationAValider,
 } from "@planner/components/validation/types";
 import { formatDansFuseau } from "@planner/lib/dates";
+import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 import { LIBELLES_FORMAT } from "@planner/lib/labels";
 import type { CommentaireVue } from "@planner/lib/publications/vues";
 import { RESEAUX, texteEffectif } from "@planner/lib/reseaux";
@@ -55,7 +57,7 @@ const PANNE =
 export interface CarteValidationProps {
   publication: PublicationAValider;
   mode: ModeValidation;
-  actions: Pick<ActionsValidation, "approuver" | "demanderModification" | "commenter">;
+  actions: Pick<ActionsValidation, "approuver" | "demanderModification" | "commenter" | "preparerExemple">;
   /** La publication quitte la file (approuvée, ou modification demandée). */
   onTraitee(id: string, geste: "approuvee" | "modification"): void;
   /** Une action d'ensemble est en cours : les boutons attendent. */
@@ -80,6 +82,7 @@ export function CarteValidation({
   const [apercuOuvert, setApercuOuvert] = useState(variantes.length > 0);
   const [panneau, setPanneau] = useState<"modification" | "commentaire" | null>(null);
   const [texte, setTexte] = useState("");
+  const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreurChamp, setErreurChamp] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -106,6 +109,7 @@ export function CarteValidation({
   function ouvrirPanneau(lequel: "modification" | "commentaire") {
     setPanneau(lequel);
     setTexte("");
+    setExemples(SANS_EXEMPLE);
     setErreurChamp(null);
     setErreur(null);
     setInfo(null);
@@ -146,17 +150,22 @@ export function CarteValidation({
       zoneTexte.current?.focus();
       return;
     }
+    const message = messageComplet(texte, exemples, true);
+    if ("erreur" in message) {
+      setErreurChamp(message.erreur);
+      return;
+    }
     setErreurChamp(null);
     setErreur(null);
     setInfo(null);
     setEnCours(panneau);
     try {
       if (panneau === "modification") {
-        const resultat = await actions.demanderModification({ id: publication.id, texte });
+        const resultat = await actions.demanderModification({ id: publication.id, texte: message.texte });
         if (resultat.ok) onTraitee(publication.id, "modification");
         else setErreurChamp(resultat.erreur);
       } else {
-        const resultat = await actions.commenter({ id: publication.id, texte });
+        const resultat = await actions.commenter({ id: publication.id, texte: message.texte });
         if (resultat.ok) {
           setCommentairesRecus(resultat.commentaires);
           setInfo("Votre commentaire est envoyé à l'agence.");
@@ -342,8 +351,9 @@ export function CarteValidation({
                 </p>
               )}
             </div>
+            <ChampExemples vous valeur={exemples} changer={setExemples} preparer={(f) => actions.preparerExemple({ id: publication.id, ...f })} disabled={enCours !== null} />
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Button type="submit" size="lg" disabled={occupe} className="sm:flex-1">
+              <Button type="submit" size="lg" disabled={occupe || envoiEnCours(exemples)} className="sm:flex-1">
                 {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
                 {enCours
                   ? "Envoi en cours…"

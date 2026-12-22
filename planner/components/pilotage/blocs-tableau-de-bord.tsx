@@ -34,6 +34,7 @@ import {
   lienPublication,
   lienPublications,
 } from "@planner/lib/pilotage/liens";
+import { separerExemples } from "@planner/lib/exemples/regles";
 import { cleJour, mentionFuseau, quandCourt, titreJour } from "@planner/lib/pilotage/textes";
 import type {
   GroupeCanaux,
@@ -374,7 +375,7 @@ export function BlocRetours({ retours, maintenant }: { retours: LigneRetour[]; m
             teinteInfo={r.proposition === "a_valider" ? "or" : "neutre"}
           >
             <span className="line-clamp-2 text-[13px] leading-snug break-words text-foreground">
-              {r.auteurNom} : {r.texte}
+              {r.auteurNom} : {separerExemples(r.texte).texte}
             </span>
           </LigneLien>
         ))}

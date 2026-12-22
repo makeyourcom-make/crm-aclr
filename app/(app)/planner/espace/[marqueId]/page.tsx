@@ -19,6 +19,7 @@ import {
   approuverPublication,
   commenterPublication,
   demanderModificationPublication,
+  preparerExemplePublication,
   toutApprouver,
 } from "../actions";
 
@@ -29,6 +30,7 @@ const ACTIONS: ActionsValidation = {
   demanderModification: demanderModificationPublication,
   commenter: commenterPublication,
   toutApprouver,
+  preparerExemple: preparerExemplePublication,
 };
 
 /**

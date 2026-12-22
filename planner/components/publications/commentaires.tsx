@@ -17,6 +17,7 @@ import {
   CLASSE_LIBELLE,
   CLASSE_ZONE_TEXTE,
 } from "@planner/components/commun/styles-formulaire";
+import { TexteAvecExemples } from "@planner/components/exemples/liste-exemples";
 import { Button } from "@planner/components/ui/button";
 import { formatDateHeure } from "@planner/lib/format";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
@@ -97,9 +98,7 @@ export function Commentaires({ publicationId, commentaires, visibleDuClient }: C
                   {formatDateHeure(commentaire.creeLe)}
                 </time>
               </div>
-              <p className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground">
-                {commentaire.texte}
-              </p>
+              <TexteAvecExemples texte={commentaire.texte} className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground" />
             </li>
           ))}
         </ul>

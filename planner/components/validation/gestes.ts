@@ -16,7 +16,8 @@ import type {
   ResultatToutApprouver,
   ResultatValidation,
 } from "@planner/components/validation/types";
-import { ErreurMetier, messageErreur } from "@planner/lib/erreurs";
+import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
+import { preparerExemple, type EnvoiExemple } from "@planner/lib/exemples";
 import { estEquipe, type Acteur } from "@planner/lib/permissions";
 import { publicationParId } from "@planner/lib/publications/requetes";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
@@ -114,6 +115,18 @@ export async function gesteCommenter(acteur: Acteur, saisie: unknown): Promise<R
     return { ok: true, id: publication.id, commentaires: detail?.commentaires ?? [] };
   } catch (erreur) {
     journaliser("commenter", erreur);
+    return { ok: false, erreur: messageErreur(erreur) };
+  }
+}
+
+/** Le droit d'envoyer une image ou une vidéo d'exemple avec un message (section 80). */
+export async function gestePreparerExemple(acteur: Acteur, saisie: unknown): Promise<ResultatAction<EnvoiExemple>> {
+  const lu = z.object({ id: identifiant, type: z.string().max(80), taille: z.number() }).safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: INTROUVABLE };
+  try {
+    return { ok: true, ...(await preparerExemple(acteur, { publicationId: lu.data.id, type: lu.data.type, taille: lu.data.taille })) };
+  } catch (erreur) {
+    journaliser("preparerExemple", erreur);
     return { ok: false, erreur: messageErreur(erreur) };
   }
 }

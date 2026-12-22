@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { accepterPropositionAgent, activerAgent, activerAutonomie, activerStories, annulerRetouche, demanderRetouche, refuserPropositionAgent, relancerMontage } from "@planner/lib/agent";
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
+import { preparerExemple, type EnvoiExemple } from "@planner/lib/exemples";
 import type { Acteur } from "@planner/lib/permissions";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
 
@@ -76,6 +77,12 @@ export async function annulerRetoucheDeLAgent(saisie: { marqueId: string; propos
     await annulerRetouche(acteur, s);
     return {};
   });
+}
+
+/** Section 80 : l'image ou la vidéo d'exemple part du navigateur vers le stockage. */
+export async function preparerExempleDeLAgent(saisie: { marqueId: string; type: string; taille: number }): Promise<ResultatAction<EnvoiExemple>> {
+  const { marqueId, type, taille } = saisie;
+  return agir({ marqueId, type, taille }, (acteur, s) => preparerExemple(acteur, s));
 }
 
 export async function demanderRetoucheDeLAgent(saisie: {

@@ -56,6 +56,7 @@ import { motifSansPassage } from "@planner/lib/activites";
 import { lireSuivi, RESEAUX_SUIVIS } from "@planner/lib/activites/regles";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
+import { separerExemples } from "@planner/lib/exemples/regles";
 import { lireFicheMarque } from "@planner/lib/fiche-marque";
 import { calendrierMarketing } from "@planner/lib/calendrier-marketing";
 import { consommerMatiere, exigerMatiereUtilisable, matierePourAgent } from "@planner/lib/matiere";
@@ -132,7 +133,8 @@ const SchemaRelance = z.object({ marqueId: id, propositionId: id });
 const SchemaDemandeRetouche = z.object({
   marqueId: id,
   propositionId: id,
-  demande: texteCourt("Ce qui doit changer", RETOUCHE_MAX),
+  /** Les adresses des exemples joints (section 80) ne comptent pas dans la longueur du texte. */
+  demande: texteCourt("Ce qui doit changer", RETOUCHE_MAX + 8_000).refine((d) => separerExemples(d).texte.length <= RETOUCHE_MAX, `Ce qui doit changer : ${RETOUCHE_MAX} caractères au plus.`),
   /** Le texte tel que la personne l'a laissé dans la carte : gardé s'il a changé. */
   texte: z.string().max(TEXTE_PROPOSE_MAX).optional(),
   /** Section 62 : la modification ne porte que sur le texte de ce compte ; null ou absent : sur tout. */

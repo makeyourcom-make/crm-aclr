@@ -20,6 +20,7 @@ import {
   changerNom,
   commenterParLien,
   demanderModificationParLien,
+  preparerExempleParLien,
   enregistrerNom,
   toutApprouverParLien,
 } from "./actions";
@@ -117,6 +118,7 @@ export default async function PageLienPartage({
     demanderModification: demanderModificationParLien.bind(null, jeton),
     commenter: commenterParLien.bind(null, jeton),
     toutApprouver: toutApprouverParLien.bind(null, jeton),
+    preparerExemple: preparerExempleParLien.bind(null, jeton),
   };
 
   return (

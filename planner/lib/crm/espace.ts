@@ -16,7 +16,8 @@ import { chargerEspace } from "@planner/components/validation/chargement";
 import { MESSAGE_COMMENTAIRE_VIDE, MESSAGE_MODIFICATION_VIDE } from "@planner/components/validation/gestes";
 import { chiffrer, genererJeton, hacherJeton } from "@planner/lib/chiffrement";
 import { prisma } from "@planner/lib/db";
-import { ErreurMetier, messageErreur } from "@planner/lib/erreurs";
+import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
+import { preparerExemple, type EnvoiExemple } from "@planner/lib/exemples";
 import type { ActeurLien } from "@planner/lib/permissions";
 import { listerPublications } from "@planner/lib/publications/requetes";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
@@ -221,17 +222,7 @@ export async function espaceCrm(
 
 export type GesteCrm = "approuver" | "modifier" | "commenter";
 
-/**
- * Un geste du client sur une publication. La publication doit appartenir à une
- * marque reliée à SA fiche : un identifiant d'une autre marque ne trouve rien.
- */
-export async function gesteCrm(
-  prospectId: string,
-  nom: string | null,
-  geste: GesteCrm,
-  publicationId: string,
-  texte: string,
-): Promise<{ ok: true } | { ok: false; erreur: string }> {
+async function acteurDuProspect(prospectId: string, nom: string | null, publicationId: string): Promise<ActeurLien | { ok: false; erreur: string }> {
   const publication = await prisma.publication.findFirst({
     where: { id: publicationId, marque: { crmProspectId: prospectId, archive: false } },
     select: { marqueId: true },
@@ -243,7 +234,34 @@ export async function gesteCrm(
   if (lien.revoque) {
     return { ok: false, erreur: "La validation en ligne n'est plus ouverte pour ce compte. Contactez votre interlocuteur." };
   }
-  const acteur = acteurPour(lien.id, publication.marqueId, nomPropre(nom));
+  return acteurPour(lien.id, publication.marqueId, nomPropre(nom));
+}
+
+/** Espace client : le droit d'envoyer une image ou une vidéo d'exemple avec sa demande (section 80). */
+export async function preparerExempleCrm(prospectId: string, publicationId: string, type: string, taille: number): Promise<ResultatAction<EnvoiExemple>> {
+  const acteur = await acteurDuProspect(prospectId, null, publicationId);
+  if ("erreur" in acteur) return acteur;
+  try {
+    return { ok: true, ...(await preparerExemple(acteur, { publicationId, type, taille })) };
+  } catch (erreur) {
+    if (!(erreur instanceof ErreurMetier)) console.error("[crm.espace.exemple]", erreur);
+    return { ok: false, erreur: messageErreur(erreur) };
+  }
+}
+
+/**
+ * Un geste du client sur une publication. La publication doit appartenir à une
+ * marque reliée à SA fiche : un identifiant d'une autre marque ne trouve rien.
+ */
+export async function gesteCrm(
+  prospectId: string,
+  nom: string | null,
+  geste: GesteCrm,
+  publicationId: string,
+  texte: string,
+): Promise<{ ok: true } | { ok: false; erreur: string }> {
+  const acteur = await acteurDuProspect(prospectId, nom, publicationId);
+  if ("erreur" in acteur) return acteur;
 
   const propre = texte.trim();
   if (geste !== "approuver") {

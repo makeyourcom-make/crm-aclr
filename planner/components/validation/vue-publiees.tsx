@@ -17,10 +17,12 @@ export function VuePubliees({
   donnees,
   base,
   commenter,
+  preparerExemple,
 }: {
   donnees: DonneesPubliees;
   base: string;
   commenter: ActionsValidation["commenter"];
+  preparerExemple: ActionsValidation["preparerExemple"];
 }) {
   const { publications, total, page, nbPages } = donnees;
   const hrefPage = (cible: number) =>
@@ -67,7 +69,7 @@ export function VuePubliees({
       <ul className="flex min-w-0 flex-col gap-3">
         {publications.map((publication) => (
           <li key={publication.id} className="min-w-0">
-            <CarteLecture publication={publication} commenter={commenter} enTete="date" />
+            <CarteLecture publication={publication} commenter={commenter} preparerExemple={preparerExemple} enTete="date" />
           </li>
         ))}
       </ul>

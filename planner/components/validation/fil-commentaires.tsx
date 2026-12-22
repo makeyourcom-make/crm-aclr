@@ -4,6 +4,7 @@
  * l'équipe sont écartées avant d'arriver ici (lib/publications/requetes.ts).
  * Utilisable côté serveur et dans un composant client.
  */
+import { TexteAvecExemples } from "@planner/components/exemples/liste-exemples";
 import { formatDateHeure } from "@planner/lib/format";
 import type { CommentaireVue } from "@planner/lib/publications/vues";
 import { cn } from "@planner/lib/utils";
@@ -34,9 +35,7 @@ export function FilCommentaires({
               {formatDateHeure(commentaire.creeLe)}
             </time>
           </p>
-          <p className="mt-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-foreground">
-            {commentaire.texte}
-          </p>
+          <TexteAvecExemples texte={commentaire.texte} className="mt-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap text-foreground" />
         </li>
       ))}
     </ol>

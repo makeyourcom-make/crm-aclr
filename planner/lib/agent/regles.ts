@@ -90,7 +90,7 @@ export function contraste(a: string, b: string): number {
 }
 
 /** Les liens écrits dans une demande : le robot les ouvre avant de refaire (section 79). */
-export const liensDe = (texte: string): string[] => [...new Set((texte.match(/https?:\/\/[^\s<>"«»]+/g) ?? []).map((l) => l.replace(/[).,;:!?\]]+$/, "")))];
+export { liensDe } from "@planner/lib/exemples/regles";
 
 export const SchemaPlanMontage = z.object({
   /** Absent dans les montages d'avant la section 54 : « rafale ». */

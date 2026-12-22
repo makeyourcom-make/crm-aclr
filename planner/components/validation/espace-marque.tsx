@@ -71,10 +71,10 @@ export function EspaceMarque({ donnees, base, actions, filAriane, marques, bande
         />
       )}
       {onglet === "calendrier" && donnees.calendrier && (
-        <VueCalendrier donnees={donnees.calendrier} base={base} commenter={actions.commenter} />
+        <VueCalendrier donnees={donnees.calendrier} base={base} commenter={actions.commenter} preparerExemple={actions.preparerExemple} />
       )}
       {onglet === "publiees" && donnees.publiees && (
-        <VuePubliees donnees={donnees.publiees} base={base} commenter={actions.commenter} />
+        <VuePubliees donnees={donnees.publiees} base={base} commenter={actions.commenter} preparerExemple={actions.preparerExemple} />
       )}
       {onglet === "statistiques" && <VueStatistiques donnees={donnees.statistiques} base={hrefOnglet(base, "statistiques")} />}
     </PageShell>
