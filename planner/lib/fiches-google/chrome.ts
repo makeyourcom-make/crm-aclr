@@ -124,10 +124,10 @@ export async function rangerEtablissements(fiches: Etablissement[], maintenant: 
   await prisma.reglage.upsert({ where: { cle: CLE_ETABLISSEMENTS }, create: { cle: CLE_ETABLISSEMENTS, valeur }, update: { valeur } });
 }
 
-/** La liste est à relire : jamais lue, ou plus vieille qu'une semaine. */
+/** La liste est à relire : jamais lue, ou plus vieille qu'un jour (un client donne son accès à tout moment). */
 export async function listeARelire(maintenant: Date = new Date()): Promise<boolean> {
   const liste = await lireEtablissements();
-  return !liste || maintenant.getTime() - Date.parse(liste.luLe) > 7 * 24 * 3600_000;
+  return !liste || maintenant.getTime() - Date.parse(liste.luLe) > 24 * 3600_000;
 }
 
 /** Oublie la date de lecture : l'extension relit la liste à son prochain passage. */

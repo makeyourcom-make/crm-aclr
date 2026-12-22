@@ -5,13 +5,13 @@
  * choisit la fiche parmi celles que l'extension Chrome a lues. Le canal relié publie
  * pour de vrai aussitôt.
  */
-import { CircleCheck, CircleDashed, Link2, Loader2, Unlink } from "lucide-react";
+import { CircleCheck, CircleDashed, Link2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { relierFicheGoogle } from "@/app/(app)/planner/connexions/actions-fiches-google";
+import { relierFicheGoogle, relireFichesGoogle } from "@/app/(app)/planner/connexions/actions-fiches-google";
 import { CLASSE_LISTE_PETITE } from "@planner/components/commun/styles-formulaire";
 import { Button } from "@planner/components/ui/button";
 import type { ChoixFiches } from "@planner/lib/fiches-google/chrome";
@@ -34,6 +34,14 @@ export function ChoixFicheGoogle({ canalId, marqueId, libelle, choix }: { canalI
       }
       toast.success(voulue ? "Fiche reliée : les prochains posts programmés partiront sur cette fiche." : "Fiche détachée : ce canal repasse à la main.");
       router.refresh();
+    });
+  }
+
+  function relire() {
+    demarrer(async () => {
+      const resultat = await relireFichesGoogle();
+      if (!resultat.ok) toast.error(resultat.erreur);
+      else toast.success("Ton Chrome relit la liste dans la minute, s'il est ouvert. Recharge ensuite cette page.");
     });
   }
 
@@ -86,6 +94,15 @@ export function ChoixFicheGoogle({ canalId, marqueId, libelle, choix }: { canalI
             {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Link2 aria-hidden="true" />}
             Relier
           </Button>
+          <button
+            type="button"
+            disabled={enCours}
+            onClick={relire}
+            className="inline-flex min-h-9 basis-full items-center gap-1.5 text-left font-semibold text-info-700 underline-offset-4 hover:underline disabled:opacity-60"
+          >
+            <RefreshCw aria-hidden="true" className="size-3.5 shrink-0" />
+            Sa fiche n&apos;est pas dans la liste ? Relire la liste
+          </button>
         </>
       )}
     </div>
