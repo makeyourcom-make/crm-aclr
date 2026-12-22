@@ -1598,7 +1598,9 @@ function ThreadListItem({
                 hasUnread ? "font-extrabold" : "font-semibold",
               )}
             >
-              {last.direction === "SORTANT" ? `À : ${otherParty}` : otherParty}
+              {last.direction === "SORTANT"
+                ? `À : ${otherParty || "destinataire à choisir"}`
+                : otherParty}
             </span>
             <span
               className={cn(

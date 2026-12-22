@@ -65,7 +65,13 @@ export default async function EmailsPage() {
   const [recents, brouillons, trashedEmails, archivedEmails, stats, spamRules, spamAgg] =
     await Promise.all([
       prisma.email.findMany({
-        where: { userId: user.id, archive: false, supprime: false },
+        where: {
+          userId: user.id,
+          archive: false,
+          supprime: false,
+          // Chargés à part : ils ne doivent pas prendre la place des autres mails.
+          NOT: { statut: "BROUILLON", labels: { has: "draft" } },
+        },
         include: emailInclude,
         orderBy: { createdAt: "desc" },
         // 80 = compromis : couvre la vue active (les threads inactifs > 80 derniers
