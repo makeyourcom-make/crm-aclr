@@ -39,6 +39,8 @@ export function HebergementSite({ canal, marqueId, hebergement }: { canal: Canal
   const [ouvert, setOuvert] = useState(false);
   const [detection, demarrer] = useTransition();
   const connu = hebergement && hebergement.plateforme !== "inconnu";
+  // Une coche seulement pour un accès essayé pour de vrai (section 81) ; ailleurs, l'accès est ce que l'équipe a indiqué.
+  const verifie = canal.site?.wordpress.etat === "RELIE";
 
   function detecter() {
     demarrer(async () => {
@@ -59,8 +61,10 @@ export function HebergementSite({ canal, marqueId, hebergement }: { canal: Canal
   return (
     <div className={CLASSE_BLOC}>
       <span className={cn(CLASSE_ETAT, "mr-auto")}>
-        {connu ? (
+        {verifie ? (
           <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-win-700" />
+        ) : connu ? (
+          <Server aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         ) : (
           <CircleDashed aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         )}
@@ -69,7 +73,7 @@ export function HebergementSite({ canal, marqueId, hebergement }: { canal: Canal
             ? `Hébergement : ${libellePlateforme(hebergement.plateforme)} · ${
                 hebergement.acces === "aucun" && accesConseille(hebergement.plateforme) !== "aucun"
                   ? `à prévoir : ${libelleAcces(accesConseille(hebergement.plateforme)).toLowerCase()}`
-                  : libelleAcces(hebergement.acces).toLowerCase()
+                  : `${libelleAcces(hebergement.acces).toLowerCase()}${verifie ? "" : hebergement.acces === "aucun" ? "" : " (indiqué, pas testé)"}`
               }`
             : "Hébergement : pas encore renseigné"}
         </span>
@@ -158,7 +162,7 @@ function DialogueHebergement({
           <fieldset>
             <legend className={CLASSE_LIBELLE}>Comment l&apos;agent y entre</legend>
             <div className="grid gap-2">
-              {ACCES.map((a) => (
+              {ACCES.filter((a) => a.cle !== "automatique" || plateforme !== "wordpress" || canal.site?.wordpress.etat === "RELIE").map((a) => (
                 <label
                   key={a.cle}
                   className={cn(
@@ -174,6 +178,9 @@ function DialogueHebergement({
                 </label>
               ))}
             </div>
+            {plateforme === "wordpress" && canal.site?.wordpress.etat !== "RELIE" && (
+              <p className={CLASSE_AIDE}>L&apos;accès automatique se met en place avec le bouton « Connecter WordPress » de ce site.</p>
+            )}
           </fieldset>
 
           <div>

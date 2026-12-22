@@ -39,11 +39,26 @@ const SchemaBlog = z.object({
 });
 export type ReglagesBlog = z.infer<typeof SchemaBlog>;
 
+/** Connexion à l'administration d'un site WordPress (section 81). La clé est un mot de passe d'application. */
+const SchemaWordpress = z.object({
+  origine: z.string().url(),
+  utilisateur: z.string().min(1).max(200),
+  cle: z.string().min(1).max(200),
+  /** Nom du compte, lu sur le site. */
+  compte: z.string().max(120),
+  arrivee: z.enum(["brouillon", "publie"]),
+  connecteLe: z.string(),
+  verifieLe: z.string(),
+  /** Vrai : WordPress a refusé la clé, il faut la refaire. */
+  aRefaire: z.boolean().optional(),
+});
+
 const SchemaConfigSite = z.object({
   v: z.literal(1),
   type: z.literal("site"),
   recherche: SchemaRecherche.optional(),
   blog: SchemaBlog.optional(),
+  wordpress: SchemaWordpress.optional(),
 });
 export type ConfigSite = z.infer<typeof SchemaConfigSite>;
 
@@ -61,12 +76,12 @@ export function lireConfigSite(configChiffree: string | null | undefined): Confi
 }
 
 function ecrire(config: ConfigSite): string | null {
-  return config.recherche || config.blog ? chiffrer(JSON.stringify(config)) : null;
+  return config.recherche || config.blog || config.wordpress ? chiffrer(JSON.stringify(config)) : null;
 }
 
 /**
- * La façon de publier d'un site suit son blog : réglé, le Planner met les
- * articles en ligne lui-même (SITE) ; retiré, le site revient à la main. Un
+ * La façon de publier d'un site suit son blog (ou sa connexion WordPress) :
+ * réglé, le Planner met les articles en ligne lui-même (SITE) ; retiré, le site revient à la main. Un
  * site réglé autrement (simulation) et sans blog n'est pas touché.
  */
 function faconDePublier(actuelle: string, blogRegle: boolean): Prisma.CanalUpdateInput {
@@ -91,7 +106,7 @@ export async function modifierConfigSite(
     const suivant = changer(lireConfigSite(ligne.configChiffree));
     await tx.canal.update({
       where: { id: canalId },
-      data: { configChiffree: ecrire(suivant), ...faconDePublier(ligne.fournisseur, Boolean(suivant.blog)) },
+      data: { configChiffree: ecrire(suivant), ...faconDePublier(ligne.fournisseur, Boolean(suivant.blog || suivant.wordpress)) },
     });
     return suivant;
   });

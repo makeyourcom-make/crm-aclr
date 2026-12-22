@@ -15,6 +15,7 @@ import { delierSearchConsole, enregistrerBlog, retirerBlog } from "@/app/(app)/p
 import { DialogueConfirmation } from "@planner/components/clients/dialogue-confirmation";
 import { HebergementSite } from "@planner/components/clients/hebergement-site";
 import { SynchroSiteBing } from "@planner/components/clients/synchro-bing";
+import { WordpressSite } from "@planner/components/clients/wordpress-site";
 import { Encart } from "@planner/components/commun/encart";
 import { CLASSE_AIDE, CLASSE_CHAMP, CLASSE_LIBELLE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
 import { Button, buttonVariants } from "@planner/components/ui/button";
@@ -36,9 +37,11 @@ export function LigneSite({ canal, marqueId, site }: { canal: CanalFiche; marque
   const [aDelier, setADelier] = useState(false);
   const [blogOuvert, setBlogOuvert] = useState(false);
   const lien = adresseLiaison(canal.id, marqueId);
+  // Un WordPress a son propre blog : il se relie par une clé, pas par une règle de relais (section 81).
+  const estWordpress = site.hebergement?.plateforme === "wordpress" || site.wordpress.etat !== "NON_RELIE";
 
   return (
-    <div className="mt-2.5 grid gap-2">
+    <div className="mt-2.5 grid grid-cols-1 gap-2">
       <div className={CLASSE_BLOC}>
         {site.recherche === "RELIE" ? (
           <>
@@ -117,23 +120,27 @@ export function LigneSite({ canal, marqueId, site }: { canal: CanalFiche; marque
         {canal.actif && <SynchroSiteBing canalId={canal.id} marqueId={marqueId} libelle={canal.libelle} />}
       </div>
 
-      <div className={CLASSE_BLOC}>
-        {site.blog ? (
-          <span className={CLASSE_ETAT}>
-            <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-win-700" />
-            <span className="truncate">{`Blog : articles servis sous ${site.blog.adresse.replace(/^https:\/\//, "")}`}</span>
-          </span>
-        ) : (
-          <span className={CLASSE_ETAT}>
-            <CircleDashed aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            <span className="font-semibold text-muted-foreground">Blog : pas encore réglé sur ce site</span>
-          </span>
-        )}
-        <Button type="button" variant={site.blog ? "outline" : "default"} size="sm" className="ml-auto" onClick={() => setBlogOuvert(true)}>
-          <Newspaper aria-hidden="true" />
-          {site.blog ? "Réglages du blog" : "Régler le blog"}
-        </Button>
-      </div>
+      {estWordpress ? (
+        <WordpressSite canal={canal} marqueId={marqueId} wordpress={site.wordpress} />
+      ) : (
+        <div className={CLASSE_BLOC}>
+          {site.blog ? (
+            <span className={CLASSE_ETAT}>
+              <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-win-700" />
+              <span className="truncate">{`Blog : articles servis sous ${site.blog.adresse.replace(/^https:\/\//, "")}`}</span>
+            </span>
+          ) : (
+            <span className={CLASSE_ETAT}>
+              <CircleDashed aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              <span className="font-semibold text-muted-foreground">Blog : pas encore réglé sur ce site</span>
+            </span>
+          )}
+          <Button type="button" variant={site.blog ? "outline" : "default"} size="sm" className="ml-auto" onClick={() => setBlogOuvert(true)}>
+            <Newspaper aria-hidden="true" />
+            {site.blog ? "Réglages du blog" : "Régler le blog"}
+          </Button>
+        </div>
+      )}
 
       <HebergementSite canal={canal} marqueId={marqueId} hebergement={site.hebergement} />
 

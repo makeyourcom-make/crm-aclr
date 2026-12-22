@@ -15,6 +15,7 @@ import { NOTE_MAX } from "@planner/lib/hebergement/regles";
 import { estEquipe, type ActeurUtilisateur } from "@planner/lib/permissions";
 import { delierRecherche } from "@planner/lib/recherche/connexion";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
+import { choisirArrivee, delierWordpress, relierWordpress, testerWordpress } from "@planner/lib/wordpress/connexion";
 
 const ILLISIBLE = "Les informations envoyées ne sont pas valides. Recharge la page et réessaie.";
 const Identifiant = z.string().trim().min(1).max(80);
@@ -61,6 +62,37 @@ export async function retirerBlog(saisie: unknown): Promise<ResultatAction> {
   const lu = SaisieCanal.safeParse(saisie);
   if (!lu.success) return { ok: false, erreur: ILLISIBLE };
   return executer("retirerBlog", lu.data.marqueId, (acteur) => arreterBlog(acteur, lu.data.canalId));
+}
+
+const SaisieArrivee = SaisieCanal.extend({ arrivee: z.enum(["brouillon", "publie"]) });
+
+/** Essaie la clé d'un site WordPress, puis la garde chiffrée (section 81). */
+export async function connecterWordpress(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieArrivee.extend({ utilisateur: z.string().max(200), cle: z.string().max(200) }).safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  const { marqueId, canalId, ...reste } = lu.data;
+  return executer("connecterWordpress", marqueId, async (acteur) => {
+    await relierWordpress(acteur, canalId, reste);
+  });
+}
+
+export async function testerConnexionWordpress(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieCanal.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("testerConnexionWordpress", lu.data.marqueId, (acteur) => testerWordpress(acteur, lu.data.canalId));
+}
+
+/** Brouillon dans WordPress, ou en ligne directement. */
+export async function choisirArriveeWordpress(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieArrivee.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("choisirArriveeWordpress", lu.data.marqueId, (acteur) => choisirArrivee(acteur, lu.data.canalId, lu.data.arrivee));
+}
+
+export async function deconnecterWordpress(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieCanal.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("deconnecterWordpress", lu.data.marqueId, (acteur) => delierWordpress(acteur, lu.data.canalId));
 }
 
 /** Où le site est hébergé et comment l'agent y entre (section 64). */

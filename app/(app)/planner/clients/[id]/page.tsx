@@ -295,6 +295,7 @@ export default async function PageFicheClient({
         plan: plan && {
           plan: plan.plan,
           sites: plan.sites.length,
+          articlesPossibles: plan.sites.some((x) => x.actif && x.blogRegle && (!plan.plan?.blog?.canalId || x.id === plan.plan.blog.canalId)),
           prochainArticle: plan.lignes.filter((l) => !l.publicationId && l.date >= aujourdhui).map((l) => l.date).sort()[0] ?? null,
         },
         resultats: resultats.erreur ? null : { suivis: resultats.lignes.length > 0, dernierBilan: resultats.lignes[0]?.bilans[0]?.jour ?? null },

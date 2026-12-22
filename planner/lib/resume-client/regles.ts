@@ -40,7 +40,7 @@ export interface DonneesResume {
   suivis: { pret: boolean; actif: boolean; passagesParJour: number; reponsesProgrammees: number }[] | null;
   /** Fiches Google du client (vide : il n'en a pas). */
   fichesGoogle: { reliee: boolean; luLe: string | null; revueLe: string | null; aValider: number }[] | null;
-  plan: { plan: PlanSite | null; sites: number; prochainArticle: string | null } | null;
+  plan: { plan: PlanSite | null; sites: number; /** Un site peut-il recevoir les articles (blog réglé ou WordPress relié) ? */ articlesPossibles: boolean; prochainArticle: string | null } | null;
   /** null : les résultats de ce client ne sont pas suivis. */
   resultats: { suivis: boolean; dernierBilan: string | null } | null;
   tendances: { videos: number; derniere: string | null } | null;
@@ -101,7 +101,8 @@ function referencement(d: DonneesResume): PointResume | null {
   const r = d.plan.plan?.referencement;
   if (!r || (!r.motsCles.trim() && !r.zones.trim() && !r.attentes.trim())) return { ...base, etat: "absent", detail: "pas encore rempli" };
   if (!r.motsCles.trim()) return { ...base, etat: "partiel", detail: "mots-clés à remplir" };
-  return { ...base, etat: "actif", detail: r.zones.trim() ? "mots-clés et zone renseignés" : "mots-clés renseignés, zone à remplir" };
+  // Des objectifs écrits ne sont pas un travail : aucun robot n'améliore encore les pages du site chaque mois (section 81).
+  return { ...base, etat: "partiel", detail: `${r.zones.trim() ? "objectifs renseignés" : "zone à remplir"} · pas encore de travail mensuel sur le site` };
 }
 
 function blog(d: DonneesResume): PointResume | null {
@@ -111,6 +112,7 @@ function blog(d: DonneesResume): PointResume | null {
   if (!b) return { ...base, etat: "absent", detail: d.plan.sites ? "pas de plan d'articles" : "pas de site relié" };
   const rythme = FREQUENCES.find((f) => f.cle === b.frequence)?.libelle.toLowerCase() ?? "";
   if (d.plan.sites === 0) return { ...base, etat: "partiel", detail: `${rythme} · pas de site relié` };
+  if (!d.plan.articlesPossibles) return { ...base, etat: "partiel", detail: `${rythme} · en brouillon · site à connecter` };
   return { ...base, etat: "actif", detail: [rythme, "en brouillon", ...(d.plan.prochainArticle ? [`prochain le ${d.date(d.plan.prochainArticle)}`] : [])].join(" · ") };
 }
 
@@ -144,7 +146,6 @@ function phraseDe(points: PointResume[], d: DonneesResume): string {
   if (pub && d.agent) morceaux.push(d.agent.autonome?.actif && !d.agent.autonome.arret ? "propose et publie tout seul" : "propose des publications que l'équipe valide");
   if (actif("avis")) morceaux.push("relève les avis et commentaires");
   if (actif("fiche_google")) morceaux.push("revoit la fiche Google chaque mois");
-  if (actif("referencement")) morceaux.push("suit le référencement");
   const b = d.plan?.plan?.blog;
   if (actif("blog") && b) morceaux.push(`prépare ${FREQUENCES.find((f) => f.cle === b.frequence)?.libelle.toLowerCase() ?? "des articles"} pour le blog`);
   if (actif("resultats")) morceaux.push("analyse les résultats");

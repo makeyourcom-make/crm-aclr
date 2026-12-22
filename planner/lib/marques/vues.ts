@@ -8,6 +8,7 @@
  */
 import type { DroitClient, Fournisseur, Reseau, StatutConnexion } from "@myc/planner-prisma";
 
+import type { EtatWordpress } from "@planner/lib/wordpress/regles";
 import type { Hebergement } from "@planner/lib/hebergement/regles";
 import type { EtatLienPartage } from "@planner/lib/marques/regles";
 import type { MarqueVue } from "@planner/lib/publications/vues";
@@ -110,6 +111,8 @@ export interface SiteFiche {
     /** La règle à poser une fois sur le site (Netlify, Vercel). */
     relais: { source: string; netlify: string; vercel: string };
   } | null;
+  /** Connexion à WordPress (section 81), sans la clé. */
+  wordpress: EtatWordpress;
   /** Où le site est hébergé et comment l'agent y entre (section 64) ; null : pas encore renseigné. */
   hebergement: Hebergement | null;
 }

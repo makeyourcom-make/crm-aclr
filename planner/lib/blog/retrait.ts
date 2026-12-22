@@ -14,11 +14,14 @@ import { adresseDepuisIdExterne, PREFIXE_ARTICLE } from "@planner/lib/blog/servi
 import { formatLongDansFuseau } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
+import { articleWordpress, retirerArticleWordpress } from "@planner/lib/wordpress/article";
+import type { Transport } from "@planner/lib/wordpress/api";
+import { lireConfigSite } from "@planner/lib/site/config";
 import { estEquipe, exigerAccesPublication, type Acteur } from "@planner/lib/permissions";
 
 export { CODE_ARTICLE_RETIRE, PREFIXE_ARTICLE_RETIRE };
 
-export async function retirerArticle(acteur: Acteur, cibleId: string, maintenant: Date = new Date()): Promise<{ publicationId: string }> {
+export async function retirerArticle(acteur: Acteur, cibleId: string, maintenant: Date = new Date(), transport?: Transport): Promise<{ publicationId: string }> {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Cette action est réservée à l'équipe.");
   const cible = cibleId
     ? await prisma.cible.findUnique({
@@ -29,20 +32,28 @@ export async function retirerArticle(acteur: Acteur, cibleId: string, maintenant
           idExterne: true,
           publicationId: true,
           publication: { select: { marqueId: true, fuseau: true } },
-          canal: { select: { reseau: true, libelle: true } },
+          canal: { select: { reseau: true, libelle: true, configChiffree: true } },
         },
       })
     : null;
   if (!cible) throw new ErreurAcces("introuvable", "Cet article est introuvable ou n'est pas accessible avec ce compte.");
   await exigerAccesPublication(acteur, cible.publicationId, "ecriture");
-  const adresse = cible.statut === "PUBLIE" ? adresseDepuisIdExterne(cible.idExterne) : null;
+  const surWordpress = articleWordpress(cible.idExterne);
+  const adresse = cible.statut === "PUBLIE" ? (surWordpress?.adresse ?? adresseDepuisIdExterne(cible.idExterne)) : null;
   if (!adresse) throw new ErreurMetier("Cet article n'est pas en ligne sur le blog : il n'y a rien à retirer.");
+
+  if (surWordpress) {
+    const acces = lireConfigSite(cible.canal.configChiffree).wordpress;
+    if (!acces) throw new ErreurMetier("Ce site WordPress n'est plus connecté : retire l'article dans l'administration du site, ou refais la connexion.");
+    // Le site d'abord : si WordPress refuse, l'écran ne dit pas « retiré ».
+    await retirerArticleWordpress(acces, surWordpress, transport);
+  }
 
   const quand = formatLongDansFuseau(maintenant, cible.publication.fuseau);
   await prisma.$transaction(async (tx) => {
     // La condition protège d'un double clic : un seul retrait écrit.
     const ecrit = await tx.cible.updateMany({
-      where: { id: cible.id, statut: "PUBLIE", idExterne: { startsWith: PREFIXE_ARTICLE } },
+      where: { id: cible.id, statut: "PUBLIE", idExterne: surWordpress ? cible.idExterne : { startsWith: PREFIXE_ARTICLE } },
       data: {
         idExterne: `${PREFIXE_ARTICLE_RETIRE}${adresse}`,
         urlPublique: null,

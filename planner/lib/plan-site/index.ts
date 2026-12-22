@@ -30,6 +30,7 @@ import {
   type PlanSite,
 } from "@planner/lib/plan-site/regles";
 import { lireConfigSite } from "@planner/lib/site/config";
+import { hebergementReel } from "@planner/lib/wordpress/regles";
 
 export const clePlanSite = (marqueId: string) => `plan-site:${marqueId}`;
 export const nouvelIdLigne = () => randomBytes(6).toString("hex");
@@ -78,14 +79,20 @@ export async function sitesDuClient(marqueId: string): Promise<SitePlan[]> {
     select: { id: true, libelle: true, urlPublique: true, actif: true, configChiffree: true },
   });
   const hebergements = await hebergementsDesSites(canaux.map((c) => c.id));
-  return canaux.map((c) => ({
-    id: c.id,
-    libelle: c.libelle,
-    adresse: c.urlPublique,
-    actif: c.actif,
-    blogRegle: Boolean(lireConfigSite(c.configChiffree).blog),
-    hebergement: hebergements.get(c.id) ?? null,
-  }));
+  return canaux.map((c) => {
+    const config = lireConfigSite(c.configChiffree);
+    const relie = Boolean(config.wordpress && !config.wordpress.aRefaire);
+    const hebergement = hebergementReel(hebergements.get(c.id) ?? null, relie);
+    return {
+      id: c.id,
+      libelle: c.libelle,
+      adresse: c.urlPublique,
+      actif: c.actif,
+      // Un blog réglé sur un WordPress non relié ne met rien en ligne (section 81).
+      blogRegle: config.wordpress ? relie : Boolean(config.blog) && hebergement?.plateforme !== "wordpress",
+      hebergement,
+    };
+  });
 }
 
 const SchemaLigneSaisie = SchemaLigne.pick({ id: true, date: true, sujet: true, motCle: true });

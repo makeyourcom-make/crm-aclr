@@ -21,6 +21,8 @@ import type { z } from "zod";
 
 import { audit } from "@planner/lib/audit";
 import { etatBlog, regleDeRelais } from "@planner/lib/blog/reglages";
+import { etatWordpress } from "@planner/lib/wordpress/connexion";
+import { hebergementReel } from "@planner/lib/wordpress/regles";
 import { chiffrer, dechiffrer, genererJeton, hacherJeton } from "@planner/lib/chiffrement";
 import { urlApplication } from "@planner/lib/config";
 import { couleurSure } from "@planner/lib/couleurs";
@@ -288,12 +290,14 @@ function canalVersFiche(
 function siteVersFiche(canalId: string, configChiffree: string | null, bing: ResumeBingFiche | null, hebergement: Hebergement | null): SiteFiche {
   const recherche = etatRecherche(configChiffree);
   const blog = etatBlog(configChiffree);
+  const wordpress = etatWordpress(configChiffree);
   return {
     recherche: recherche.etat,
     propriete: recherche.propriete,
     bing: bing ? { siteUrl: bing.siteUrl, clics: bing.clics, impressions: bing.impressions, majLe: bing.majLe } : null,
     blog: blog ? { ...blog, relais: regleDeRelais(canalId, blog.adresse) } : null,
-    hebergement,
+    wordpress,
+    hebergement: hebergementReel(hebergement, wordpress.etat === "RELIE"),
   };
 }
 
@@ -750,7 +754,7 @@ export async function modifierCanal(
   if (fournisseur !== canal.fournisseur && (fournisseur === "SITE" || canal.fournisseur === "SITE")) {
     throw new ErreurMetier(
       canal.fournisseur === "SITE"
-        ? "Ce site publie par son blog. Pour revenir à la main, retire d'abord le blog (bouton « Réglages du blog »)."
+        ? "Ce site publie par son blog. Pour revenir à la main, retire d'abord le blog (bouton « Réglages du blog ») ou la connexion WordPress."
         : "Pour publier par le blog, règle d'abord le blog de ce site (bouton « Régler le blog »).",
     );
   }

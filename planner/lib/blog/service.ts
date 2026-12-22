@@ -61,8 +61,8 @@ export async function blogDuCanal(canalId: string): Promise<BlogDuCanal | null> 
     select: { id: true, marqueId: true, libelle: true, actif: true, reseau: true, configChiffree: true },
   });
   if (!canal || canal.reseau !== "SITE_WEB") return null;
-  const blog = lireConfigSite(canal.configChiffree).blog;
-  return blog ? { canal: { id: canal.id, marqueId: canal.marqueId, libelle: canal.libelle, actif: canal.actif }, blog } : null;
+  const { blog, wordpress } = lireConfigSite(canal.configChiffree);
+  return blog && !wordpress ? { canal: { id: canal.id, marqueId: canal.marqueId, libelle: canal.libelle, actif: canal.actif }, blog } : null;
 }
 
 const SELECTION_ARTICLE = {
@@ -210,7 +210,9 @@ export async function apercuArticle(acteur: Acteur, publicationId: string, maint
   });
   if (!cible) throw new ErreurAcces("introuvable", "Cette publication n'a pas d'article pour un site web.");
 
-  const regle = lireConfigSite(cible.canal.configChiffree).blog;
+  const config = lireConfigSite(cible.canal.configChiffree);
+  // Sur WordPress, la page est celle du thème du site : l'aperçu montre le texte, sans promettre d'adresse.
+  const regle = config.wordpress ? undefined : config.blog;
   const article = versArticle(cible, maintenant);
   const adresse = article.adresse || adresseArticle(cible.titre, lireOptions(cible.options).siteWeb) || "article";
   const blog: Blog = regle ? versBlog(regle) : { adresse: (cible.canal.urlPublique ?? "https://exemple.ch").replace(/\/+$/, "") + "/actualites" };

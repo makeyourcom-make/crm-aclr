@@ -22,7 +22,7 @@ export type Plateforme = (typeof PLATEFORMES)[number]["cle"];
 export const ACCES = [
   { cle: "aucun", libelle: "Pas encore d'accès", aide: "L'agent lit le site et Search Console, mais ne modifie rien." },
   { cle: "fenetre", libelle: "Fenêtre connectée", aide: "Une fenêtre du poste reste connectée à l'administration du site (WordPress, Wix…)." },
-  { cle: "automatique", libelle: "Accès automatique", aide: "Une clé donnée par l'hébergeur (Netlify, Vercel, mot de passe d'application WordPress…)." },
+  { cle: "automatique", libelle: "Accès automatique", aide: "Une clé donnée par l'hébergeur (Netlify, Vercel, clé WordPress…)." },
   { cle: "agence", libelle: "Code chez l'agence", aide: "Le site est dans les dossiers de l'agence et se met en ligne d'ici." },
 ] as const;
 export type Acces = (typeof ACCES)[number]["cle"];
@@ -84,7 +84,7 @@ export function detecterPlateforme(entetes: Record<string, string>, html: string
 
 /** Voie d'accès conseillée pour une plateforme, tant que personne n'en a choisi une. */
 export function accesConseille(plateforme: Plateforme): Acces {
-  if (plateforme === "netlify" || plateforme === "vercel") return "automatique";
-  if (plateforme === "wordpress" || plateforme === "wix" || plateforme === "webflow" || plateforme === "shopify") return "fenetre";
+  if (plateforme === "netlify" || plateforme === "vercel" || plateforme === "wordpress") return "automatique";
+  if (plateforme === "wix" || plateforme === "webflow" || plateforme === "shopify") return "fenetre";
   return "aucun";
 }

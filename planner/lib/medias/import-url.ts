@@ -147,13 +147,13 @@ export function lireAdresse(valeur: string): URL {
   return url;
 }
 
-async function resoudreParDefaut(hote: string): Promise<string[]> {
+export async function resoudreParDefaut(hote: string): Promise<string[]> {
   const adresses = await lookup(hote, { all: true });
   return adresses.map((a) => a.address);
 }
 
 /** Adresse IP vérifiée vers laquelle se connecter pour ce nom d'hôte. */
-async function adresseVerifiee(url: URL, resoudre: (hote: string) => Promise<string[]>): Promise<string> {
+export async function adresseVerifiee(url: URL, resoudre: (hote: string) => Promise<string[]>): Promise<string> {
   let adresses: string[];
   try {
     adresses = await resoudre(url.hostname);

@@ -18,6 +18,7 @@ import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
 import { estEquipe, exigerAccesMarque, type Acteur } from "@planner/lib/permissions";
 import { domaineDe } from "@planner/lib/recherche/api";
+import { hebergementsDesSites } from "@planner/lib/hebergement";
 import { lireConfigSite, modifierConfigSite, type ReglagesBlog } from "@planner/lib/site/config";
 
 /** Taille maximale d'un gabarit (le HTML d'une page de site tient largement dedans). */
@@ -96,6 +97,9 @@ export async function reglerBlog(acteur: Acteur, canalId: string, saisie: Saisie
   const lu = SchemaSaisie.safeParse(saisie);
   if (!lu.success) throw new ErreurMetier("Les réglages du blog ne sont pas lisibles (un gabarit est peut-être trop long).");
 
+  if ((await hebergementsDesSites([canal.id])).get(canal.id)?.plateforme === "wordpress") {
+    throw new ErreurMetier("Ce site est un WordPress : ses articles passent par le bouton « Connecter WordPress », pas par ce blog.");
+  }
   const adresse = adresseDeRubrique(lu.data.adresse);
   const domaineSite = domaineDe(canal.urlPublique) ?? domaineDe(canal.marque.siteWeb) ?? domaineDe(canal.libelle);
   const domaineRubrique = domaineDe(adresse);
