@@ -9,6 +9,7 @@
 import { getPlayerStats } from "@/lib/gamification";
 import type { DailyGoal } from "@/lib/gamification/rules";
 import { prisma } from "@/lib/db";
+import { MODELE_ID } from "@/lib/portal-invitation";
 import { getProspectActivities } from "@/lib/queries/activities";
 import { getDossiersForProspect } from "@/lib/queries/dossiers";
 import {
@@ -131,6 +132,8 @@ export async function loadProspectFiche(user: SessionUser, id: string) {
     getProspectById(user, id),
     getProspectActivities(id, user),
     prisma.emailTemplate.findMany({
+      // L'invitation à l'espace client part par son propre bouton, avec un lien personnel.
+      where: { id: { not: MODELE_ID } },
       select: { id: true, nom: true, objet: true, contenu: true },
       orderBy: { nom: "asc" },
     }),

@@ -39,13 +39,14 @@ export async function lienEspacePortail(marqueId: string, email: string, publica
   }
 }
 
-export async function contenuInvitation(prospectId: string): Promise<Omit<DonneesInvitation, "url" | "dejaActif">> {
+export async function contenuInvitation(prospectId: string): Promise<Omit<DonneesInvitation, "url">> {
   const entreprises = await entreprisesDuGroupe(prospectId);
   const ids = (await marquesDuClient(entreprises)).map((m) => m.id);
-  const [canaux, marques, blog] = await Promise.all([
+  const [canaux, marques, blog, publicite] = await Promise.all([
     production.canal.findMany({ where: { marqueId: { in: ids }, actif: true }, select: { reseau: true } }),
     production.marque.findMany({ where: { id: { in: ids } }, select: { validationRequise: true, validationTaciteHeures: true } }),
     aUnBlog(entreprises),
+    prisma.planningLigne.count({ where: { prospectId: { in: entreprises.map((e) => e.id) }, service: "ADS", actif: true } }),
   ]);
   const validantes = marques.filter((m) => m.validationRequise);
   // Des règles différentes d'une société à l'autre : on n'annonce pas de mise en ligne automatique.
@@ -56,6 +57,7 @@ export async function contenuInvitation(prospectId: string): Promise<Omit<Donnee
     ficheGoogle: canaux.some((c) => c.reseau === "GBP"),
     reseaux: canaux.some((c) => !["SITE_WEB", "GBP"].includes(c.reseau)),
     blog,
+    publicite: publicite > 0,
     valide: validantes.length > 0 && validantes.length === marques.length,
     accordAutomatique: delais.size === 1 ? ([...delais][0] ?? null) : null,
   };

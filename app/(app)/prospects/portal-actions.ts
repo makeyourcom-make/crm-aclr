@@ -17,7 +17,7 @@ import {
   createPortalPreview,
 } from "@/lib/portal-session";
 import { prisma } from "@/lib/db";
-import { mailInvitation } from "@/lib/portal-invitation";
+import { mailInvitation, mailNouveauLien, MODELE_ID } from "@/lib/portal-invitation";
 import { contenuInvitation } from "@/lib/portal-lien";
 import { entreprisesDuGroupe, reunirEntreprises, sortirDuGroupe } from "@/lib/portal-groupe";
 import { effacerApercuPlanner } from "@/lib/apercu-cookies";
@@ -69,12 +69,14 @@ export async function inviteClientAccount(
   }
 
   const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
-  const contenu = await contenuInvitation(prospectId);
+  // Le texte vient du modèle « Invitation à l'espace client » (Templates emails).
+  const modele = await prisma.emailTemplate.findFirst({ where: { id: MODELE_ID, isActive: true }, select: { objet: true, contenu: true } });
+  const mail = dejaActif ? mailNouveauLien(url) : mailInvitation({ ...(await contenuInvitation(prospectId)), url }, modele ?? undefined);
   const res = await sendMail({
     from: PORTAL_FROM,
     fromName: "MakeYourCom",
     to: email,
-    ...mailInvitation({ ...contenu, url, dejaActif }),
+    ...mail,
   });
   if (!res.ok) return { error: res.error ?? "Échec de l'envoi de l'e-mail." };
 

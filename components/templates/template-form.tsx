@@ -23,6 +23,7 @@ import { SectionCard } from "@/components/arena/section-card";
 import { FIELD_CLASS, uiText } from "@/components/emails/mail-ui";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { EXEMPLE_INVITATION, mailInvitation, MODELE_ID, VARIABLES_INVITATION } from "@/lib/portal-invitation";
 import { cn } from "@/lib/utils";
 
 import type { EmailTemplate, EmailTemplateType } from "@prisma/client";
@@ -80,6 +81,13 @@ export function TemplateForm({
   const [contenu, setContenu] = useState(initial?.contenu ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [target, setTarget] = useState<"objet" | "contenu">("contenu");
+
+  /** L'invitation à l'espace client : mise en page et mots à remplir à elle. */
+  const invitation = initial?.id === MODELE_ID;
+  const apercuInvitation = useMemo(
+    () => (invitation ? mailInvitation(EXEMPLE_INVITATION, { objet, contenu }) : null),
+    [invitation, objet, contenu],
+  );
 
   const sample = useMemo(
     () => ({ ...SAMPLE_BASE, commerciale: sampleCommerciale }),
@@ -192,8 +200,9 @@ export function TemplateForm({
               <span className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">Template actif</span>
                 <span className="text-xs text-muted-foreground">
-                  Proposé dans la liste des modèles à l&apos;envoi d&apos;un mail depuis la
-                  fiche d&apos;une entreprise.
+                  {invitation
+                    ? "Utilisé par le bouton « Inviter au portail » de la fiche d'une entreprise. Désactivé, le texte d'origine sert."
+                    : "Proposé dans la liste des modèles à l'envoi d'un mail depuis la fiche d'une entreprise."}
                 </span>
               </span>
             </label>
@@ -228,7 +237,7 @@ export function TemplateForm({
                   </button>
                 ))}
               </div>
-              {VARIABLES.map((v) => (
+              {(invitation ? VARIABLES_INVITATION : VARIABLES).map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -291,20 +300,34 @@ export function TemplateForm({
           <div className="overflow-hidden rounded-[14px] border border-border">
             <div className="flex flex-col gap-1 border-b border-border bg-ground px-4 py-3">
               <p className="text-xs text-muted-foreground">
-                <span className="font-bold">À :</span> {sample.prenomContact} {sample.nomContact} ·{" "}
-                {sample.raisonSociale}
+                <span className="font-bold">À :</span>{" "}
+                {invitation ? EXEMPLE_INVITATION.societes[0] : `${sample.prenomContact} ${sample.nomContact} · ${sample.raisonSociale}`}
               </p>
               <p className="text-sm font-extrabold break-words text-foreground">
-                {apercu.objet || "Objet vide"}
+                {apercuInvitation?.subject || apercu.objet || "Objet vide"}
               </p>
             </div>
-            <pre className="min-h-[160px] px-4 py-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground">
-              {apercu.contenu || "Corps vide : écris ton message à gauche."}
-            </pre>
+            {apercuInvitation ? (
+              <iframe title="Aperçu du mail" sandbox="" srcDoc={apercuInvitation.html} className="h-[640px] w-full bg-white" />
+            ) : (
+              <pre className="min-h-[160px] px-4 py-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+                {apercu.contenu || "Corps vide : écris ton message à gauche."}
+              </pre>
+            )}
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Aperçu avec un prospect fictif : {sample.prenomContact} {sample.nomContact} chez{" "}
-            {sample.raisonSociale} à {sample.ville}, signé par {sample.commerciale}.
+            {invitation ? (
+              <>
+                Aperçu avec un client fictif qui a un site, un blog et une fiche Google. À l&apos;envoi, chaque client voit
+                ce qu&apos;il a déjà, puis ce qu&apos;il pourrait ajouter. « ## » fait un titre, « - » une puce, « --- »
+                termine une partie.
+              </>
+            ) : (
+              <>
+                Aperçu avec un prospect fictif : {sample.prenomContact} {sample.nomContact} chez{" "}
+                {sample.raisonSociale} à {sample.ville}, signé par {sample.commerciale}.
+              </>
+            )}
           </p>
         </SectionCard>
 
