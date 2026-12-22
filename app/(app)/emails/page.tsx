@@ -62,7 +62,7 @@ export default async function EmailsPage() {
 
   // Boîte active (hors archivés, hors corbeille) + Corbeille + Archivés + chiffres
   // du jeu + filtres anti-spam, en parallèle.
-  const [emails, trashedEmails, archivedEmails, stats, spamRules, spamAgg] =
+  const [recents, brouillons, trashedEmails, archivedEmails, stats, spamRules, spamAgg] =
     await Promise.all([
       prisma.email.findMany({
         where: { userId: user.id, archive: false, supprime: false },
@@ -71,6 +71,19 @@ export default async function EmailsPage() {
         // 80 = compromis : couvre la vue active (les threads inactifs > 80 derniers
         // sont rarement consultés depuis l'inbox). Avec index userId+createdAt DESC,
         // requête sub-ms. Pour rechercher plus loin, la fiche prospect montre tout.
+        take: 80,
+      }),
+      // Tous les brouillons, même commencés avant les 80 derniers mails.
+      prisma.email.findMany({
+        where: {
+          userId: user.id,
+          archive: false,
+          supprime: false,
+          statut: "BROUILLON",
+          labels: { has: "draft" },
+        },
+        include: emailInclude,
+        orderBy: { createdAt: "desc" },
         take: 80,
       }),
       prisma.email.findMany({
@@ -102,6 +115,9 @@ export default async function EmailsPage() {
       }),
     ]);
 
+  const dejaCharges = new Set(recents.map((e) => e.id));
+  const emails = [...recents, ...brouillons.filter((b) => !dejaCharges.has(b.id))];
+
   const isDryRun = process.env.EMAIL_MODE !== "live";
   const nowMs = requestNow();
 
@@ -113,6 +129,7 @@ export default async function EmailsPage() {
     expediteurEmail: e.expediteurEmail,
     expediteurNom: e.expediteurNom,
     destinataireEmail: e.destinataireEmail,
+    estReponse: e.inReplyTo !== null,
     cc: e.cc,
     bcc: e.bcc,
     objet: e.objet,
@@ -121,6 +138,7 @@ export default async function EmailsPage() {
     statut: e.statut,
     envoyeLe: e.envoyeLe ? e.envoyeLe.toISOString() : null,
     createdAt: e.createdAt.toISOString(),
+    modifieLe: e.updatedAt.toISOString(),
     lu: e.lu,
     labels: e.labels,
     resendInboundId: e.resendInboundId,

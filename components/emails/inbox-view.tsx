@@ -93,6 +93,7 @@ import {
   AttachmentPicker,
   type PickedAttachment,
 } from "@/components/emails/attachment-picker";
+import { EtatBrouillon } from "@/components/emails/etat-brouillon";
 import { EmailHtmlFrame } from "@/components/emails/email-html-frame";
 import {
   CAPS_CLASS,
@@ -105,6 +106,7 @@ import {
 } from "@/components/emails/mail-ui";
 import { RecipientInput } from "@/components/emails/recipient-input";
 import { RichTextEditor } from "@/components/emails/rich-text-editor";
+import { useBrouillonAuto, versionPlusRecente } from "@/components/emails/use-brouillon-auto";
 import { Button } from "@/components/ui/button";
 import { htmlToPlainText } from "@/lib/email-html";
 import { formatFileSize } from "@/lib/format";
@@ -177,6 +179,8 @@ export interface InboxEmail {
   expediteurEmail: string;
   expediteurNom: string | null;
   destinataireEmail: string;
+  /** Réponse dans un fil : son destinataire est fixé par le fil. */
+  estReponse?: boolean;
   cc?: string | null;
   bcc?: string | null;
   objet: string;
@@ -185,6 +189,7 @@ export interface InboxEmail {
   statut: string;
   envoyeLe: string | null;
   createdAt: string;
+  modifieLe: string;
   lu: boolean;
   labels: string[];
   resendInboundId: string | null;
@@ -202,7 +207,7 @@ function isThreadTraite(msgs: InboxEmail[]): boolean {
   return recus.length > 0 && recus.every((m) => !!m.traiteLe);
 }
 
-/** Vrai brouillon = enregistré volontairement (pas un mail dry-run). */
+/** Vrai brouillon = mail pas encore envoyé (pas un mail dry-run). */
 const isGenuineDraft = (m: InboxEmail) =>
   m.statut === "BROUILLON" && m.labels.includes("draft");
 
@@ -1687,32 +1692,39 @@ function ThreadListItem({
 function DraftEditor({ draft }: { draft: InboxEmail }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [recent] = useState(() => versionPlusRecente(draft.id, draft.modifieLe));
   const [objet, setObjet] = useState(
-    draft.objet === "(brouillon sans objet)" ? "" : draft.objet,
+    recent?.objet ?? (draft.objet === "(brouillon sans objet)" ? "" : draft.objet),
   );
-  const [contenuHtml, setContenuHtml] = useState(draft.contenuHtml);
+  const [contenuHtml, setContenuHtml] = useState(recent?.contenuHtml ?? draft.contenuHtml);
   const contenu = htmlToPlainText(contenuHtml);
   const [attachments, setAttachments] = useState<PickedAttachment[]>(
-    draft.attachments.map((a) => ({
-      url: a.url,
-      filename: a.nom,
-      mimeType: a.mimeType,
-      size: a.taille,
-    })),
+    recent?.attachments ??
+      draft.attachments.map((a) => ({
+        url: a.url,
+        filename: a.nom,
+        mimeType: a.mimeType,
+        size: a.taille,
+      })),
   );
-  const [cc, setCc] = useState(draft.cc ?? "");
-  const [bcc, setBcc] = useState(draft.bcc ?? "");
-  const [showCc, setShowCc] = useState(!!(draft.cc || draft.bcc));
+  const [cc, setCc] = useState(recent?.cc ?? draft.cc ?? "");
+  const [bcc, setBcc] = useState(recent?.bcc ?? draft.bcc ?? "");
+  const [showCc, setShowCc] = useState(!!(cc || bcc));
+  const [to, setTo] = useState(recent?.to ?? draft.destinataireEmail);
+  // Client lié ou réponse dans un fil : destinataire fixé. Sinon il se modifie.
+  const destinataireLibre = !draft.prospect && !draft.estReponse;
 
-  // Destinataire figé (stocké dans le brouillon) : client lié ou adresse libre.
   // Cc/Cci renvoyés à chaque enregistrement (vides = retirés).
   const recipientArgs = {
-    ...(draft.prospect
-      ? { prospectId: draft.prospect.id }
-      : { to: draft.destinataireEmail }),
+    ...(draft.prospect ? { prospectId: draft.prospect.id } : { to: to.trim() }),
     cc: cc.trim(),
     bcc: bcc.trim(),
   };
+
+  const auto = useBrouillonAuto(
+    { ...recipientArgs, objet: objet.trim(), contenuHtml, attachments },
+    { session: 0, draftId: draft.id, vide: false },
+  );
 
   const handleSaveDraft = () => {
     if (!objet.trim() && !contenu.trim()) {
@@ -1720,16 +1732,8 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
       return;
     }
     startTransition(async () => {
-      const res = await saveEmailDraft({
-        draftId: draft.id,
-        ...recipientArgs,
-        objet: objet.trim(),
-        contenu: contenu.trim(),
-        contenuHtml,
-        attachments: attachments.length > 0 ? attachments : undefined,
-      });
-      if (!res.ok) {
-        toast.error(uiText(res.error, "Échec."));
+      if (!(await auto.enregistrer())) {
+        toast.error("Le brouillon n'a pas pu être enregistré. Garde cette page ouverte et réessaie.");
         return;
       }
       toast.success("Brouillon mis à jour.");
@@ -1744,6 +1748,7 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
     }
     startTransition(async () => {
       // On enregistre d'abord les dernières modifs, puis on envoie.
+      await auto.arreter();
       const saved = await saveEmailDraft({
         draftId: draft.id,
         ...recipientArgs,
@@ -1753,10 +1758,12 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
         attachments: attachments.length > 0 ? attachments : undefined,
       });
       if (!saved.ok) {
+        auto.reprendre();
         toast.error(uiText(saved.error, "Échec de l'enregistrement."));
         return;
       }
       const res = await sendDraft(draft.id);
+      if (!res.ok || res.dryRun) auto.reprendre();
       if (!res.ok) {
         toast.error(uiText(res.error, "Échec de l'envoi."));
         return;
@@ -1776,8 +1783,10 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
   const handleDelete = () => {
     if (!confirm("Supprimer ce brouillon ?")) return;
     startTransition(async () => {
+      await auto.arreter();
       const res = await deleteEmail(draft.id);
       if (!res.ok) {
+        auto.reprendre();
         toast.error(uiText(res.error, "Échec."));
         return;
       }
@@ -1802,19 +1811,30 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <span className="w-9 text-xs font-bold text-muted-foreground">À</span>
-          <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-info-50 py-1 pr-3 pl-1 text-[13px] font-bold text-info-700">
-            <span
-              aria-hidden="true"
-              className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-extrabold"
-            >
-              {initialsFrom(draft.prospect?.raisonSociale ?? draft.destinataireEmail)}
+          {destinataireLibre ? (
+            <div className="min-w-0 flex-1">
+              <RecipientInput
+                id={`draft-to-${draft.id}`}
+                value={to}
+                onChange={setTo}
+                multiple={false}
+                placeholder="Client, contact ou adresse@exemple.ch"
+                disabled={pending}
+              />
+            </div>
+          ) : (
+            <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-info-50 py-1 pr-3 pl-1 text-[13px] font-bold text-info-700">
+              <span
+                aria-hidden="true"
+                className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-extrabold"
+              >
+                {initialsFrom(draft.prospect?.raisonSociale ?? draft.destinataireEmail)}
+              </span>
+              <span className="truncate">
+                {draft.prospect?.raisonSociale ?? draft.destinataireEmail}
+              </span>
             </span>
-            <span className="truncate">
-              {draft.prospect
-                ? draft.prospect.raisonSociale
-                : draft.destinataireEmail || "Destinataire à choisir"}
-            </span>
-          </span>
+          )}
           {draft.prospect ? <StatusPill tone="green">Fiche client</StatusPill> : null}
         </div>
       </div>
@@ -1846,7 +1866,7 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
         <div className="space-y-1.5">
           <p className="text-xs font-bold text-muted-foreground">Message</p>
           <RichTextEditor
-            initialHtml={draft.contenuHtml}
+            initialHtml={contenuHtml}
             onChange={setContenuHtml}
             disabled={pending}
             placeholder="Écris ton message…"
@@ -1864,6 +1884,7 @@ function DraftEditor({ draft }: { draft: InboxEmail }) {
       </div>
 
       <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-3 sm:px-6">
+        <EtatBrouillon etat={auto.etat} className="basis-full" />
         <Button type="button" variant="hero" onClick={handleSendNow} disabled={pending}>
           <Send aria-hidden="true" />
           {pending ? "Envoi…" : "Envoyer"}
@@ -2060,6 +2081,38 @@ function ThreadDetail({
   // Un envoi dans un fil lié à un client crée l'activité EMAIL_ENVOYE.
   const linkedToClient = !!lastReal.prospect;
 
+  // Enregistrement automatique : la réponse et le transfert ont chacun le leur.
+  const replyAuto = useBrouillonAuto(
+    {
+      ...(editingDraftId ? {} : { replyToEmailId: lastReal.id }),
+      objet: replyObjet,
+      contenuHtml: replyHtml,
+      attachments: replyAttachments,
+      cc: replyCc,
+      bcc: replyBcc,
+    },
+    {
+      session: replyKey,
+      draftId: editingDraftId,
+      vide: !replyText.trim() && replyAttachments.length === 0,
+    },
+  );
+  const forwardAuto = useBrouillonAuto(
+    {
+      transfertDe: lastReal.id,
+      to: forwardTo.trim(),
+      contenuHtml: forwardHtml,
+      inclurePiecesJointes: forwardPJ,
+      attachments: forwardAttachments,
+      cc: forwardCc,
+      bcc: forwardBcc,
+    },
+    {
+      session: forwardKey,
+      vide: !htmlToPlainText(forwardHtml).trim() && forwardAttachments.length === 0,
+    },
+  );
+
   const scrollToComposer = () =>
     requestAnimationFrame(() =>
       composerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
@@ -2078,7 +2131,12 @@ function ThreadDetail({
   };
 
   const openReply = () => {
-    setShowForward(false);
+    // Réponse déjà ouverte : on y revient, sans toucher à ce qui est écrit.
+    if (showReply) {
+      scrollToComposer();
+      return;
+    }
+    closeForward();
     setReplyHtml("");
     setReplyInitial("");
     setEditingDraftId(null);
@@ -2089,29 +2147,42 @@ function ThreadDetail({
 
   /** Reprend le brouillon de réponse dans l'éditeur (contenu, PJ, Cc/Cci). */
   const resumeReplyDraft = () => {
+    if (showReply) {
+      scrollToComposer();
+      return;
+    }
     if (!replyDraft) return;
-    setShowForward(false);
-    setReplyInitial(replyDraft.contenuHtml);
-    setReplyHtml(replyDraft.contenuHtml);
+    closeForward();
+    const recent = versionPlusRecente(replyDraft.id, replyDraft.modifieLe);
+    const html = recent?.contenuHtml ?? replyDraft.contenuHtml;
+    const cc = recent?.cc ?? replyDraft.cc ?? "";
+    const bcc = recent?.bcc ?? replyDraft.bcc ?? "";
+    setReplyInitial(html);
+    setReplyHtml(html);
     setEditingDraftId(replyDraft.id);
     setReplyAttachments(
-      replyDraft.attachments.map((a) => ({
-        url: a.url,
-        filename: a.nom,
-        mimeType: a.mimeType,
-        size: a.taille,
-      })),
+      recent?.attachments ??
+        replyDraft.attachments.map((a) => ({
+          url: a.url,
+          filename: a.nom,
+          mimeType: a.mimeType,
+          size: a.taille,
+        })),
     );
-    setReplyCc(replyDraft.cc ?? "");
-    setReplyBcc(replyDraft.bcc ?? "");
-    setShowReplyCc(!!(replyDraft.cc || replyDraft.bcc));
+    setReplyCc(cc);
+    setReplyBcc(bcc);
+    setShowReplyCc(!!(cc || bcc));
     setReplyKey((k) => k + 1);
     setShowReply(true);
     scrollToComposer();
   };
 
   const openForward = () => {
-    setShowReply(false);
+    if (showForward) {
+      scrollToComposer();
+      return;
+    }
+    resetReply();
     setForwardHtml("");
     setForwardKey((k) => k + 1);
     setForwardAttachments([]);
@@ -2138,19 +2209,17 @@ function ThreadDetail({
     });
 
   const handleSaveReplyDraft = () => {
-    if (!replyText.trim()) {
+    if (!replyText.trim() && replyAttachments.length === 0) {
       toast.error("Écris un contenu avant d'enregistrer le brouillon.");
       return;
     }
     startTransition(async () => {
-      const res = await saveReplyDraft();
-      if (!res.ok) {
-        toast.error(uiText(res.error, "Échec de l'enregistrement."));
+      if (!(await replyAuto.enregistrer())) {
+        toast.error("Le brouillon n'a pas pu être enregistré. Garde cette page ouverte et réessaie.");
         return;
       }
-      toast.success("Brouillon enregistré : retrouve-le dans « Brouillons ».");
+      toast.success("Ta réponse est gardée dans « Brouillons ».");
       resetReply();
-      router.refresh();
     });
   };
 
@@ -2175,6 +2244,7 @@ function ThreadDetail({
       return;
     }
     startTransition(async () => {
+      const brouillonId = (await replyAuto.arreter()) ?? undefined;
       let res;
       let loggedOnClient = linkedToClient;
       if (editingDraftId) {
@@ -2182,6 +2252,7 @@ function ThreadDetail({
         // (il reste dans le fil, In-Reply-To conservé).
         const saved = await saveReplyDraft();
         if (!saved.ok) {
+          replyAuto.reprendre();
           toast.error(uiText(saved.error, "Échec de l'enregistrement."));
           return;
         }
@@ -2198,9 +2269,11 @@ function ThreadDetail({
           replyHtml,
           replyCc.trim() || undefined,
           replyBcc.trim() || undefined,
+          brouillonId,
         );
       }
       if (!res.ok) {
+        replyAuto.reprendre();
         toast.error(uiText(res.error, "Échec d'envoi."));
         return;
       }
@@ -2213,6 +2286,31 @@ function ThreadDetail({
         toast.success(res.dryRun ? "Réponse enregistrée (dry-run)." : "Réponse envoyée.");
       }
       resetReply();
+      router.refresh();
+    });
+  };
+
+  /** Supprime la réponse ou le transfert en cours d'écriture (corbeille). */
+  const handleDiscard = (
+    auto: { arreter: () => Promise<string | null>; reprendre: () => void },
+    vide: boolean,
+    fermer: () => void,
+  ) => {
+    if (vide) {
+      fermer();
+      return;
+    }
+    if (!confirm("Supprimer ce brouillon ? Il ira dans la corbeille.")) return;
+    startTransition(async () => {
+      const brouillonId = await auto.arreter();
+      const res = brouillonId ? await deleteEmail(brouillonId) : { ok: true };
+      // Jamais arrivé sur le serveur : il n'y a rien à supprimer.
+      if (!res.ok && res.error !== "Email introuvable.") {
+        auto.reprendre();
+        toast.error(uiText(res.error, "Échec de la suppression."));
+        return;
+      }
+      fermer();
       router.refresh();
     });
   };
@@ -2235,7 +2333,9 @@ function ThreadDetail({
       return;
     }
     startTransition(async () => {
+      const brouillonId = (await forwardAuto.arreter()) ?? undefined;
       const res = await forwardEmail({
+        brouillonId,
         emailId: lastReal.id,
         to: forwardTo.trim(),
         contenu: htmlToPlainText(forwardHtml).trim(),
@@ -2247,6 +2347,7 @@ function ThreadDetail({
         bcc: forwardBcc.trim() || undefined,
       });
       if (!res.ok) {
+        forwardAuto.reprendre();
         toast.error(uiText(res.error, "Échec du transfert."));
         return;
       }
@@ -2736,6 +2837,7 @@ function ThreadDetail({
                 />
               </div>
 
+              <EtatBrouillon etat={forwardAuto.etat} />
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button type="button" variant="hero" onClick={handleForward} disabled={pending}>
                   <Forward aria-hidden="true" />
@@ -2745,10 +2847,18 @@ function ThreadDetail({
                   type="button"
                   variant="ghost"
                   size="lg"
-                  onClick={closeForward}
+                  onClick={() =>
+                    handleDiscard(
+                      forwardAuto,
+                      !htmlToPlainText(forwardHtml).trim() && forwardAttachments.length === 0,
+                      closeForward,
+                    )
+                  }
                   disabled={pending}
+                  className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
                 >
-                  Annuler
+                  <Trash2 aria-hidden="true" />
+                  Supprimer
                 </Button>
               </div>
             </div>
@@ -2806,6 +2916,7 @@ function ThreadDetail({
                 onChange={setReplyAttachments}
                 disabled={pending}
               />
+              <EtatBrouillon etat={replyAuto.etat} />
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <Button type="button" variant="hero" onClick={handleSend} disabled={pending}>
                   <Send aria-hidden="true" />
@@ -2819,16 +2930,24 @@ function ThreadDetail({
                   disabled={pending}
                 >
                   <Save aria-hidden="true" />
-                  Enregistrer en brouillon
+                  Enregistrer et fermer
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="lg"
-                  onClick={resetReply}
+                  onClick={() =>
+                    handleDiscard(
+                      replyAuto,
+                      !editingDraftId && !replyText.trim() && replyAttachments.length === 0,
+                      resetReply,
+                    )
+                  }
                   disabled={pending}
+                  className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
                 >
-                  Annuler
+                  <Trash2 aria-hidden="true" />
+                  Supprimer
                 </Button>
               </div>
             </div>

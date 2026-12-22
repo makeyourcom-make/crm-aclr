@@ -45,6 +45,8 @@ const SendEmailSchema = z.object({
   bcc: z.string().optional(),
   /** Signature email à ajouter (id d'une EmailSignature de l'utilisateur). */
   signatureId: z.string().optional(),
+  /** Brouillon enregistré tout seul pendant la rédaction : retiré après l'envoi. */
+  brouillonId: z.string().optional(),
 });
 
 const SendFreeFormEmailSchema = z.object({
@@ -57,6 +59,8 @@ const SendFreeFormEmailSchema = z.object({
   /** CC / CCI (copie visible / cachée) — adresses séparées par , ou ; */
   cc: z.string().optional(),
   bcc: z.string().optional(),
+  /** Brouillon enregistré tout seul pendant la rédaction : retiré après l'envoi. */
+  brouillonId: z.string().optional(),
 });
 
 /**
@@ -110,7 +114,37 @@ const SaveDraftSchema = z.object({
   bcc: z.string().optional(),
   /** Brouillon de RÉPONSE : id du mail auquel on répond (même fil, In-Reply-To). */
   replyToEmailId: z.string().optional(),
+  /** Brouillon de TRANSFERT : id du mail transféré, cité sous le texte. */
+  transfertDe: z.string().optional(),
+  inclurePiecesJointes: z.boolean().optional(),
+  /**
+   * Identifiant choisi par la fenêtre de rédaction : crée le brouillon au premier
+   * enregistrement, le met à jour ensuite.
+   */
+  cle: z.string().uuid().or(z.string().cuid()).optional(),
+  /**
+   * Enregistrement automatique : le mail n'est pas fini. Destinataire absent ou
+   * adresse à moitié tapée sont gardés tels quels, contrôlés à l'envoi.
+   */
+  auto: z.boolean().optional(),
 });
+
+/** Retire le brouillon d'un mail qui vient de partir. N'annule jamais l'envoi. */
+async function retirerBrouillon(brouillonId: string | undefined, userId: string): Promise<void> {
+  if (typeof brouillonId !== "string" || !brouillonId) return;
+  try {
+    await prisma.email.deleteMany({
+      where: {
+        id: brouillonId,
+        userId,
+        statut: "BROUILLON",
+        labels: { has: DRAFT_LABEL },
+      },
+    });
+  } catch (err) {
+    console.error("[emails] brouillon non retiré après l'envoi :", err);
+  }
+}
 
 export interface SendEmailResult {
   ok: boolean;
@@ -318,6 +352,7 @@ export async function sendEmailToProspect(
       emailId: created.id,
     },
   });
+  await retirerBrouillon(parsed.data.brouillonId, user.id);
 
   revalidatePath(`/prospects/${prospect.id}`);
   revalidatePath("/emails");
@@ -452,6 +487,8 @@ export async function sendFreeFormEmail(
     },
   });
 
+  await retirerBrouillon(parsed.data.brouillonId, user.id);
+
   // Activity si rattaché à un prospect
   if (prospectId) {
     await prisma.activity.create({
@@ -487,6 +524,7 @@ export async function replyToEmail(
   contenuHtmlInput?: string,
   ccInput?: string,
   bccInput?: string,
+  brouillonId?: string,
 ): Promise<SendEmailResult> {
   const user = await requireUser();
   const original = await prisma.email.findUnique({
@@ -641,6 +679,8 @@ export async function replyToEmail(
     },
   });
 
+  await retirerBrouillon(brouillonId, user.id);
+
   // Activity
   if (original.prospect) {
     await prisma.activity.create({
@@ -678,7 +718,57 @@ const ForwardEmailSchema = z.object({
   /** CC / CCI — adresses séparées par , ou ; */
   cc: z.string().optional(),
   bcc: z.string().optional(),
+  /** Brouillon enregistré tout seul pendant la rédaction : retiré après l'envoi. */
+  brouillonId: z.string().optional(),
 });
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Objet et citation d'un mail transféré (envoi et brouillon de transfert). */
+function citationTransfert(original: {
+  objet: string;
+  expediteurEmail: string;
+  expediteurNom: string | null;
+  destinataireEmail: string;
+  contenuHtml: string;
+  contenuTexte: string;
+  envoyeLe: Date | null;
+  createdAt: Date;
+}): { objet: string; html: string; texte: string } {
+  // Objet : "Tr: " sauf s'il en porte déjà un (un mail transféré deux fois ne
+  // doit pas devenir "Tr: Tr: …").
+  const base = original.objet.trim();
+  // Un mail entrant n'a pas d'envoyeLe : sa date d'arrivée est le createdAt.
+  const dateOrig = original.envoyeLe ?? original.createdAt;
+  const entete = [
+    `De : ${original.expediteurNom ? `${original.expediteurNom} <${original.expediteurEmail}>` : original.expediteurEmail}`,
+    `Date : ${dateOrig.toLocaleString("fr-CH", { dateStyle: "long", timeStyle: "short" })}`,
+    `Objet : ${original.objet}`,
+    `À : ${original.destinataireEmail}`,
+  ];
+  const corps =
+    sanitizeEmailHtml(original.contenuHtml) ||
+    `<pre style="font-family: sans-serif; white-space: pre-wrap;">${escapeHtml(
+      original.contenuTexte ?? "",
+    )}</pre>`;
+  return {
+    objet: /^(tr|fwd?|re)\s*:/i.test(base) ? base : `Tr: ${base}`,
+    html: [
+      `<p style="font-family: sans-serif; color: #666;">---------- Message transféré ----------<br>${entete
+        .map(escapeHtml)
+        .join("<br>")}</p>`,
+      corps,
+    ].join("\n"),
+    texte: [
+      "---------- Message transféré ----------",
+      entete.join("\n"),
+      original.contenuTexte ?? htmlToPlainText(original.contenuHtml ?? ""),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+  };
+}
 
 /**
  * Transfère un email existant à une adresse quelconque.
@@ -729,46 +819,23 @@ export async function forwardEmail(input: unknown): Promise<SendEmailResult> {
     return { ok: false, error: "Accès refusé." };
   }
 
-  // Objet : "Tr: " sauf s'il en porte déjà un (Tr:/Fwd:/Fw: — un mail transféré
-  // deux fois ne doit pas devenir "Tr: Tr: …").
-  const base = original.objet.trim();
-  const objet = /^(tr|fwd?|re)\s*:/i.test(base) ? base : `Tr: ${base}`;
-
   const motTexte = (parsed.data.contenu ?? "").trim();
   const motHtml = parsed.data.contenuHtml
     ? sanitizeEmailHtml(parsed.data.contenuHtml)
     : "";
 
-  // Un mail entrant n'a pas d'envoyeLe : sa date d'arrivée est le createdAt.
-  const dateOrig = original.envoyeLe ?? original.createdAt;
-  const enteteLignes = [
-    `De : ${original.expediteurNom ? `${original.expediteurNom} <${original.expediteurEmail}>` : original.expediteurEmail}`,
-    `Date : ${dateOrig.toLocaleString("fr-CH", { dateStyle: "long", timeStyle: "short" })}`,
-    `Objet : ${original.objet}`,
-    `À : ${original.destinataireEmail}`,
-  ];
-
-  const escape = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-  const corpsOriginalHtml =
-    sanitizeEmailHtml(original.contenuHtml) ||
-    `<pre style="font-family: sans-serif; white-space: pre-wrap;">${escape(
-      original.contenuTexte ?? "",
-    )}</pre>`;
+  const citation = citationTransfert(original);
+  const { objet } = citation;
 
   const sigParts = await defaultSignatureParts(user.id);
 
   const contenuHtml = [
     motHtml ||
       (motTexte
-        ? `<pre style="font-family: sans-serif; white-space: pre-wrap;">${escape(motTexte)}</pre>`
+        ? `<pre style="font-family: sans-serif; white-space: pre-wrap;">${escapeHtml(motTexte)}</pre>`
         : ""),
     sigParts.html, // signature après le mot, avant la citation
-    `<p style="font-family: sans-serif; color: #666;">---------- Message transféré ----------<br>${enteteLignes
-      .map(escape)
-      .join("<br>")}</p>`,
-    corpsOriginalHtml,
+    citation.html,
   ]
     .filter(Boolean)
     .join("\n");
@@ -776,10 +843,7 @@ export async function forwardEmail(input: unknown): Promise<SendEmailResult> {
   const contenuTexte = [
     motTexte,
     sigParts.text.trim(),
-    "---------- Message transféré ----------",
-    enteteLignes.join("\n"),
-    "",
-    original.contenuTexte ?? htmlToPlainText(original.contenuHtml ?? ""),
+    citation.texte,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -869,6 +933,8 @@ export async function forwardEmail(input: unknown): Promise<SendEmailResult> {
           : undefined,
     },
   });
+
+  await retirerBrouillon(parsed.data.brouillonId, user.id);
 
   if (original.prospect) {
     await prisma.activity.create({
@@ -1729,32 +1795,38 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
   const parsed = SaveDraftSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Formulaire invalide." };
 
-  const { draftId, prospectId, to, attachments, replyToEmailId } = parsed.data;
+  const { draftId, cle, auto, prospectId, to, replyToEmailId, transfertDe } = parsed.data;
+  let attachments = parsed.data.attachments;
   let objet = (parsed.data.objet ?? "").trim();
   const richHtml = parsed.data.contenuHtml
     ? sanitizeEmailHtml(parsed.data.contenuHtml)
     : "";
   // Texte brut : fourni, sinon dérivé du HTML riche (pour la partie text/plain).
-  const contenu = ((parsed.data.contenu ?? "") || htmlToPlainText(richHtml)).trim();
+  let contenu = ((parsed.data.contenu ?? "") || htmlToPlainText(richHtml)).trim();
 
-  if (!objet && !contenu) {
+  if (!auto && !objet && !contenu) {
     return { ok: false, error: "Rien à enregistrer (sujet et contenu vides)." };
   }
 
   // CC / CCI : validés ; `undefined` = non fourni (on ne touche pas l'existant).
-  const ccParsed = parseAddressList(parsed.data.cc);
-  if (ccParsed.error) return { ok: false, error: `CC - ${ccParsed.error}` };
-  const bccParsed = parseAddressList(parsed.data.bcc);
-  if (bccParsed.error) return { ok: false, error: `CCI - ${bccParsed.error}` };
+  // Enregistrement automatique : une adresse à moitié tapée est gardée telle quelle.
+  const ccParsed = auto ? null : parseAddressList(parsed.data.cc);
+  if (ccParsed?.error) return { ok: false, error: `CC - ${ccParsed.error}` };
+  const bccParsed = auto ? null : parseAddressList(parsed.data.bcc);
+  if (bccParsed?.error) return { ok: false, error: `CCI - ${bccParsed.error}` };
   const ccValue =
     parsed.data.cc === undefined
       ? undefined
+      : !ccParsed
+        ? parsed.data.cc.trim() || null
       : ccParsed.emails.length > 0
         ? ccParsed.emails.join(", ")
         : null;
   const bccValue =
     parsed.data.bcc === undefined
       ? undefined
+      : !bccParsed
+        ? parsed.data.bcc.trim() || null
       : bccParsed.emails.length > 0
         ? bccParsed.emails.join(", ")
         : null;
@@ -1762,9 +1834,10 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
   // Brouillon existant (mise à jour) : chargé d'abord — un brouillon de RÉPONSE
   // garde son destinataire et son client (fixés par le fil), sinon reprendre le
   // brouillon le renverrait à l'adresse principale du client.
-  const existing = draftId
+  const brouillonId = draftId ?? cle;
+  const existing = brouillonId
     ? await prisma.email.findUnique({
-        where: { id: draftId },
+        where: { id: brouillonId },
         select: {
           userId: true,
           statut: true,
@@ -1775,8 +1848,8 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
         },
       })
     : null;
-  if (draftId) {
-    if (!existing) return { ok: false, error: "Brouillon introuvable." };
+  if (draftId && !existing) return { ok: false, error: "Brouillon introuvable." };
+  if (existing) {
     if (existing.userId !== user.id) return { ok: false, error: "Accès refusé." };
     if (existing.statut !== "BROUILLON") {
       return { ok: false, error: "Ce message a déjà été envoyé." };
@@ -1785,11 +1858,39 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
 
   // Résout le destinataire : réponse (même fil), client enregistré ou adresse libre.
   let destinataireEmail = "";
+  let contenuHtmlFinal: string | null = null;
   let resolvedProspectId: string | null = null;
   let replyThread: { threadId: string; inReplyTo: string } | null = null;
   if (existing?.inReplyTo) {
     destinataireEmail = existing.destinataireEmail;
     resolvedProspectId = existing.prospectId;
+  } else if (transfertDe) {
+    // Transfert : nouveau fil et destinataire libre, jamais rattaché au client du
+    // mail d'origine (sinon le brouillon partirait à l'adresse de ce client).
+    const original = await prisma.email.findUnique({
+      where: { id: transfertDe },
+      include: { attachments: true },
+    });
+    if (!original) return { ok: false, error: "Email original introuvable." };
+    if (user.role !== "ADMIN" && original.userId !== user.id) {
+      return { ok: false, error: "Accès refusé." };
+    }
+    destinataireEmail = (to ?? "").trim();
+    const citation = citationTransfert(original);
+    if (!objet) objet = citation.objet;
+    contenuHtmlFinal = `${richHtml || PRE_HTML(contenu)}<br>${citation.html}`;
+    contenu = [contenu, citation.texte].filter(Boolean).join("\n\n");
+    attachments = [
+      ...(parsed.data.inclurePiecesJointes === false
+        ? []
+        : original.attachments.map((a) => ({
+            url: a.url,
+            filename: a.nom,
+            mimeType: a.mimeType,
+            size: a.taille,
+          }))),
+      ...(attachments ?? []),
+    ];
   } else if (replyToEmailId && !draftId) {
     const original = await prisma.email.findUnique({
       where: { id: replyToEmailId },
@@ -1831,6 +1932,8 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
     resolvedProspectId = prospect.id;
   } else if (to && /^\S+@\S+\.\S+$/.test(to.trim())) {
     destinataireEmail = to.trim();
+  } else if (auto) {
+    destinataireEmail = (to ?? "").trim();
   } else {
     return { ok: false, error: "Choisis un destinataire." };
   }
@@ -1845,7 +1948,7 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
   });
 
   const objetStored = objet || "(brouillon sans objet)";
-  const contenuHtml = richHtml || PRE_HTML(contenu);
+  const contenuHtml = contenuHtmlFinal ?? (richHtml || (contenu ? PRE_HTML(contenu) : ""));
   const attachmentsCreate =
     attachments && attachments.length > 0
       ? {
@@ -1859,11 +1962,12 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
       : undefined;
 
   // --- Mise à jour d'un brouillon existant ---
-  if (draftId && existing) {
+  if (brouillonId && existing) {
     await prisma.$transaction(async (tx) => {
-      await tx.emailAttachment.deleteMany({ where: { emailId: draftId } });
+      // Le mail d'abord : deux enregistrements qui se croisent passent l'un après
+      // l'autre, sinon les pièces jointes seraient créées deux fois.
       await tx.email.update({
-        where: { id: draftId },
+        where: { id: brouillonId },
         data: {
           prospectId: resolvedProspectId,
           destinataireEmail,
@@ -1875,12 +1979,23 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
           labels: existing.labels.includes(DRAFT_LABEL)
             ? existing.labels
             : [...existing.labels, DRAFT_LABEL],
-          attachments: attachmentsCreate,
         },
       });
+      await tx.emailAttachment.deleteMany({ where: { emailId: brouillonId } });
+      if (attachments && attachments.length > 0) {
+        await tx.emailAttachment.createMany({
+          data: attachments.map((a) => ({
+            emailId: brouillonId,
+            nom: a.filename,
+            taille: a.size,
+            mimeType: a.mimeType,
+            url: a.url,
+          })),
+        });
+      }
     });
     revalidatePath("/emails");
-    return { ok: true, emailId: draftId };
+    return { ok: true, emailId: brouillonId };
   }
 
   // --- Nouveau brouillon ---
@@ -1888,8 +2003,9 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
   // l'envoi tombe dans la même conversation, chez nous comme chez le client.
   const messageId = `<${randomBytes(8).toString("hex")}.${Date.now()}@makeyourcom.ch>`;
   const threadId = replyThread?.threadId ?? randomBytes(8).toString("hex");
-  const created = await prisma.email.create({
+  const creation = prisma.email.create({
     data: {
+      ...(cle ? { id: cle } : {}),
       prospectId: resolvedProspectId,
       userId: user.id,
       direction: "SORTANT",
@@ -1910,6 +2026,17 @@ export async function saveEmailDraft(input: unknown): Promise<SendEmailResult> {
       attachments: attachmentsCreate,
     },
   });
+  let created: { id: string };
+  try {
+    created = await creation;
+  } catch (err) {
+    // Deux premiers enregistrements qui se croisent : l'autre a créé le brouillon.
+    const dejaCree = (err as { code?: string }).code === "P2002";
+    if (cle && dejaCree && (await prisma.email.count({ where: { id: cle } })) > 0) {
+      return saveEmailDraft(input);
+    }
+    throw err;
+  }
   revalidatePath("/emails");
   return { ok: true, emailId: created.id };
 }

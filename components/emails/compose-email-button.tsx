@@ -15,11 +15,11 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, MailPlus, Save, Send, Users } from "lucide-react";
+import { Mail, MailPlus, Save, Send, Trash2, Users } from "lucide-react";
 
 import {
+  deleteEmail,
   getMyDefaultSignatureHtml,
-  saveEmailDraft,
   searchProspectsForAttach,
   sendEmailToProspect,
   sendFreeFormEmail,
@@ -29,9 +29,11 @@ import {
   AttachmentPicker,
   type PickedAttachment,
 } from "@/components/emails/attachment-picker";
+import { EtatBrouillon } from "@/components/emails/etat-brouillon";
 import { FIELD_CLASS, initialsFrom, uiText } from "@/components/emails/mail-ui";
 import { RecipientInput } from "@/components/emails/recipient-input";
 import { RichTextEditor } from "@/components/emails/rich-text-editor";
+import { useBrouillonAuto } from "@/components/emails/use-brouillon-auto";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -110,6 +112,21 @@ export function ComposeEmailButton({
   const [editorKey, setEditorKey] = useState(0);
 
   const contenuTexte = htmlToPlainText(contenuHtml);
+  const vide = !objet.trim() && !contenuTexte.trim() && attachments.length === 0;
+
+  // Enregistrement automatique dans les brouillons (un nouveau mail = un `editorKey`).
+  const auto = useBrouillonAuto(
+    {
+      prospectId: mode === "client" && selected ? selected.id : undefined,
+      to: mode === "freeform" ? freeEmail.trim() : undefined,
+      objet: objet.trim(),
+      contenuHtml,
+      attachments,
+      cc,
+      bcc,
+    },
+    { session: editorKey, vide },
+  );
 
   const reset = () => {
     setMode("client");
@@ -174,31 +191,42 @@ export function ComposeEmailButton({
     setSelected(prospect);
   };
 
+  /** Ferme la fenêtre : ce qui est écrit part dans « Brouillons ». */
+  const fermer = () => {
+    if (!vide) toast.success("Ton mail est gardé dans « Brouillons ».");
+    reset();
+    setOpen(false);
+  };
+
   const handleSaveDraft = () => {
-    if (!hasRecipient) {
-      toast.error("Choisis d'abord un destinataire.");
-      return;
-    }
-    if (!objet.trim() && !contenuTexte.trim()) {
+    if (vide) {
       toast.error("Rien à enregistrer (sujet et contenu vides).");
       return;
     }
     startTransition(async () => {
-      const res = await saveEmailDraft({
-        prospectId: mode === "client" && selected ? selected.id : undefined,
-        to: mode === "freeform" ? freeEmail.trim() : undefined,
-        objet: objet.trim(),
-        contenu: contenuTexte.trim(),
-        contenuHtml,
-        attachments: attachments.length > 0 ? attachments : undefined,
-        cc: cc.trim(),
-        bcc: bcc.trim(),
-      });
-      if (!res.ok) {
-        toast.error(uiText(res.error, "Échec de l'enregistrement."));
+      if (!(await auto.enregistrer())) {
+        toast.error("Le brouillon n'a pas pu être enregistré. Garde la fenêtre ouverte et réessaie.");
         return;
       }
-      toast.success("Brouillon enregistré : retrouve-le dans « Brouillons ».");
+      fermer();
+    });
+  };
+
+  const handleDelete = () => {
+    if (vide) {
+      fermer();
+      return;
+    }
+    if (!confirm("Supprimer ce brouillon ? Il ira dans la corbeille.")) return;
+    startTransition(async () => {
+      const brouillonId = await auto.arreter();
+      const res = brouillonId ? await deleteEmail(brouillonId) : { ok: true };
+      // Jamais arrivé sur le serveur : il n'y a rien à supprimer.
+      if (!res.ok && res.error !== "Email introuvable.") {
+        auto.reprendre();
+        toast.error(uiText(res.error, "Échec de la suppression."));
+        return;
+      }
       reset();
       setOpen(false);
       router.refresh();
@@ -217,6 +245,7 @@ export function ComposeEmailButton({
       return;
     }
     startTransition(async () => {
+      const brouillonId = (await auto.arreter()) ?? undefined;
       const res =
         mode === "client" && selected
           ? await sendEmailToProspect({
@@ -227,6 +256,7 @@ export function ComposeEmailButton({
               attachments: attachments.length > 0 ? attachments : undefined,
               cc: cc.trim() || undefined,
               bcc: bcc.trim() || undefined,
+              brouillonId,
             })
           : await sendFreeFormEmail({
               to: freeEmail.trim(),
@@ -236,8 +266,10 @@ export function ComposeEmailButton({
               attachments: attachments.length > 0 ? attachments : undefined,
               cc: cc.trim() || undefined,
               bcc: bcc.trim() || undefined,
+              brouillonId,
             });
       if (!res.ok) {
+        auto.reprendre();
         toast.error(uiText(res.error, "Échec de l'envoi."));
         return;
       }
@@ -272,12 +304,12 @@ export function ComposeEmailButton({
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        setOpen(v);
         if (v) {
+          setOpen(true);
           // Charge l'aperçu de la signature (ajoutée automatiquement à l'envoi).
           void getMyDefaultSignatureHtml().then(setSigPreview);
-        } else {
-          reset();
+        } else if (!pending) {
+          fermer();
         }
       }}
     >
@@ -580,6 +612,8 @@ export function ComposeEmailButton({
               </p>
               <RichTextEditor
                 key={editorKey}
+                // Lu au montage seulement : retrouve le texte après « changer ».
+                initialHtml={contenuHtml}
                 onChange={setContenuHtml}
                 disabled={pending}
                 placeholder="Bonjour {{prenomContact}}, …"
@@ -614,6 +648,8 @@ export function ComposeEmailButton({
               />
             </div>
 
+            <EtatBrouillon etat={auto.etat} />
+
             <DialogFooter className="-mx-5 -mb-5 flex-row flex-wrap rounded-b-[20px] bg-ground px-5 sm:-mx-6 sm:-mb-6 sm:justify-start sm:px-6">
               <Button type="submit" variant="hero" disabled={pending}>
                 <Send aria-hidden="true" />
@@ -627,16 +663,18 @@ export function ComposeEmailButton({
                 disabled={pending}
               >
                 <Save aria-hidden="true" />
-                Enregistrer le brouillon
+                Enregistrer et fermer
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="lg"
-                onClick={() => setOpen(false)}
+                onClick={handleDelete}
                 disabled={pending}
+                className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
               >
-                Annuler
+                <Trash2 aria-hidden="true" />
+                Supprimer
               </Button>
             </DialogFooter>
           </form>

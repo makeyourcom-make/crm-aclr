@@ -13,17 +13,19 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Mail, Save, Send } from "lucide-react";
+import { Mail, Save, Send, Trash2 } from "lucide-react";
 
-import { saveEmailDraft, sendEmailToProspect } from "@/app/(app)/emails/actions";
+import { deleteEmail, sendEmailToProspect } from "@/app/(app)/emails/actions";
 import { resultToast } from "@/components/arena/celebrate";
 import {
   AttachmentPicker,
   type PickedAttachment,
 } from "@/components/emails/attachment-picker";
+import { EtatBrouillon } from "@/components/emails/etat-brouillon";
 import { FIELD_CLASS, uiText } from "@/components/emails/mail-ui";
 import { RecipientInput } from "@/components/emails/recipient-input";
 import { RichTextEditor } from "@/components/emails/rich-text-editor";
+import { useBrouillonAuto } from "@/components/emails/use-brouillon-auto";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -85,11 +87,10 @@ export function SendEmailDialog({
   const [templateId, setTemplateId] = useState("");
   const [objet, setObjet] = useState("");
   const [contenuHtml, setContenuHtml] = useState("");
-  // HTML initial STABLE de l'éditeur (ne change qu'au montage / chargement de
-  // template) : surtout PAS la valeur live, sinon le curseur sauterait à chaque
-  // frappe. Le remontage est déclenché par `editorKey`.
-  const [editorInitial, setEditorInitial] = useState("");
+  // Remonte l'éditeur (chargement d'un modèle, nouveau mail).
   const [editorKey, setEditorKey] = useState(0);
+  // Un nouveau mail = une nouvelle session d'enregistrement automatique.
+  const [session, setSession] = useState(0);
   const [attachments, setAttachments] = useState<PickedAttachment[]>([]);
   const [showCc, setShowCc] = useState(false);
   const [cc, setCc] = useState("");
@@ -97,6 +98,11 @@ export function SendEmailDialog({
   // Signature par défaut, affichée en aperçu (ajoutée automatiquement à l'envoi).
   const defaultSigHtml = signatures.find((s) => s.isDefault)?.html ?? "";
   const contenuTexte = htmlToPlainText(contenuHtml);
+  const vide = !objet.trim() && !contenuTexte.trim() && attachments.length === 0;
+  const auto = useBrouillonAuto(
+    { prospectId, objet: objet.trim(), contenuHtml, attachments, cc, bcc },
+    { session, vide },
+  );
 
   const handleTemplateChange = (id: string) => {
     setTemplateId(id);
@@ -105,7 +111,6 @@ export function SendEmailDialog({
       setObjet(t.objet);
       // Le template est en texte brut → converti en HTML pour l'éditeur riche.
       const html = plainToHtml(t.contenu);
-      setEditorInitial(html);
       setContenuHtml(html);
       setEditorKey((k) => k + 1);
     }
@@ -126,7 +131,9 @@ export function SendEmailDialog({
       return;
     }
     startTransition(async () => {
+      const brouillonId = (await auto.arreter()) ?? undefined;
       const res = await sendEmailToProspect({
+        brouillonId,
         prospectId,
         templateId: templateId || undefined,
         objet: objet.trim(),
@@ -137,6 +144,7 @@ export function SendEmailDialog({
         bcc: bcc.trim() || undefined,
       });
       if (!res.ok) {
+        auto.reprendre();
         toast.error(uiText(res.error, "Échec de l'envoi."));
         return;
       }
@@ -153,8 +161,8 @@ export function SendEmailDialog({
     setTemplateId("");
     setObjet("");
     setContenuHtml("");
-    setEditorInitial("");
     setEditorKey((k) => k + 1);
+    setSession((s) => s + 1);
     setAttachments([]);
     setCc("");
     setBcc("");
@@ -163,27 +171,41 @@ export function SendEmailDialog({
     router.refresh();
   };
 
-  /** Prépare le mail pour plus tard : il part dans « Brouillons » de la boîte. */
+  /** Ferme la fenêtre : ce qui est écrit part dans « Brouillons » de la boîte. */
+  const fermer = () => {
+    if (!vide) toast.success("Ton mail est gardé dans Emails › Brouillons.");
+    resetAndClose();
+  };
+
   const handleSaveDraft = () => {
-    if (!objet.trim() && !contenuTexte.trim()) {
+    if (vide) {
       toast.error("Rien à enregistrer (sujet et contenu vides).");
       return;
     }
     startTransition(async () => {
-      const res = await saveEmailDraft({
-        prospectId,
-        objet: objet.trim(),
-        contenu: contenuTexte.trim(),
-        contenuHtml,
-        attachments: attachments.length > 0 ? attachments : undefined,
-        cc: cc.trim(),
-        bcc: bcc.trim(),
-      });
-      if (!res.ok) {
-        toast.error(uiText(res.error, "Échec de l'enregistrement."));
+      if (!(await auto.enregistrer())) {
+        toast.error("Le brouillon n'a pas pu être enregistré. Garde la fenêtre ouverte et réessaie.");
         return;
       }
-      toast.success("Brouillon enregistré : retrouve-le dans Emails › Brouillons.");
+      fermer();
+    });
+  };
+
+  const handleDelete = () => {
+    if (vide) {
+      fermer();
+      return;
+    }
+    if (!confirm("Supprimer ce brouillon ? Il ira dans la corbeille.")) return;
+    startTransition(async () => {
+      const brouillonId = await auto.arreter();
+      const res = brouillonId ? await deleteEmail(brouillonId) : { ok: true };
+      // Jamais arrivé sur le serveur : il n'y a rien à supprimer.
+      if (!res.ok && res.error !== "Email introuvable.") {
+        auto.reprendre();
+        toast.error(uiText(res.error, "Échec de la suppression."));
+        return;
+      }
       resetAndClose();
     });
   };
@@ -196,7 +218,13 @@ export function SendEmailDialog({
         : buttonVariants({ variant: "default" });
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (v) setOpen(true);
+        else if (!pending) fermer();
+      }}
+    >
       <DialogTrigger className={triggerClass} disabled={!prospectEmail}>
         <Mail aria-hidden="true" />
         Envoyer un email
@@ -299,7 +327,7 @@ export function SendEmailDialog({
             </p>
             <RichTextEditor
               key={editorKey}
-              initialHtml={editorInitial}
+              initialHtml={contenuHtml}
               onChange={setContenuHtml}
               disabled={pending}
               placeholder="Bonjour {{prenomContact}}, …"
@@ -330,6 +358,8 @@ export function SendEmailDialog({
             />
           </div>
 
+          <EtatBrouillon etat={auto.etat} />
+
           <DialogFooter className="-mx-5 -mb-5 flex-row flex-wrap rounded-b-[20px] bg-ground px-5 sm:-mx-6 sm:-mb-6 sm:justify-start sm:px-6">
             <Button type="submit" variant="hero" disabled={pending || !prospectEmail}>
               <Send aria-hidden="true" />
@@ -343,16 +373,18 @@ export function SendEmailDialog({
               disabled={pending}
             >
               <Save aria-hidden="true" />
-              Enregistrer en brouillon
+              Enregistrer et fermer
             </Button>
             <Button
               type="button"
               variant="ghost"
               size="lg"
-              onClick={() => setOpen(false)}
+              onClick={handleDelete}
               disabled={pending}
+              className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
             >
-              Annuler
+              <Trash2 aria-hidden="true" />
+              Supprimer
             </Button>
           </DialogFooter>
         </form>

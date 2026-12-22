@@ -38,6 +38,7 @@ import {
   AttachmentPicker,
   type PickedAttachment,
 } from "@/components/emails/attachment-picker";
+import { EtatBrouillon } from "@/components/emails/etat-brouillon";
 import { EmailHtmlFrame } from "@/components/emails/email-html-frame";
 import {
   CAPS_CLASS,
@@ -46,6 +47,7 @@ import {
   uiText,
 } from "@/components/emails/mail-ui";
 import { RecipientInput } from "@/components/emails/recipient-input";
+import { useBrouillonAuto } from "@/components/emails/use-brouillon-auto";
 import { Button } from "@/components/ui/button";
 import { formatFileSize } from "@/lib/format";
 
@@ -109,6 +111,48 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
   const [showReplyCc, setShowReplyCc] = useState(false);
   const [replyCc, setReplyCc] = useState("");
   const [replyBcc, setReplyBcc] = useState("");
+  // Une réponse = une session d'enregistrement automatique dans les brouillons.
+  const [session, setSession] = useState(0);
+  const vide = !replyContent.trim() && replyAttachments.length === 0;
+  const auto = useBrouillonAuto(
+    {
+      replyToEmailId: email.id,
+      contenu: replyContent,
+      attachments: replyAttachments,
+      cc: replyCc,
+      bcc: replyBcc,
+    },
+    { session, vide },
+  );
+
+  const resetReply = () => {
+    setReplyContent("");
+    setReplyAttachments([]);
+    setReplyCc("");
+    setReplyBcc("");
+    setShowReplyCc(false);
+    setShowReply(false);
+    setSession((s) => s + 1);
+  };
+
+  const handleDiscardReply = () => {
+    if (vide) {
+      resetReply();
+      return;
+    }
+    if (!confirm("Supprimer ce brouillon ? Il ira dans la corbeille.")) return;
+    startTransition(async () => {
+      const brouillonId = await auto.arreter();
+      const res = brouillonId ? await deleteEmail(brouillonId) : { ok: true };
+      // Jamais arrivé sur le serveur : il n'y a rien à supprimer.
+      if (!res.ok && res.error !== "Email introuvable.") {
+        auto.reprendre();
+        toast.error(uiText(res.error, "Échec de la suppression."));
+        return;
+      }
+      resetReply();
+    });
+  };
 
   const handleRefetch = () => {
     startTransition(async () => {
@@ -161,6 +205,7 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
       return;
     }
     startTransition(async () => {
+      const brouillonId = (await auto.arreter()) ?? undefined;
       const res = await replyToEmail(
         email.id,
         replyContent.trim(),
@@ -169,8 +214,10 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
         undefined,
         replyCc.trim() || undefined,
         replyBcc.trim() || undefined,
+        brouillonId,
       );
       if (!res.ok) {
+        auto.reprendre();
         toast.error(uiText(res.error, "Échec."));
         return;
       }
@@ -182,12 +229,7 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
       } else {
         toast.success(res.dryRun ? "Réponse enregistrée (dry-run)." : "Réponse envoyée.");
       }
-      setReplyContent("");
-      setReplyAttachments([]);
-      setReplyCc("");
-      setReplyBcc("");
-      setShowReplyCc(false);
-      setShowReply(false);
+      resetReply();
       router.refresh();
     });
   };
@@ -453,6 +495,7 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
               onChange={setReplyAttachments}
               disabled={pending}
             />
+            <EtatBrouillon etat={auto.etat} />
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <Button type="button" variant="hero" onClick={handleReply} disabled={pending}>
                 <Send aria-hidden="true" />
@@ -462,14 +505,12 @@ export function EmailDetailView({ email }: { email: EmailDetail }) {
                 type="button"
                 variant="ghost"
                 size="lg"
-                onClick={() => {
-                  setShowReply(false);
-                  setReplyContent("");
-                  setReplyAttachments([]);
-                }}
+                onClick={handleDiscardReply}
                 disabled={pending}
+                className="text-alert-700 hover:bg-alert-50 hover:text-alert-700"
               >
-                Annuler
+                <Trash2 aria-hidden="true" />
+                Supprimer
               </Button>
             </div>
           </div>

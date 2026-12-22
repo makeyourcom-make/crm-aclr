@@ -36,6 +36,31 @@ interface ContractEmailComposerProps {
   onSent: () => void;
 }
 
+/**
+ * Texte modifié mais pas envoyé, gardé dans ce navigateur : ce mail porte un lien
+ * de signature et un PDF créés à l'envoi, il ne peut pas être un brouillon de la
+ * boîte.
+ */
+const cleTexte = (contractId: string) => `email-contrat:${contractId}`;
+
+function lireTexte(contractId: string): { subject: string; body: string } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(cleTexte(contractId)) ?? "null");
+    return typeof v?.subject === "string" && typeof v?.body === "string" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function garderTexte(contractId: string, texte: { subject: string; body: string } | null) {
+  try {
+    if (texte) localStorage.setItem(cleTexte(contractId), JSON.stringify(texte));
+    else localStorage.removeItem(cleTexte(contractId));
+  } catch {
+    // Stockage du navigateur indisponible : le mail reste envoyable.
+  }
+}
+
 export function ContractEmailComposer({
   open,
   onOpenChange,
@@ -47,8 +72,10 @@ export function ContractEmailComposer({
 }: ContractEmailComposerProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [subject, setSubject] = useState(defaultSubject);
-  const [body, setBody] = useState(defaultBody);
+  const [garde] = useState(() => lireTexte(contractId));
+  const [repris, setRepris] = useState(garde !== null);
+  const [subject, setSubject] = useState(garde?.subject ?? defaultSubject);
+  const [body, setBody] = useState(garde?.body ?? defaultBody);
   const [includeSignLink, setIncludeSignLink] = useState(true);
   const [includePdf, setIncludePdf] = useState(true);
   // Aperçu (lecture seule) de la signature pro — ajoutée automatiquement à
@@ -62,8 +89,10 @@ export function ContractEmailComposer({
   const [syncedKey, setSyncedKey] = useState(syncKey);
   if (syncKey !== syncedKey) {
     setSyncedKey(syncKey);
-    setSubject(defaultSubject);
-    setBody(defaultBody);
+    const texte = lireTexte(contractId);
+    setRepris(texte !== null);
+    setSubject(texte?.subject ?? defaultSubject);
+    setBody(texte?.body ?? defaultBody);
     setIncludeSignLink(true);
     setIncludePdf(true);
   }
@@ -73,6 +102,19 @@ export function ContractEmailComposer({
     if (!open) return;
     void getMyDefaultSignatureHtml().then(setSigHtml);
   }, [open]);
+
+  const ecrire = (texte: { subject: string; body: string }) => {
+    setSubject(texte.subject);
+    setBody(texte.body);
+    garderTexte(contractId, texte);
+  };
+
+  const revenirAuTextePropose = () => {
+    garderTexte(contractId, null);
+    setRepris(false);
+    setSubject(defaultSubject);
+    setBody(defaultBody);
+  };
 
   const handleSend = () => {
     if (!subject.trim() || !body.trim()) {
@@ -91,6 +133,7 @@ export function ContractEmailComposer({
         toast.error(res.error ?? "Échec de l'envoi.");
         return;
       }
+      garderTexte(contractId, null);
       if (res.dryRun) {
         toast.success("Email préparé (mode test), visible dans Emails.");
       } else {
@@ -116,6 +159,18 @@ export function ContractEmailComposer({
         </DialogHeader>
 
         <div className="space-y-3">
+          {repris && (
+            <p className="flex flex-wrap items-center gap-2 rounded-[12px] bg-gold-50 px-3 py-2 text-xs font-semibold text-gold-700">
+              Ton texte non envoyé a été repris. Vérifie qu&apos;il correspond toujours au contrat.
+              <button
+                type="button"
+                onClick={revenirAuTextePropose}
+                className="font-bold underline underline-offset-2"
+              >
+                Revenir au texte proposé
+              </button>
+            </p>
+          )}
           <div className="space-y-1">
             <Label className="text-xs">Destinataire</Label>
             <Input value={to} disabled className="bg-muted/40" />
@@ -128,7 +183,7 @@ export function ContractEmailComposer({
             <Input
               id="ce-subject"
               value={subject}
-              onChange={(e) => setSubject(e.target.value)}
+              onChange={(e) => ecrire({ subject: e.target.value, body })}
             />
           </div>
 
@@ -139,7 +194,7 @@ export function ContractEmailComposer({
             <textarea
               id="ce-body"
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => ecrire({ subject, body: e.target.value })}
               rows={8}
               className="w-full rounded-[12px] border border-input bg-card px-3 py-2 text-sm focus:ring-2 focus:ring-ring/30 focus:outline-none"
             />
