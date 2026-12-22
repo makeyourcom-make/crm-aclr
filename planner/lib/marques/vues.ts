@@ -6,6 +6,7 @@
  * Ces vues sont réservées à l'équipe : aucune n'est envoyée à un contact
  * client ni à un lien de partage.
  */
+import type { EtatNetlify } from "@planner/lib/netlify/regles";
 import type { DroitClient, Fournisseur, Reseau, StatutConnexion } from "@myc/planner-prisma";
 
 import type { EtatWordpress } from "@planner/lib/wordpress/regles";
@@ -113,6 +114,8 @@ export interface SiteFiche {
   } | null;
   /** Connexion à WordPress (section 81), sans la clé. */
   wordpress: EtatWordpress;
+  /** Connexion à Netlify (section 83), sans la clé. */
+  netlify: EtatNetlify;
   /** Où le site est hébergé et comment l'agent y entre (section 64) ; null : pas encore renseigné. */
   hebergement: Hebergement | null;
 }

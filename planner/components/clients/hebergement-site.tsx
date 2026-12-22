@@ -40,7 +40,7 @@ export function HebergementSite({ canal, marqueId, hebergement }: { canal: Canal
   const [detection, demarrer] = useTransition();
   const connu = hebergement && hebergement.plateforme !== "inconnu";
   // Une coche seulement pour un accès essayé pour de vrai (section 81) ; ailleurs, l'accès est ce que l'équipe a indiqué.
-  const verifie = canal.site?.wordpress.etat === "RELIE";
+  const verifie = canal.site?.wordpress.etat === "RELIE" || canal.site?.netlify.etat === "RELIE";
 
   function detecter() {
     demarrer(async () => {
@@ -112,6 +112,9 @@ function DialogueHebergement({
   const [note, setNote] = useState(hebergement?.note ?? "");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
+  // « Accès automatique » ne se coche pas à la main : il vient d'une connexion essayée (sections 81 et 83).
+  const bouton = plateforme === "wordpress" ? "Connecter WordPress" : plateforme === "netlify" ? "Connecter Netlify" : null;
+  const relie = plateforme === "wordpress" ? canal.site?.wordpress.etat === "RELIE" : canal.site?.netlify.etat === "RELIE";
 
   function choisirPlateforme(p: Plateforme) {
     setPlateforme(p);
@@ -162,7 +165,7 @@ function DialogueHebergement({
           <fieldset>
             <legend className={CLASSE_LIBELLE}>Comment l&apos;agent y entre</legend>
             <div className="grid gap-2">
-              {ACCES.filter((a) => a.cle !== "automatique" || plateforme !== "wordpress" || canal.site?.wordpress.etat === "RELIE").map((a) => (
+              {ACCES.filter((a) => a.cle !== "automatique" || !bouton || relie).map((a) => (
                 <label
                   key={a.cle}
                   className={cn(
@@ -178,8 +181,8 @@ function DialogueHebergement({
                 </label>
               ))}
             </div>
-            {plateforme === "wordpress" && canal.site?.wordpress.etat !== "RELIE" && (
-              <p className={CLASSE_AIDE}>L&apos;accès automatique se met en place avec le bouton « Connecter WordPress » de ce site.</p>
+            {bouton && !relie && (
+              <p className={CLASSE_AIDE}>{`L'accès automatique se met en place avec le bouton « ${bouton} » de ce site.`}</p>
             )}
           </fieldset>
 

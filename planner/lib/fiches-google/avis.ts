@@ -171,6 +171,9 @@ export async function rangerAvis(saisie: z.infer<typeof SchemaAvisLus>, maintena
         where: { id: connu.id },
         data: {
           revueLe: maintenant,
+          ...(avis.texte?.trim() ? { texte: avis.texte.trim() } : {}),
+          // Une réponse écrite chez Google suit ce que Google montre ; celle demandée ici garde son texte.
+          ...(enLigne && connu.reponduLe && !connu.demandePar ? { reponse: enLigne } : {}),
           ...(enLigne && !connu.reponduLe ? { reponduLe: maintenant, reponse: connu.reponse ?? enLigne, incident: null } : {}),
         },
       });

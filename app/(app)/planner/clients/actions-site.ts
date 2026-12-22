@@ -12,6 +12,7 @@ import { arreterBlog, GABARIT_MAX, reglerBlog } from "@planner/lib/blog/reglages
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
 import { detecterHebergement, enregistrerHebergement } from "@planner/lib/hebergement";
 import { NOTE_MAX } from "@planner/lib/hebergement/regles";
+import { delierNetlify, relierNetlify, testerNetlify } from "@planner/lib/netlify/connexion";
 import { estEquipe, type ActeurUtilisateur } from "@planner/lib/permissions";
 import { delierRecherche } from "@planner/lib/recherche/connexion";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
@@ -93,6 +94,27 @@ export async function deconnecterWordpress(saisie: unknown): Promise<ResultatAct
   const lu = SaisieCanal.safeParse(saisie);
   if (!lu.success) return { ok: false, erreur: ILLISIBLE };
   return executer("deconnecterWordpress", lu.data.marqueId, (acteur) => delierWordpress(acteur, lu.data.canalId));
+}
+
+/** Retrouve le site chez Netlify et l'essaie sur une copie invisible (section 83). */
+export async function connecterNetlify(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieCanal.extend({ cle: z.string().max(200) }).safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("connecterNetlify", lu.data.marqueId, async (acteur) => {
+    await relierNetlify(acteur, lu.data.canalId, { cle: lu.data.cle });
+  });
+}
+
+export async function testerConnexionNetlify(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieCanal.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("testerConnexionNetlify", lu.data.marqueId, (acteur) => testerNetlify(acteur, lu.data.canalId));
+}
+
+export async function deconnecterNetlify(saisie: unknown): Promise<ResultatAction> {
+  const lu = SaisieCanal.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: ILLISIBLE };
+  return executer("deconnecterNetlify", lu.data.marqueId, (acteur) => delierNetlify(acteur, lu.data.canalId));
 }
 
 /** Où le site est hébergé et comment l'agent y entre (section 64). */

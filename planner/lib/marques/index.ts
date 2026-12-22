@@ -22,6 +22,7 @@ import type { z } from "zod";
 import { audit } from "@planner/lib/audit";
 import { etatBlog, regleDeRelais } from "@planner/lib/blog/reglages";
 import { etatWordpress } from "@planner/lib/wordpress/connexion";
+import { cleAgencePrete, etatNetlify } from "@planner/lib/netlify/connexion";
 import { hebergementReel } from "@planner/lib/wordpress/regles";
 import { chiffrer, dechiffrer, genererJeton, hacherJeton } from "@planner/lib/chiffrement";
 import { urlApplication } from "@planner/lib/config";
@@ -265,6 +266,7 @@ function canalVersFiche(
   bingParSite?: Map<string, ResumeBingFiche>,
   fichesBing?: Map<string, ResumeFicheBingCanaux>,
   hebergements?: Map<string, Hebergement>,
+  clePrete = false,
 ): CanalFiche {
   return {
     id: canal.id,
@@ -281,23 +283,25 @@ function canalVersFiche(
     erreurConnexion: canal.erreurConnexion,
     metricoolBlogId: canal.metricoolBlogId,
     nbPublications: canal._count.cibles,
-    site: canal.reseau === "SITE_WEB" ? siteVersFiche(canal.id, canal.configChiffree, bingParSite?.get(canal.id) ?? null, hebergements?.get(canal.id) ?? null) : null,
+    site: canal.reseau === "SITE_WEB" ? siteVersFiche(canal.id, canal.configChiffree, bingParSite?.get(canal.id) ?? null, hebergements?.get(canal.id) ?? null, clePrete) : null,
     ficheBing: canal.reseau === "GBP" ? (fichesBing?.get(canal.id) ?? null) : null,
   };
 }
 
 /** Search Console, Bing et blog d'un canal « site web », sans aucun secret (contrat, sections 23, 24 et 31). */
-function siteVersFiche(canalId: string, configChiffree: string | null, bing: ResumeBingFiche | null, hebergement: Hebergement | null): SiteFiche {
+function siteVersFiche(canalId: string, configChiffree: string | null, bing: ResumeBingFiche | null, hebergement: Hebergement | null, clePrete: boolean): SiteFiche {
   const recherche = etatRecherche(configChiffree);
   const blog = etatBlog(configChiffree);
   const wordpress = etatWordpress(configChiffree);
+  const netlify = etatNetlify(configChiffree, clePrete);
   return {
     recherche: recherche.etat,
     propriete: recherche.propriete,
     bing: bing ? { siteUrl: bing.siteUrl, clics: bing.clics, impressions: bing.impressions, majLe: bing.majLe } : null,
     blog: blog ? { ...blog, relais: regleDeRelais(canalId, blog.adresse) } : null,
     wordpress,
-    hebergement: hebergementReel(hebergement, wordpress.etat === "RELIE"),
+    netlify,
+    hebergement: hebergementReel(hebergement, wordpress.etat === "RELIE" || netlify.etat === "RELIE"),
   };
 }
 
@@ -308,7 +312,7 @@ async function canalFiche(canalId: string): Promise<CanalFiche> {
   const bingParSite = canal.reseau === "SITE_WEB" ? await chargerBingFiches([canal.id], aujourdhui) : undefined;
   const fichesBing = canal.reseau === "GBP" ? await chargerFichesBingCanaux([canal.id], aujourdhui) : undefined;
   const hebergements = canal.reseau === "SITE_WEB" ? await hebergementsDesSites([canal.id]) : undefined;
-  return canalVersFiche(canal, bingParSite, fichesBing, hebergements);
+  return canalVersFiche(canal, bingParSite, fichesBing, hebergements, canal.reseau === "SITE_WEB" && (await cleAgencePrete()));
 }
 
 /** Fiche d'un client pour l'équipe, ou null s'il n'existe pas ou n'est pas accessible. */
@@ -332,15 +336,16 @@ export async function ficheClient(acteur: Acteur, id: string): Promise<FicheClie
   const aujourdhui = cleDuJour(new Date());
   const sitesWeb = canaux.filter((c) => c.reseau === "SITE_WEB").map((c) => c.id);
   const fichesGoogle = canaux.filter((c) => c.reseau === "GBP").map((c) => c.id);
-  const [bingParSite, fichesBing, hebergements] = await Promise.all([
+  const [bingParSite, fichesBing, hebergements, clePrete] = await Promise.all([
     chargerBingFiches(sitesWeb, aujourdhui),
     chargerFichesBingCanaux(fichesGoogle, aujourdhui),
     hebergementsDesSites(sitesWeb),
+    cleAgencePrete(),
   ]);
 
   return {
     marque,
-    canaux: canaux.map((c) => canalVersFiche(c, bingParSite, fichesBing, hebergements)),
+    canaux: canaux.map((c) => canalVersFiche(c, bingParSite, fichesBing, hebergements, clePrete)),
     nbProgrammees,
     nbMedias,
     supprimable: nbPublications === 0 && nbMedias === 0,

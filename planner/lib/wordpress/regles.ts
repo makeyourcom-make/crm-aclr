@@ -40,12 +40,12 @@ export function pageDeLaCle(site: string | null): string | null {
 }
 
 /**
- * L'hébergement tel qu'il est vraiment : sur un WordPress, « accès
+ * L'hébergement tel qu'il est vraiment : sur un WordPress ou un Netlify, « accès
  * automatique » n'est vrai que si la connexion a été testée. Sans elle, le
  * site est « sans accès », quoi qu'une personne ait coché.
  */
 export function hebergementReel(h: Hebergement | null, relie: boolean): Hebergement | null {
-  if (!h || h.plateforme !== "wordpress") return h;
+  if (!h || (h.plateforme !== "wordpress" && h.plateforme !== "netlify")) return h;
   if (relie) return { ...h, acces: "automatique" };
   return h.acces === "automatique" ? { ...h, acces: "aucun" } : h;
 }

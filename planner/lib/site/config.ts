@@ -53,12 +53,16 @@ const SchemaWordpress = z.object({
   aRefaire: z.boolean().optional(),
 });
 
+/** Site trouvé dans le compte Netlify de l'agence (section 83). La clé, commune aux sites, est rangée à part. */
+const SchemaNetlify = z.object({ siteId: z.string().min(1).max(80), nom: z.string().max(120), connecteLe: z.string(), verifieLe: z.string() });
+
 const SchemaConfigSite = z.object({
   v: z.literal(1),
   type: z.literal("site"),
   recherche: SchemaRecherche.optional(),
   blog: SchemaBlog.optional(),
   wordpress: SchemaWordpress.optional(),
+  netlify: SchemaNetlify.optional(),
 });
 export type ConfigSite = z.infer<typeof SchemaConfigSite>;
 
@@ -76,7 +80,7 @@ export function lireConfigSite(configChiffree: string | null | undefined): Confi
 }
 
 function ecrire(config: ConfigSite): string | null {
-  return config.recherche || config.blog || config.wordpress ? chiffrer(JSON.stringify(config)) : null;
+  return config.recherche || config.blog || config.wordpress || config.netlify ? chiffrer(JSON.stringify(config)) : null;
 }
 
 /**

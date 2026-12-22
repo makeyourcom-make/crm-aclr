@@ -19,7 +19,7 @@ export interface AccesWordpress {
 }
 
 export interface Requete {
-  methode: "GET" | "POST";
+  methode: "GET" | "POST" | "PUT";
   url: URL;
   enTetes: Record<string, string>;
   corps?: Buffer;

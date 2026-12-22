@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { delierSearchConsole, enregistrerBlog, retirerBlog } from "@/app/(app)/planner/clients/actions-site";
 import { DialogueConfirmation } from "@planner/components/clients/dialogue-confirmation";
 import { HebergementSite } from "@planner/components/clients/hebergement-site";
+import { NetlifySite } from "@planner/components/clients/netlify-site";
 import { SynchroSiteBing } from "@planner/components/clients/synchro-bing";
 import { WordpressSite } from "@planner/components/clients/wordpress-site";
 import { Encart } from "@planner/components/commun/encart";
@@ -39,6 +40,7 @@ export function LigneSite({ canal, marqueId, site }: { canal: CanalFiche; marque
   const lien = adresseLiaison(canal.id, marqueId);
   // Un WordPress a son propre blog : il se relie par une clé, pas par une règle de relais (section 81).
   const estWordpress = site.hebergement?.plateforme === "wordpress" || site.wordpress.etat !== "NON_RELIE";
+  const estNetlify = !estWordpress && (site.hebergement?.plateforme === "netlify" || site.netlify.etat !== "NON_RELIE");
 
   return (
     <div className="mt-2.5 grid grid-cols-1 gap-2">
@@ -119,6 +121,8 @@ export function LigneSite({ canal, marqueId, site }: { canal: CanalFiche; marque
         )}
         {canal.actif && <SynchroSiteBing canalId={canal.id} marqueId={marqueId} libelle={canal.libelle} />}
       </div>
+
+      {estNetlify && <NetlifySite canal={canal} marqueId={marqueId} netlify={site.netlify} />}
 
       {estWordpress ? (
         <WordpressSite canal={canal} marqueId={marqueId} wordpress={site.wordpress} />

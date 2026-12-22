@@ -9,7 +9,7 @@
  *   annuler       remet l'ancien texte
  *
  * Une ligne de `Reglage` par site : `referencement:<canalId>`. Rien ne s'écrit
- * sur un site sans connexion WordPress testée, sans page connue de la dernière
+ * sur un site sans connexion testée (WordPress, ou Netlify : section 83), sans page connue de la dernière
  * analyse, ni sur ce qui est cité dans « À ne pas toucher ».
  */
 import { randomBytes } from "node:crypto";
@@ -21,12 +21,16 @@ import { audit } from "@planner/lib/audit";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier, messageErreur } from "@planner/lib/erreurs";
 import { noterActionAuto } from "@planner/lib/fait";
+import { hebergementsDesSites } from "@planner/lib/hebergement";
+import { ErreurNetlify, type AccesNetlify } from "@planner/lib/netlify/api";
+import { accesNetlify, cleAgencePrete, etatNetlify, noterClePerdue } from "@planner/lib/netlify/connexion";
 import { estEquipe, exigerAccesMarque, whereMarques, type Acteur, type ActeurUtilisateur } from "@planner/lib/permissions";
 import { lirePlanSite } from "@planner/lib/plan-site";
 import { REFERENCEMENT_VIDE, type Referencement } from "@planner/lib/plan-site/regles";
 import { etatRecherche } from "@planner/lib/recherche/connexion";
 import { chargerRechercheDuSite, messageLectureRecherche, type RechercheDuSite } from "@planner/lib/recherche/lecture";
 import { motsEntiers, placesDe } from "@planner/lib/referencement/fragment";
+import { appliquerSurNetlify, remettreSurNetlify } from "@planner/lib/referencement/netlify";
 import { comparable, lirePage, memeAdresse, type PageLue } from "@planner/lib/referencement/page";
 import {
   constater,
@@ -54,6 +58,7 @@ import {
   type EtatReferencement,
   type ModifSite,
   type PageSuivie,
+  type Retour,
 } from "@planner/lib/referencement/regles";
 import { lirePublique, pagesDuPlan, parGroupes, type LireAdresse } from "@planner/lib/referencement/site";
 import { appliquerSurWordpress, champsOuverts, remettreSurWordpress } from "@planner/lib/referencement/wordpress";
@@ -75,6 +80,15 @@ export interface DependancesReferencement {
   lire?: LireAdresse;
   transport?: Transport;
   recherche?: (canalId: string, periode: Periode) => Promise<RechercheDuSite>;
+  /** Pause entre deux regards sur une mise en ligne (tests). */
+  attendre?: (ms: number) => Promise<void>;
+}
+
+/** Refus ou panne de l'endroit où vit le site. */
+const refusDuSite = (erreur: unknown) => (erreur instanceof ErreurWordpress || erreur instanceof ErreurNetlify ? erreur : null);
+async function noterRefus(erreur: unknown, canalId: string): Promise<void> {
+  if (erreur instanceof ErreurWordpress && erreur.acces) await noterAccesPerdu(canalId);
+  if (erreur instanceof ErreurNetlify && erreur.acces) await noterClePerdue();
 }
 
 // ───────────────────────── Rangement ─────────────────────────
@@ -118,6 +132,7 @@ interface Site {
   libelle: string;
   adresse: string;
   acces: AccesWordpress | null;
+  netlify: AccesNetlify | null;
   configChiffree: string | null;
 }
 
@@ -129,13 +144,26 @@ async function siteDe(acteur: Acteur, canalId: string, niveau: "lecture" | "ecri
   if (!canal || canal.reseau !== "SITE_WEB") throw new ErreurAcces("introuvable", "Ce site est introuvable.");
   await exigerAccesMarque(acteur, canal.marqueId, niveau);
   if (niveau === "ecriture" && canal.marque.archive) throw new ErreurMetier("Ce client est archivé.");
-  return { membre: acteur as ActeurUtilisateur, id: canal.id, marqueId: canal.marqueId, marque: canal.marque.nom, libelle: canal.libelle, adresse: canal.urlPublique ?? "", acces: accesDe(canal.configChiffree), configChiffree: canal.configChiffree };
+  const acces = accesDe(canal.configChiffree);
+  return {
+    membre: acteur as ActeurUtilisateur,
+    id: canal.id,
+    marqueId: canal.marqueId,
+    marque: canal.marque.nom,
+    libelle: canal.libelle,
+    adresse: canal.urlPublique ?? "",
+    acces,
+    netlify: acces ? null : await accesNetlify(canal.configChiffree),
+    configChiffree: canal.configChiffree,
+  };
 }
 
 function accesDe(configChiffree: string | null): AccesWordpress | null {
   const w = lireConfigSite(configChiffree).wordpress;
   return w && !w.aRefaire ? { origine: w.origine, utilisateur: w.utilisateur, cle: w.cle } : null;
 }
+
+const estRelie = (s: Pick<Site, "acces" | "netlify">) => s.acces !== null || s.netlify !== null;
 
 const voulu = async (acteur: Acteur, marqueId: string): Promise<Referencement> => (await lirePlanSite(acteur, marqueId))?.referencement ?? REFERENCEMENT_VIDE;
 
@@ -152,8 +180,10 @@ export interface ReferencementVue {
   canalId: string;
   libelle: string;
   adresse: string;
-  /** Connexion WordPress testée : sans elle, rien ne s'applique tout seul. */
+  /** Connexion testée (WordPress ou Netlify) : sans elle, rien ne s'applique sur le site. */
   relie: boolean;
+  /** Où une page se modifie : sert à dire à l'équipe quel bouton utiliser. */
+  chez: "WordPress" | "Netlify";
   statistiques: boolean;
   motsCles: number;
   actif: boolean;
@@ -169,6 +199,13 @@ function vueModif(m: ModifSite, e: EtatReferencement): ModifVue {
   return { ...m, libelle: LIBELLE_AMELIORATION[m.changement.type], page: nomDeLaPage(m.changement.adresse, e.analyse?.pages), maintenant: suivi?.position ?? null };
 }
 
+async function etatDuSite(canalId: string, configChiffree: string | null): Promise<Pick<ReferencementVue, "relie" | "chez">> {
+  if (accesDe(configChiffree)) return { relie: true, chez: "WordPress" };
+  if (await accesNetlify(configChiffree)) return { relie: true, chez: "Netlify" };
+  const plateforme = (await hebergementsDesSites([canalId])).get(canalId)?.plateforme;
+  return { relie: false, chez: plateforme === "netlify" || lireConfigSite(configChiffree).netlify ? "Netlify" : "WordPress" };
+}
+
 export async function referencementDuClient(acteur: Acteur, marqueId: string): Promise<ReferencementVue[]> {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Le référencement du site est réservé à l'équipe.");
   await exigerAccesMarque(acteur, marqueId, "lecture");
@@ -182,7 +219,7 @@ export async function referencementDuClient(acteur: Acteur, marqueId: string): P
         canalId: c.id,
         libelle: c.libelle,
         adresse: c.urlPublique ?? "",
-        relie: accesDe(c.configChiffree) !== null,
+        ...(await etatDuSite(c.id, c.configChiffree)),
         statistiques: etatRecherche(c.configChiffree).etat === "RELIE",
         motsCles: mots,
         actif: e.actif,
@@ -402,7 +439,8 @@ async function controler(c: Amelioration, e: EtatReferencement, ref: Referenceme
 
 /** L'agent peut-il faire partir ce changement seul ? Réglage de l'équipe, connexion testée, champ ouvert. */
 function partSeule(c: Amelioration, e: EtatReferencement, site: Site): boolean {
-  if (!e.actif || e.mode !== "auto" || !site.acces || c.type === "a_la_main") return false;
+  if (!e.actif || e.mode !== "auto" || !estRelie(site) || c.type === "a_la_main") return false;
+  if (site.netlify) return true;
   if (c.type === "texte" || c.type === "lien_interne") return true;
   const type = e.analyse?.pages.find((p) => memeAdresse(p.adresse) === memeAdresse(c.adresse))?.type;
   return Boolean(type && e.analyse?.champs?.[type]);
@@ -473,7 +511,7 @@ export async function proposerAmeliorations(
   );
   await audit("referencement.propose", { userId: site.membre.id, entite: "Canal", entiteId: canalId, metadata: { nombre: gardees.length, parAgent } });
   // Une par une : le site du client n'est jamais bousculé.
-  for (const m of gardees) if (m.statut === "validee" && m.changement.type !== "a_la_main" && site.acces) await appliquer(site, m.id, maintenant, options);
+  for (const m of gardees) if (m.statut === "validee" && m.changement.type !== "a_la_main" && estRelie(site)) await appliquer(site, m.id, maintenant, options);
   const apres = await lireEtat(canalId);
   return { proposees: apres.modifs.filter((m) => gardees.some((g) => g.id === m.id)).map((m) => vueModif(m, apres)), refusees };
 }
@@ -499,9 +537,26 @@ const noter = (canalId: string, id: string, changement: Partial<ModifSite>, majP
     majParId,
   );
 
+async function appliquerSurLeSite(site: Site, page: PageSuivie | null, c: Exclude<Amelioration, { type: "a_la_main" }>, deps: DependancesReferencement): Promise<Retour> {
+  if (site.netlify) return appliquerSurNetlify(site.netlify, c, deps);
+  if (!site.acces) throw new ErreurMetier("Le site n'est pas connecté : relie-le dans l'onglet « Canaux », ou fais ce changement à la main.");
+  if (!page?.type || !page.id) throw new ErreurMetier("Cette page n'est pas reconnue comme une page WordPress : à faire à la main.");
+  return appliquerSurWordpress(site.acces, { type: page.type, id: page.id }, c, deps.transport ?? transportReel);
+}
+
+/** Netlify remplace le site entier à chaque mise en ligne : une seule à la fois, les autres attendent leur tour. */
+async function attendreSonTour(canalId: string, id: string, maintenant: Date, deps: DependancesReferencement): Promise<void> {
+  const attendre = deps.attendre ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let i = 0; i < 40; i++) {
+    if (!(await lireEtat(canalId)).modifs.some((m) => m.id !== id && prise(m, maintenant))) return;
+    await attendre(2_000);
+  }
+}
+
 /** Écrit une modification validée sur le site, puis regarde la page publique. */
 async function appliquer(site: Site, id: string, maintenant: Date, deps: DependancesReferencement): Promise<void> {
   const quand = maintenant.toISOString();
+  if (site.netlify) await attendreSonTour(site.id, id, maintenant, deps);
   const { modif, page } = await changer(
     site.id,
     (e) => {
@@ -515,22 +570,20 @@ async function appliquer(site: Site, id: string, maintenant: Date, deps: Dependa
   const c = modif.changement;
   if (c.type === "a_la_main") return void (await noter(site.id, id, {}, site.membre.id));
   try {
-    if (!site.acces) throw new ErreurMetier("Le site n'est pas connecté : relie WordPress dans l'onglet « Canaux », ou fais ce changement à la main.");
-    if (!page?.type || !page.id) throw new ErreurMetier("Cette page n'est pas reconnue comme une page WordPress : à faire à la main.");
-    const retour = await appliquerSurWordpress(site.acces, { type: page.type, id: page.id }, c, deps.transport ?? transportReel);
+    const retour = await appliquerSurLeSite(site, page, c, deps);
     const provisoire: ModifSite = { ...modif, retour };
     // Un « ? » différent à chaque fois évite l'ancienne copie de la page.
-    const vue = await (deps.lire ?? lirePublique)(`${page.adresse}?myc=${maintenant.getTime().toString(36)}`);
-    const visible = vue.statut === 200 && presente(provisoire, lirePage(vue.corps, page.adresse));
-    await noter(site.id, id, { statut: visible ? "appliquee" : "a_verifier", appliqueLe: quand, retour, message: visible ? null : "Enregistrée dans WordPress, pas encore visible sur la page (copie gardée en mémoire par le site). La prochaine analyse le vérifiera." }, site.membre.id);
+    const vue = await (deps.lire ?? lirePublique)(`${c.adresse}?myc=${maintenant.getTime().toString(36)}`);
+    const visible = vue.statut === 200 && presente(provisoire, lirePage(vue.corps, c.adresse));
+    await noter(site.id, id, { statut: visible ? "appliquee" : "a_verifier", appliqueLe: quand, retour, message: visible ? null : "Enregistrée sur le site, pas encore visible sur la page (copie gardée en mémoire par le site). La prochaine analyse le vérifiera." }, site.membre.id);
     await noterActionAuto(site.marqueId, "referencement", phraseFaite(c, nomDeLaPage(c.adresse, page ? [page] : [])), maintenant);
     await audit("referencement.applique", { userId: site.membre.id, entite: "Canal", entiteId: site.id, metadata: { type: c.type, adresse: c.adresse } });
   } catch (erreur) {
-    const wp = erreur instanceof ErreurWordpress ? erreur : null;
-    if (wp?.acces) await noterAccesPerdu(site.id);
+    const refus = refusDuSite(erreur);
+    await noterRefus(erreur, site.id);
     if (!(erreur instanceof ErreurMetier)) console.error("[référencement]", erreur);
     // Une panne ou une clé à refaire laisse la modification prête à repartir.
-    await noter(site.id, id, { statut: wp?.passagere || wp?.acces || !site.acces ? "validee" : "echec", message: messageErreur(erreur) }, site.membre.id);
+    await noter(site.id, id, { statut: refus?.passagere || refus?.acces || !estRelie(site) ? "validee" : "echec", message: messageErreur(erreur) }, site.membre.id);
   }
 }
 
@@ -563,7 +616,7 @@ export async function deciderAmelioration(
   return vueModif(trouver(e, id), e);
 }
 
-/** « C'est fait » : une personne l'a changé elle-même dans WordPress. */
+/** « C'est fait » : une personne l'a changé elle-même sur le site. */
 export async function marquerAmeliorationFaite(acteur: Acteur, canalId: string, id: string, maintenant: Date = new Date()): Promise<void> {
   const site = await siteDe(acteur, canalId, "ecriture");
   const quand = maintenant.toISOString();
@@ -584,7 +637,8 @@ export async function marquerAmeliorationFaite(acteur: Acteur, canalId: string, 
 /** « Remettre l'ancien texte ». */
 export async function annulerAmelioration(acteur: Acteur, canalId: string, id: string, maintenant: Date = new Date(), deps: DependancesReferencement = {}): Promise<void> {
   const site = await siteDe(acteur, canalId, "ecriture");
-  if (!site.acces) throw new ErreurMetier("Le site n'est plus connecté : remets l'ancien texte à la main dans WordPress.");
+  if (!estRelie(site)) throw new ErreurMetier("Le site n'est plus connecté : remets l'ancien texte à la main.");
+  if (site.netlify) await attendreSonTour(canalId, id, maintenant, deps);
   const { m, page } = await changer(
     canalId,
     (e) => {
@@ -596,10 +650,12 @@ export async function annulerAmelioration(acteur: Acteur, canalId: string, id: s
     site.membre.id,
   );
   try {
-    if (!page?.type || !page.id || !m.retour) throw new ErreurMetier("Cette page n'est plus dans la dernière analyse : relance l'analyse, puis recommence.");
-    await remettreSurWordpress(site.acces, { type: page.type, id: page.id }, page.adresse, m.retour, deps.transport ?? transportReel);
+    if (!page || !m.retour) throw new ErreurMetier("Cette page n'est plus dans la dernière analyse : relance l'analyse, puis recommence.");
+    if (site.netlify) await remettreSurNetlify(site.netlify, page.adresse, m.retour, deps);
+    else if (site.acces && page.type && page.id) await remettreSurWordpress(site.acces, { type: page.type, id: page.id }, page.adresse, m.retour, deps.transport ?? transportReel);
+    else throw new ErreurMetier("Cette page n'est plus reconnue comme une page WordPress : remets l'ancien texte à la main.");
   } catch (erreur) {
-    if (erreur instanceof ErreurWordpress && erreur.acces) await noterAccesPerdu(site.id);
+    await noterRefus(erreur, site.id);
     await noter(canalId, id, {}, site.membre.id);
     throw erreur;
   }
@@ -618,6 +674,7 @@ export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Dat
   });
   const lignes = await prisma.reglage.findMany({ where: { cle: { in: canaux.map((c) => cleReferencement(c.id)) } }, select: { cle: true, valeur: true } });
   const etats = new Map(lignes.map((l) => [l.cle.slice(PREFIXE.length), l.valeur]));
+  const clePrete = await cleAgencePrete();
   return canaux
     .flatMap((c) => {
       let e: EtatReferencement;
@@ -627,7 +684,7 @@ export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Dat
         return [];
       }
       const du = !e.revueLe || maintenant.getTime() - Date.parse(e.revueLe) >= REPRISE_JOURS * JOUR;
-      return e.actif && du ? [{ canalId: c.id, marqueId: c.marqueId, client: c.marque.nom, site: c.urlPublique, revueLe: e.revueLe, siteConnecte: accesDe(c.configChiffree) !== null, aValider: e.modifs.filter((m) => m.statut === "a_valider").length }] : [];
+      return e.actif && du ? [{ canalId: c.id, marqueId: c.marqueId, client: c.marque.nom, site: c.urlPublique, revueLe: e.revueLe, siteConnecte: accesDe(c.configChiffree) !== null || etatNetlify(c.configChiffree, clePrete).etat === "RELIE", aValider: e.modifs.filter((m) => m.statut === "a_valider").length }] : [];
     })
     .sort((a, b) => (a.revueLe ?? "").localeCompare(b.revueLe ?? ""));
 }
@@ -642,8 +699,8 @@ export async function sitePourAgent(acteur: Acteur, canalId: string) {
     client: site.marque,
     site: site.adresse,
     travailMensuel: e.actif,
-    siteConnecte: site.acces !== null,
-    partentSeules: e.actif && e.mode === "auto" && site.acces !== null,
+    siteConnecte: estRelie(site),
+    partentSeules: e.actif && e.mode === "auto" && estRelie(site),
     referencementVoulu: await voulu(acteur, site.marqueId),
     analyse: e.analyse,
     moisPrecedents: e.historique.slice(-6),

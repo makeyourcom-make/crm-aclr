@@ -15,6 +15,7 @@ import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
 import { hebergementsDesSites } from "@planner/lib/hebergement";
 import type { Hebergement } from "@planner/lib/hebergement/regles";
+import { cleAgencePrete, etatNetlify } from "@planner/lib/netlify/connexion";
 import { estEquipe, exigerAccesMarque, type Acteur, type ActeurUtilisateur } from "@planner/lib/permissions";
 import {
   etatLigne,
@@ -78,11 +79,11 @@ export async function sitesDuClient(marqueId: string): Promise<SitePlan[]> {
     orderBy: [{ actif: "desc" }, { ordre: "asc" }, { createdAt: "asc" }],
     select: { id: true, libelle: true, urlPublique: true, actif: true, configChiffree: true },
   });
-  const hebergements = await hebergementsDesSites(canaux.map((c) => c.id));
+  const [hebergements, clePrete] = await Promise.all([hebergementsDesSites(canaux.map((c) => c.id)), cleAgencePrete()]);
   return canaux.map((c) => {
     const config = lireConfigSite(c.configChiffree);
     const relie = Boolean(config.wordpress && !config.wordpress.aRefaire);
-    const hebergement = hebergementReel(hebergements.get(c.id) ?? null, relie);
+    const hebergement = hebergementReel(hebergements.get(c.id) ?? null, relie || etatNetlify(c.configChiffree, clePrete).etat === "RELIE");
     return {
       id: c.id,
       libelle: c.libelle,

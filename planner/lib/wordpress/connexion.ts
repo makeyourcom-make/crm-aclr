@@ -19,7 +19,7 @@ export function etatWordpress(configChiffree: string | null | undefined): EtatWo
   return { etat: w.aRefaire ? "A_REFAIRE" : "RELIE", origine: w.origine, utilisateur: w.utilisateur, compte: w.compte, arrivee: w.arrivee, verifieLe: w.verifieLe };
 }
 
-async function exigerSite(acteur: Acteur, canalId: string) {
+export async function exigerSite(acteur: Acteur, canalId: string) {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Cette action est réservée à l'équipe.");
   const canal = await prisma.canal.findUnique({ where: { id: canalId }, select: { id: true, marqueId: true, reseau: true, libelle: true, urlPublique: true, configChiffree: true } });
   if (!canal || canal.reseau !== "SITE_WEB") throw new ErreurAcces("introuvable", "Ce site est introuvable.");

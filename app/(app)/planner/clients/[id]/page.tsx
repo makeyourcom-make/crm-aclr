@@ -80,6 +80,8 @@ import { lireCriteresStats } from "@planner/lib/statistiques/criteres";
 import { chargerStatistiques, type Statistiques } from "@planner/lib/statistiques/lecture";
 
 export const metadata: Metadata = { title: "Fiche client" };
+/** Mettre une amélioration en ligne sur un site Netlify : une copie contrôlée, puis la vraie mise en ligne (section 83). */
+export const maxDuration = 300;
 
 const LECTURE_IMPOSSIBLE = "Recharge la page dans un instant. Si le message revient, préviens l'administrateur.";
 
@@ -306,6 +308,7 @@ export default async function PageFicheClient({
         travailSite: siteSuivi && {
           actif: siteSuivi.actif,
           relie: siteSuivi.relie,
+          chez: siteSuivi.chez,
           revueLe: siteSuivi.revueLe,
           aValider: siteSuivi.modifs.filter((m) => m.statut === "a_valider").length,
           aFaire: siteSuivi.modifs.filter((m) => m.statut === "validee" || m.statut === "echec").length,

@@ -263,7 +263,13 @@ export const LIBELLE_STATUT: Record<StatutAmelioration, string> = {
 };
 
 /** De quoi remettre l'ancien contenu : la valeur remplacée, à l'endroit exact. */
-export const SchemaRetour = z.object({ ou: z.enum(["titre", "description", "contenu", "elementor"]), de: z.string(), a: z.string() });
+export const SchemaRetour = z.object({
+  ou: z.enum(["titre", "description", "contenu", "elementor"]),
+  de: z.string(),
+  a: z.string(),
+  /** La même phrase dans les données écrites pour Google, changée en même temps (section 83). */
+  jumeau: z.object({ de: z.string(), a: z.string() }).optional(),
+});
 export type Retour = z.infer<typeof SchemaRetour>;
 
 const date = z.string().nullable();

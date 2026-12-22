@@ -15,6 +15,7 @@ import {
   RienDUrgent,
   TuilesResume,
 } from "@planner/components/pilotage/blocs-tableau-de-bord";
+import { BlocAValider } from "@planner/components/pilotage/a-valider";
 import { LigneMoteur } from "@planner/components/pilotage/ligne-moteur";
 import { EtatDesClients, SemaineARemplir } from "@planner/components/pilotage/semaine-clients";
 import { ListeDemarrage } from "@planner/components/pilotage/liste-demarrage";
@@ -22,6 +23,7 @@ import { buttonVariants } from "@planner/components/ui/button";
 import { formatDateLongue } from "@planner/lib/format";
 import { estAdmin } from "@planner/lib/permissions";
 import { LIEN_NOUVELLE_PUBLICATION } from "@planner/lib/pilotage/liens";
+import { chargerAValider } from "@planner/lib/pilotage/a-valider";
 import { chargerSemaineClients } from "@planner/lib/pilotage/semaine-clients";
 import { chargerTableauDeBord } from "@planner/lib/pilotage/tableau-de-bord";
 import { listerRetours } from "@planner/lib/retours-client";
@@ -39,7 +41,7 @@ export const metadata: Metadata = { title: "Tableau de bord" };
 export default async function PageTableauDeBord() {
   const acteur = await exigerEquipe();
   const maintenant = new Date();
-  const [tableau, retours] = await Promise.all([chargerTableauDeBord(acteur, { maintenant }), listerRetours(acteur, maintenant)]);
+  const [tableau, retours, aValider] = await Promise.all([chargerTableauDeBord(acteur, { maintenant }), listerRetours(acteur, maintenant), chargerAValider(acteur, maintenant)]);
   const semaine = await chargerSemaineClients(acteur, retours.map((r) => ({ marqueId: r.marque.id })), maintenant);
 
   const admin = estAdmin(acteur);
@@ -81,6 +83,8 @@ export default async function PageTableauDeBord() {
         )}
 
         <TuilesResume tableau={tableau} />
+
+        <BlocAValider aValider={aValider} />
 
         {admin && !aDemarrer && <EtatDesClients semaine={semaine} />}
         {avecSemaine && <SemaineARemplir semaine={semaine} />}

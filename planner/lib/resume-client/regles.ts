@@ -42,7 +42,7 @@ export interface DonneesResume {
   fichesGoogle: { reliee: boolean; luLe: string | null; revueLe: string | null; aValider: number }[] | null;
   plan: { plan: PlanSite | null; sites: number; /** Un site peut-il recevoir les articles (blog réglé ou WordPress relié) ? */ articlesPossibles: boolean; prochainArticle: string | null } | null;
   /** Travail mensuel sur le site (section 82) ; null : pas de site, ou pas lu. */
-  travailSite: { actif: boolean; relie: boolean; revueLe: string | null; aValider: number; aFaire: number; seul: boolean } | null;
+  travailSite: { actif: boolean; relie: boolean; chez: string; revueLe: string | null; aValider: number; aFaire: number; seul: boolean } | null;
   /** null : les résultats de ce client ne sont pas suivis. */
   resultats: { suivis: boolean; dernierBilan: string | null } | null;
   tendances: { videos: number; derniere: string | null } | null;
@@ -112,7 +112,7 @@ function referencement(d: DonneesResume): PointResume | null {
     etat: recent && t.relie && !t.aValider && !t.aFaire ? "actif" : "partiel",
     detail: [
       t.revueLe ? `site revu le ${d.date(t.revueLe)}` : "première revue du site à venir",
-      ...(t.relie ? [] : ["WordPress à connecter"]),
+      ...(t.relie ? [] : [`${t.chez} à connecter`]),
       ...(t.aValider ? [`${t.aValider} à valider`] : []),
       ...(t.aFaire ? [`${t.aFaire} à faire à la main`] : []),
       ...(!t.aValider && !t.aFaire && t.relie ? [t.seul ? "améliorations automatiques" : "améliorations validées par l'équipe"] : []),

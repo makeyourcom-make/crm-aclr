@@ -130,10 +130,10 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
 
       {!s.relie && (
         <p className="rounded-[12px] bg-gold-50 px-3.5 py-3 text-[13px] leading-relaxed text-gold-700">
-          WordPress n&apos;est pas connecté à ce site : l&apos;analyse et les propositions marchent, mais rien ne peut être appliqué. Clique sur « Connecter WordPress » dans l&apos;onglet « Canaux ».
+          {`${s.chez} n'est pas connecté à ce site : l'analyse et les propositions marchent, mais rien ne peut être appliqué. Clique sur « Connecter ${s.chez} » dans l'onglet « Canaux ».`}
         </p>
       )}
-      {s.relie && fermes && <ReglageWordpress produits={a?.champs?.product === false} pages={a?.champs?.pages === false} />}
+      {s.relie && s.chez === "WordPress" && fermes && <ReglageWordpress produits={a?.champs?.product === false} pages={a?.champs?.pages === false} />}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="button" size="sm" variant="outline" disabled={analyse.enCours} onClick={() => analyse.agir(() => analyserLeSite({ marqueId, canalId: s.canalId }), (r) => toast.success(r.ok ? `Site relu : ${r.pages} pages.` : ""))}>
@@ -321,7 +321,7 @@ function LigneModif({ marqueId, canalId, modif: m, relie }: { marqueId: string; 
       (r) => {
         if (!r.ok) return;
         if (r.statut === "appliquee") toast.success("C'est en ligne sur le site.");
-        else if (r.statut === "a_verifier") toast.success("Enregistrée dans WordPress. Elle sera visible sous peu.");
+        else if (r.statut === "a_verifier") toast.success("Enregistrée sur le site. Elle sera visible sous peu.");
         else if (r.message) toast.warning(r.message);
         else toast.success("Validée : à faire à la main.");
       },
