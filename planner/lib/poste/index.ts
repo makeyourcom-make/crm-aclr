@@ -171,7 +171,8 @@ export async function sessionsConnues(): Promise<string[]> {
  * Donne au poste son prochain travail, ou null. Un seul travail à la fois, et
  * jamais deux en même temps dans la même fenêtre. Les ordres (ouvrir une
  * fenêtre, vérifier) passent avant les publications ; une publication n'est
- * donnée qu'à partir de son heure. La lecture des chiffres passe en dernier, et
+ * donnée qu'à partir de son heure. Un montage passe juste après : sa vidéo a une heure de parution, alors qu'au
+ * réveil de l'ordinateur des dizaines de lectures attendent. La lecture des chiffres vient ensuite, et
  * n'est donnée qu'à un poste qui sait la faire (`versionPoste`).
  */
 export async function prendreTravail(
@@ -239,7 +240,7 @@ export async function prendreTravail(
           AND (t2.charge->>'heurePrevue' IS NULL OR t2.charge->>'format' = ${FORMAT_CONFIRMER}
                OR (t2.charge->>'heurePrevue')::timestamptz AT TIME ZONE 'UTC' > ${instantSql(new Date(maintenant.getTime() - RETARD_MAX_MINUTES * 60_000))})
           AND NOT EXISTS (SELECT 1 FROM travaux_poste e WHERE e.statut = 'EN_COURS' ${memesFenetres})
-        ORDER BY (CASE t2.type WHEN 'PUBLIER' THEN 1 WHEN 'LIRE_STATISTIQUES' THEN 2 WHEN 'SUIVRE_ACTIVITE' THEN 3 ELSE 0 END) ASC,
+        ORDER BY (CASE WHEN t2.type = 'PUBLIER' THEN 1 WHEN t2.charge->>'mode' = 'monter' THEN 2 WHEN t2.type = 'LIRE_STATISTIQUES' THEN 3 WHEN t2.type = 'SUIVRE_ACTIVITE' THEN 4 ELSE 0 END) ASC,
                  (CASE WHEN t2.charge->>'format' IN (${FORMAT_PROGRAMMER}, ${FORMAT_CONFIRMER}) THEN 1 ELSE 0 END) ASC,
                  t2."pasAvant" ASC NULLS FIRST, t2."createdAt" ASC
         LIMIT 1
