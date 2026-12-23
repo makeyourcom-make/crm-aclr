@@ -184,16 +184,28 @@ export async function trierTendances(acteur: Acteur, saisie: unknown): Promise<{
   return { changees };
 }
 
+/** Les vidéos déjà prises dans un montage du client (une proposition refusée ou refaite ne compte pas). Lu ici pour ne pas dépendre de lib/agent. */
+async function videosMontees(marqueId: string): Promise<Set<string>> {
+  const ligne = await prisma.reglage.findUnique({ where: { cle: `agent:${marqueId}` }, select: { valeur: true } });
+  if (!ligne) return new Set();
+  const { propositions = [] } = JSON.parse(ligne.valeur) as { propositions?: { statut?: string; montage?: { plan?: { voitures?: { videoId?: string }[] } } | null }[] };
+  return new Set(propositions.filter((p) => p.statut !== "refusee" && p.statut !== "retouchee").flatMap((p) => (p.montage?.plan?.voitures ?? []).flatMap((v) => (v.videoId ? [v.videoId] : []))));
+}
+
 /** Ce que Claude relit. */
 export async function contexteTendances(acteur: Acteur, marqueId: string) {
   const tendances = await etatTendances(acteur, marqueId);
-  const { hashtags, videos } = tendances;
+  const montees = await videosMontees(marqueId);
+  const { hashtags } = tendances;
+  const videos = tendances.videos.map((v) => ({ ...v, dejaMontee: montees.has(v.id) }));
   const utiles = videos.filter((v) => !v.ecartee);
-  const parVues = (a: VideoVirale, b: VideoVirale) => b.vues - a.vues;
-  // Toujours présentes : celles dont la recette reste à écrire, puis les meilleures recettes ;
-  // ensuite les dernières trouvées. Sans ce partage, les anciennes recettes cacheraient les nouvelles vidéos.
-  const aNoter = utiles.filter((v) => v.releve && !v.recette).sort(parVues).slice(0, 20);
-  const etudiees = utiles.filter((v) => v.recette).sort(parVues).slice(0, 25);
-  const reste = utiles.filter((v) => !v.recette && !v.releve).sort((a, b) => b.trouveeLe.localeCompare(a.trouveeLe) || parVues(a, b)).slice(0, 50);
-  return { hashtags, vuesMinimum: plancherVues(tendances), horsSujet: videos.length - utiles.length, musiquesRepetees: musiquesRepetees(utiles), videos: [...aNoter, ...etudiees, ...reste] };
+  type Vue = (typeof videos)[number];
+  const parVues = (a: Vue, b: Vue) => b.vues - a.vues;
+  // D'abord toute la matière prête : regardée et jamais montée, la dernière regardée en tête. Triée par vues,
+  // les vidéos géantes et inutilisables cachaient les bonnes (Media Car, 23.12). Puis les meilleures déjà
+  // montées, pour leur recette et leur son ; enfin les dernières trouvées, encore à regarder.
+  const pretes = utiles.filter((v) => v.releve && !v.dejaMontee).sort((a, b) => b.releve!.le.localeCompare(a.releve!.le) || parVues(a, b)).slice(0, 70);
+  const etudiees = utiles.filter((v) => v.releve && v.dejaMontee).sort(parVues).slice(0, 15);
+  const reste = utiles.filter((v) => !v.releve).sort((a, b) => b.trouveeLe.localeCompare(a.trouveeLe) || parVues(a, b)).slice(0, 50);
+  return { hashtags, vuesMinimum: plancherVues(tendances), horsSujet: videos.length - utiles.length, musiquesRepetees: musiquesRepetees(utiles), videos: [...pretes, ...etudiees, ...reste] };
 }

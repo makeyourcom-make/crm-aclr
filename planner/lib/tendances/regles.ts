@@ -7,7 +7,8 @@ import { z } from "zod";
 /** Plancher fixé par le propriétaire : en dessous, on ne regarde pas. */
 export const VUES_MIN = 200_000;
 export const DEPOT_MAX = 50;
-export const VIDEOS_GARDEES = 200;
+/** 400 et non 200 (23.12) : avec 26 recherches, les vidéos regardées sortaient avant d'avoir servi. */
+export const VIDEOS_GARDEES = 400;
 export const HASHTAGS_MAX = 30;
 /**
  * Vidéos regardées par jour et par client, pour ne pas alerter TikTok : trois montages de quatre vidéos, plus une marge.
