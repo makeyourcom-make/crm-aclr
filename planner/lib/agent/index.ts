@@ -48,6 +48,7 @@ import {
   type Agent,
   type EtatMontage,
   type PropositionAgent,
+  SOURCE_DISPARUE,
 } from "@planner/lib/agent/regles";
 import { annulerMontage, comptesDuFormat, demanderMontage, etatsMontage, rangerMontage, SchemaMontage, verifierMontage } from "@planner/lib/agent/montage";
 import { audit } from "@planner/lib/audit";
@@ -280,7 +281,10 @@ const exigerAgent = (agent: Agent | null): Agent => {
  * la publication a été annulée, ne sortira pas et libère sa place.
  */
 async function comptentAujourdhui(propositions: readonly PropositionAgent[], jour: string): Promise<number> {
-  const duJour = propositions.filter((p) => p.jour === jour && !estEcartee(p));
+  const encore = propositions.filter((p) => p.jour === jour && !estEcartee(p));
+  // La vidéo d'origine a disparu de TikTok : ce montage ne se fera jamais, sa place se rend (23.12).
+  const etats = await etatsMontage(encore.filter((p) => p.statut === "a_decider"));
+  const duJour = encore.filter((p) => !(etats[p.id]?.etat === "rate" && etats[p.id].message?.includes(SOURCE_DISPARUE)));
   const ids = duJour.flatMap((p) => (p.publicationId ? [p.publicationId] : []));
   const annulees = new Set(
     ids.length === 0

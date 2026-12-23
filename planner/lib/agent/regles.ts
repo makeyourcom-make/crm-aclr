@@ -234,6 +234,9 @@ export function postDeDepart(
 /** Longueur d'une demande de modification. */
 export const RETOUCHE_MAX = 600;
 
+/** Le bout de message du poste (`poste/parcours/_monter.mjs`) quand la vidéo ou la musique reprise n'existe plus. */
+export const SOURCE_DISPARUE = "n'est plus disponible";
+
 /** Ne prend plus de place dans les propositions du jour : refusée, ou remplacée par sa nouvelle version. */
 export const estEcartee = (p: Pick<PropositionAgent, "statut">) => p.statut === "refusee" || p.statut === "retouchee";
 
