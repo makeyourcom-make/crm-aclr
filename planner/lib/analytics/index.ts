@@ -204,6 +204,25 @@ export function proprieteDuSiteAnalytics(flux: readonly FluxAnalytics[], site: s
   return new Set(memes.map((f) => f.propriete)).size === 1 ? memes[0] : null;
 }
 
+/**
+ * Beaucoup de WordPress (Site Kit) n'écrivent qu'une balise « GT-… » : le numéro
+ * de mesure est dans le script public de cette balise. Rend la page complétée.
+ */
+async function avecNumerosDesBalises(page: string, requeteur: Requeteur): Promise<string> {
+  const balises = [...new Set(page.match(/\bGT-[A-Z0-9]{5,12}\b/g) ?? [])].slice(0, 3);
+  const scripts = await Promise.all(
+    balises.map(async (b) => {
+      try {
+        const r = await requeteur(`https://www.googletagmanager.com/gtag/js?id=${b}`, { signal: AbortSignal.timeout(DELAI_MS) });
+        return r.ok ? ((await r.text()).match(/\bG-[A-Z0-9]{6,12}\b/g) ?? []) : [];
+      } catch {
+        return [];
+      }
+    }),
+  );
+  return [page, ...new Set(scripts.flat())].join(" ");
+}
+
 // ───────────────────────── Lecture ─────────────────────────
 
 const Rapport = z.object({ rows: z.array(z.object({ dimensionValues: z.array(z.object({ value: z.string().catch("") })), metricValues: z.array(z.object({ value: z.string().catch("0") })) })).optional() });
@@ -252,14 +271,26 @@ export async function visitesDuSite(site: string, pageAccueil: string, jours: nu
   if (accord.aRefaire) throw new ErreurMetier("L'accord Google Analytics n'est plus valable : un administrateur doit le redonner.");
   try {
     const { jetonAcces } = await renouvelerAcces(config, accord.jeton, avecSecondEssai(requeteur));
-    let trouve = proprieteDuSiteAnalytics(accord.flux, site, pageAccueil);
+    let page = pageAccueil;
+    let trouve = proprieteDuSiteAnalytics(accord.flux, site, page);
+    if (!trouve) {
+      page = await avecNumerosDesBalises(pageAccueil, requeteur);
+      trouve = proprieteDuSiteAnalytics(accord.flux, site, page);
+    }
     // Un site ajouté dans Analytics depuis la dernière lecture de la liste : relue une fois par jour au plus.
     if (!trouve && (!accord.fluxLe || maintenant.getTime() - Date.parse(accord.fluxLe) > 86_400_000)) {
       accord = { ...accord, flux: await lireFlux(jetonAcces, requeteur), fluxLe: maintenant.toISOString() };
       await garderSiInchange(accord);
-      trouve = proprieteDuSiteAnalytics(accord.flux, site, pageAccueil);
+      trouve = proprieteDuSiteAnalytics(accord.flux, site, page);
     }
-    if (!trouve) throw new ErreurMetier(`Le compte Google relié ne voit pas ${domaine} dans Google Analytics.`);
+    if (!trouve) {
+      const numero = page.match(/\bG-[A-Z0-9]{6,12}\b/)?.[0];
+      throw new ErreurMetier(
+        accord.flux.some((f) => f.domaine === domaine)
+          ? `Plusieurs propriétés Google Analytics portent le nom ${domaine}, et aucune n'a le numéro posé sur le site${numero ? ` (${numero})` : ""}.`
+          : `Le compte Google relié ne voit pas ${domaine} dans Google Analytics${numero ? ` : la propriété du site a le numéro ${numero}` : ""}.`,
+      );
+    }
     const [sources, arrivees] = await Promise.all([
       rapport(jetonAcces, trouve.propriete, "sessionDefaultChannelGroup", domaine, jours, false, requeteur),
       rapport(jetonAcces, trouve.propriete, "landingPage", domaine, jours, true, requeteur),
