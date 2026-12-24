@@ -3,7 +3,8 @@
  *
  * Toutes les données de la fiche SOURCE (doublon) sont déplacées vers la fiche
  * CIBLE (maître conservée) : activités, deals, contrats, emails, charges,
- * allocations de charges, récurrences, tags, dossiers, lignes de planning.
+ * allocations de charges, récurrences, tags, dossiers, lignes de planning,
+ * espace client, production.
  * Les champs vides de la cible sont complétés depuis la source. La source
  * n'est JAMAIS supprimée : elle est marquée « fusionnée » (mergedIntoId),
  * renommée « [Fusionnée] … » et sortie de la prospection active
@@ -15,6 +16,7 @@
 // n'est pas installé dans ce projet ; ne pas l'importer depuis un composant client.
 import { prisma } from "@/lib/db";
 import { remplacerDansLeGroupe } from "@/lib/portal-groupe";
+import { prisma as planner } from "@planner/lib/db";
 
 export interface MergeResult {
   ok: boolean;
@@ -88,9 +90,37 @@ export async function mergeProspects(
         moved.dossiers = (
           await tx.dossier.updateMany({ where: { prospectId: sourceId }, data: { prospectId: cibleId } })
         ).count;
-        moved.planning = (
-          await tx.planningLigne.updateMany({ where: { prospectId: sourceId }, data: { prospectId: cibleId } })
-        ).count;
+
+        // Planning : une seule ligne par service et par personne. Si les deux fiches
+        // ont la même, la cible garde ses récurrences (sinon chaque tâche serait en
+        // double) et reçoit l'historique et les tâches ajoutées à la main ; la ligne
+        // de la source est masquée, comme quand un contrat se termine.
+        moved.planning = 0;
+        for (const l of await tx.planningLigne.findMany({ where: { prospectId: sourceId } })) {
+          const jumelle = await tx.planningLigne.findUnique({
+            where: { ownerId_prospectId_service: { ownerId: l.ownerId, prospectId: cibleId, service: l.service } },
+            select: { id: true },
+          });
+          if (!jumelle) {
+            await tx.planningLigne.update({ where: { id: l.id }, data: { prospectId: cibleId } });
+          } else {
+            await tx.planningTache.updateMany({
+              where: { ligneId: l.id, OR: [{ statut: "FAIT" }, { regleId: null }] },
+              data: { ligneId: jumelle.id },
+            });
+            if (l.actif) await tx.planningLigne.update({ where: { id: jumelle.id }, data: { actif: true } });
+            await tx.planningLigne.update({ where: { id: l.id }, data: { actif: false } });
+          }
+          moved.planning++;
+        }
+
+        // Espace client : accès, messages, demandes, rapports et résiliations suivent.
+        const versCible = { where: { prospectId: sourceId }, data: { prospectId: cibleId } };
+        moved.acces = (await tx.clientAccount.updateMany(versCible)).count;
+        await tx.clientMessage.updateMany(versCible);
+        await tx.clientDemande.updateMany(versCible);
+        await tx.clientReport.updateMany(versCible);
+        await tx.resiliationRequest.updateMany(versCible);
 
         // 2. Allocations de charges : contrainte d'unicité éventuelle → déplacer
         //    seulement celles dont la charge n'est pas déjà allouée à la cible.
@@ -171,6 +201,10 @@ export async function mergeProspects(
       },
       { timeout: 30_000 },
     );
+    // La production est dans une autre base : ses clients suivent la fiche conservée.
+    await planner.marque
+      .updateMany({ where: { crmProspectId: sourceId }, data: { crmProspectId: cibleId } })
+      .catch((e) => console.error("[fusion : production]", sourceId, e));
     return { ok: true, moved };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erreur de fusion." };
