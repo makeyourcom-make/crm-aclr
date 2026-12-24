@@ -4,7 +4,7 @@
  * Bouton + modale pour logger rapidement une activité sur un prospect.
  *
  * Usage : <QuickLogActivity prospectId="..." prospectRaisonSociale="..." />
- *   → Affiche un bouton "Logger une activité" qui ouvre une modale.
+ *   → Affiche un bouton "Noter un échange" qui ouvre une modale.
  *   → La modale contient un formulaire compact (type, sujet, date, durée…).
  *   → À la soumission, appelle createActivity() (statut FAIT ; un RDV futur
  *     est enregistré planifié par le serveur) puis ferme la modale.
@@ -96,15 +96,15 @@ export function QuickLogActivity({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-border-strong bg-card px-3.5 text-sm font-bold text-foreground transition-colors hover:bg-navy-50"
-        aria-label="Logger une activité"
+        aria-label="Noter un échange"
       >
         <ListChecks aria-hidden="true" className="size-4" />
-        Logger une activité
+        Noter un échange
       </DialogTrigger>
       <DialogContent className="gap-5 rounded-[20px] p-5 sm:max-w-md sm:p-6">
         <DialogHeader className="pr-8">
           <DialogTitle className="font-display text-xl leading-tight font-extrabold tracking-[-0.02em] text-foreground">
-            Logger une activité
+            Noter un échange
           </DialogTitle>
           <DialogDescription className="text-sm font-medium text-muted-foreground">
             Pour {prospectRaisonSociale}. Les appels, emails et RDV effectués comptent dans

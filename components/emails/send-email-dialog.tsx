@@ -227,7 +227,7 @@ export function SendEmailDialog({
     >
       <DialogTrigger className={triggerClass} disabled={!prospectEmail}>
         <Mail aria-hidden="true" />
-        Envoyer un email
+        E-mail
       </DialogTrigger>
       <DialogContent className="rounded-[20px] p-5 sm:max-w-xl sm:p-6">
         <DialogHeader>

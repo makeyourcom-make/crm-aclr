@@ -1,5 +1,5 @@
 /**
- * Historique d'une fiche : à venir puis passé, une tuile colorée par type
+ * Lignes de l'historique d'une fiche : à venir puis passé, une tuile colorée par type
  * (appel coral, email teal, RDV or), statut, résultat, rappel auto, lieu,
  * notes et durée. Server-safe.
  */
@@ -27,6 +27,7 @@ import {
 } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
+import type { CategorieEchange, EchangeFiche } from "./fiche/historique-fiche";
 import { fmtDate, fmtTime, relativeDayLabel } from "./zurich-format";
 
 export type TimelineActivity = Activity & {
@@ -66,56 +67,30 @@ const RESULTAT_PILL: Partial<Record<ActivityResultat, string>> = {
   INTERESSE_PAS_PRET: "bg-info-50 text-info-700",
 };
 
-export function ProspectTimeline({
-  activities,
-  nowMs,
-  showUser = false,
-}: {
-  activities: TimelineActivity[];
-  nowMs: number;
-  showUser?: boolean;
-}) {
-  const upcoming = activities
-    .filter(
-      (a) =>
-        a.date.getTime() > nowMs &&
-        (a.statut === "PLANIFIE" || a.statut === "EN_COURS"),
-    )
-    // Le plus proche en premier.
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
-  const past = activities.filter((a) => !upcoming.includes(a));
+const CATEGORIE: Record<ActivityType, CategorieEchange> = {
+  APPEL_SORTANT: "appel",
+  APPEL_ENTRANT: "appel",
+  EMAIL_ENVOYE: "email",
+  EMAIL_RECU: "email",
+  RDV_PHYSIQUE: "rdv",
+  RDV_VISIO: "rdv",
+  RDV_TELEPHONIQUE: "rdv",
+  SMS: "autre",
+  LINKEDIN: "autre",
+  NOTE: "note",
+};
 
-  return (
-    <div className="flex flex-col gap-5">
-      {upcoming.length > 0 && (
-        <Group title="À venir">
-          {upcoming.map((a) => (
-            <Item key={a.id} a={a} nowMs={nowMs} showUser={showUser} />
-          ))}
-        </Group>
-      )}
-      {past.length > 0 && (
-        <Group title={upcoming.length > 0 ? "Historique" : undefined}>
-          {past.map((a) => (
-            <Item key={a.id} a={a} nowMs={nowMs} showUser={showUser} />
-          ))}
-        </Group>
-      )}
-    </div>
-  );
-}
-
-function Group({ title, children }: { title?: string; children: React.ReactNode }) {
-  return (
-    <div>
-      {title && (
-        <h3 className="mb-2.5 text-[11px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
-          {title}
-        </h3>
-      )}
-      <ol className="flex flex-col">{children}</ol>
-    </div>
-  );
+/** À venir (le plus proche en premier), puis passé (le plus récent en premier). */
+export function lignesHistorique(activities: TimelineActivity[], nowMs: number, showUser: boolean): EchangeFiche[] {
+  const aVenir = (a: TimelineActivity) =>
+    a.date.getTime() > nowMs && (a.statut === "PLANIFIE" || a.statut === "EN_COURS");
+  const upcoming = activities.filter(aVenir).sort((a, b) => a.date.getTime() - b.date.getTime());
+  return [...upcoming, ...activities.filter((a) => !aVenir(a))].map((a) => ({
+    id: a.id,
+    categorie: CATEGORIE[a.type],
+    aVenir: aVenir(a),
+    ligne: <Item key={a.id} a={a} nowMs={nowMs} showUser={showUser} />,
+  }));
 }
 
 function Item({
@@ -183,10 +158,10 @@ function Item({
             href={`/emails/${a.emailId}`}
             className="text-[13px] leading-snug font-semibold break-words text-info-700 hover:underline"
           >
-            {a.sujet}
+            {a.sujet.replace(/^[\u2013\u2014-]\s+/, "")}
           </Link>
         ) : (
-          <p className="text-[13px] leading-snug break-words text-navy-500">{a.sujet}</p>
+          <p className="text-[13px] leading-snug break-words text-navy-500">{a.sujet.replace(/^[\u2013\u2014-]\s+/, "")}</p>
         )}
 
         {a.adresseRdv && <AdresseRdvLink adresse={a.adresseRdv} size="md" />}

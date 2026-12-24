@@ -1,6 +1,5 @@
 "use client";
 
-import { Download, ShieldCheck, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -62,45 +61,27 @@ export function GdprTools({
     });
 
   return (
-    <section
-      aria-labelledby="rgpd-titre"
-      className="rounded-[20px] border border-gold-500/40 bg-gold-50/60 p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-gold-50 text-gold-700"
-        >
-          <ShieldCheck className="size-[18px]" />
-        </span>
-        <h2 id="rgpd-titre" className="min-w-0 flex-1 text-sm font-extrabold text-gold-700">
+    <section aria-labelledby="rgpd-titre" className="px-1.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-semibold">
+        <h2 id="rgpd-titre" className="text-muted-foreground">
           Données personnelles (LPD/RGPD)
         </h2>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={pending}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-border-strong bg-card px-3 text-xs font-bold text-foreground hover:bg-navy-50 disabled:opacity-50"
-          >
-            <Download aria-hidden="true" className="size-3.5" />
-            Exporter les données
-          </button>
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            disabled={pending}
-            aria-expanded={open}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-alert-500/40 bg-card px-3 text-xs font-bold text-alert-700 hover:bg-alert-50 disabled:opacity-50"
-          >
-            <Trash2 aria-hidden="true" className="size-3.5" />
-            Droit à l&apos;effacement
-          </button>
-        </div>
+        <button type="button" onClick={handleExport} disabled={pending} className="min-h-8 font-bold text-info-700 hover:underline disabled:opacity-50">
+          Exporter
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          disabled={pending}
+          aria-expanded={open}
+          className="min-h-8 font-bold text-alert-700 hover:underline disabled:opacity-50"
+        >
+          Droit à l&apos;effacement
+        </button>
       </div>
 
       {open && (
-        <div className="mt-3 space-y-2.5 border-t border-gold-500/30 pt-3 text-xs leading-relaxed text-gold-700">
+        <div className="mt-2 space-y-2.5 rounded-[14px] bg-gold-50 p-4 text-xs leading-relaxed text-gold-700">
           <p>
             Efface les <strong>données personnelles</strong> du contact (nom,
             email, téléphone, réseaux, notes) et le contenu des échanges. Si la

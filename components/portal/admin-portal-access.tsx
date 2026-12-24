@@ -31,44 +31,26 @@ const ETATS: Record<EtatPersonne, { libelle: string; style: string }> = {
   desactivee: { libelle: "Accès désactivé", style: "bg-red-50 text-red-700" },
 };
 
-export function AdminPortalAccess({
+/** Ouvre l'espace du client en lecture seule (rien n'est envoyé). */
+export function VoirEspaceClient({ prospectId }: { prospectId: string }) {
+  const [enCours, demarrer] = useTransition();
+  return (
+    <button type="button" disabled={enCours} className={btnOutline} onClick={() => demarrer(() => previewClientPortal(prospectId))}>
+      Voir son espace
+    </button>
+  );
+}
+
+/** Les personnes qui ouvrent cet espace. On les prépare d'abord ; l'envoi des mails est toujours confirmé. */
+export function PersonnesEspaceClient({
   prospectId,
   personnes,
   contact,
-  autres,
 }: {
   prospectId: string;
   /** Tous ceux qui ouvrent cet espace, chacun avec son adresse et son mot de passe. */
   personnes: PersonneEspace[];
   /** Le contact de la fiche : proposé pour la première personne. */
-  contact: { nom: string; email: string };
-  /** Les autres sociétés du même client, réunies dans cet espace. */
-  autres: { id: string; nom: string }[];
-}) {
-  const [enCours, demarrer] = useTransition();
-
-  return (
-    <div className="flex flex-col gap-3 rounded-[14px] border border-border p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-semibold">Espace client</h3>
-        <button type="button" disabled={enCours} className={btnOutline} onClick={() => demarrer(() => previewClientPortal(prospectId))}>
-          Voir son espace
-        </button>
-      </div>
-      <Personnes prospectId={prospectId} personnes={personnes} contact={contact} />
-      <Societes prospectId={prospectId} autres={autres} />
-    </div>
-  );
-}
-
-/** Les personnes qui ouvrent cet espace. On les prépare d'abord ; l'envoi des mails est toujours confirmé. */
-function Personnes({
-  prospectId,
-  personnes,
-  contact,
-}: {
-  prospectId: string;
-  personnes: PersonneEspace[];
   contact: { nom: string; email: string };
 }) {
   const premiere = personnes.length === 0;
@@ -89,9 +71,10 @@ function Personnes({
 
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-sm font-semibold">Personnes qui ont accès</h4>
-      <p className="text-xs text-muted-foreground">
-        Elles ouvrent toutes le même espace, contrat et factures compris. Chacune a son adresse et son mot de passe.
+      <p className="text-[13px] font-semibold text-muted-foreground">
+        {premiere
+          ? "Personne n'a encore accès. Ajouter une personne n'envoie aucun mail."
+          : "Toutes ouvrent le même espace, contrat et factures compris."}
       </p>
 
       {personnes.map((p) => (
@@ -220,7 +203,7 @@ function jour(iso: string): string {
 }
 
 /** Un client qui a plusieurs sociétés les retrouve toutes dans le même espace. */
-function Societes({ prospectId, autres }: { prospectId: string; autres: { id: string; nom: string }[] }) {
+export function SocietesDuClient({ prospectId, autres }: { prospectId: string; autres: { id: string; nom: string }[] }) {
   const [recherche, setRecherche] = useState("");
   const [trouves, setTrouves] = useState<ProspectSearchHit[] | null>(null);
   const [choisie, setChoisie] = useState<ProspectSearchHit | null>(null);
@@ -245,9 +228,8 @@ function Societes({ prospectId, autres }: { prospectId: string; autres: { id: st
     });
 
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-3">
-      <h4 className="text-sm font-semibold">Autres sociétés du même client</h4>
-      <p className="text-xs text-muted-foreground">
+    <div className="flex flex-col gap-2">
+      <p className="text-[13px] font-semibold text-muted-foreground">
         Il les retrouve toutes dans un seul espace : contrats, factures, demandes, publications et statistiques.
       </p>
       {autres.map((a) => (
