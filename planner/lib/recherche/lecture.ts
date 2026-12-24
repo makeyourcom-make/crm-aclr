@@ -367,7 +367,7 @@ export function chiffresDeLaPage(table: ReadonlyMap<string, TotauxRecherche>, ad
   return table.get(sansBarre(adresse)) ?? null;
 }
 
-// ───────────────────────── Tout un site, pour le travail mensuel ─────────────────────────
+// ───────────────────────── Tout un site, pour le référencement ─────────────────────────
 
 export interface RechercheDuSite {
   totaux: TotauxRecherche;

@@ -1,5 +1,5 @@
 /**
- * Travail mensuel du référencement (contrat, section 82). Fichier pur : mots-clés
+ * Travail régulier du référencement, tous les 15 jours (contrat, section 82). Fichier pur : mots-clés
  * visés, rapprochement avec les recherches Google, constats sur les pages, et
  * formes des améliorations proposées.
  *
@@ -19,7 +19,13 @@ export const MODIFS_PAR_ENVOI = 10;
 export const MODIFS_MAX = 150;
 /** Pages lues au plus par analyse. */
 export const PAGES_MAX = 60;
-/** Un site est repris après ce nombre de jours. */
+/**
+ * Un site est repris un mercredi sur deux. 13 et non 14 : le robot part chaque
+ * mercredi à la même heure, et un passage noté quelques minutes après 9h
+ * repousserait sinon le suivant d'une semaine entière.
+ */
+export const PASSAGE_JOURS = 13;
+/** Le même titre, la même phrase : pas retouchés par l'agent avant ce délai, le temps que Google les lise. */
 export const REPRISE_JOURS = 28;
 /** Période des positions Google : assez longue pour un petit site. */
 export const PERIODE_JOURS = 90;
@@ -39,11 +45,11 @@ export function racines(texte: string): string[] {
     .map((m) => (m.length > 3 ? m.replace(/[sx]$/, "").replace(/e+$/, "") : m));
 }
 
-/** « 1. sucre personnalisé », « Allemand : a, b » : un mot-clé par ligne ou par virgule, dans l'ordre écrit. */
+/** « 1. sucre personnalisé », « Allemand : a, b » : un mot-clé par ligne, virgule, point-virgule ou point médian, dans l'ordre écrit. */
 export function motsClesVises(texte: string): string[] {
   const vus = new Set<string>();
   const mots: string[] = [];
-  for (const ligne of texte.split(/\r?\n|;/)) {
+  for (const ligne of texte.split(/\r?\n|[;·•]/)) {
     const propre = ligne.replace(/^\s*(?:\d+\s*[.)-]|[-•*])\s*/, "");
     const suite = /^[^:,]{2,40}:\s*(.+)$/.exec(propre)?.[1] ?? propre;
     for (const brut of suite.split(",")) {
@@ -312,7 +318,7 @@ export type Analyse = z.infer<typeof SchemaAnalyse>;
 const SchemaMois = z.object({ mois: z.string(), totaux: SchemaTotaux.nullable(), mots: z.array(z.object({ mot: z.string(), position: z.number().nullable(), impressions: z.number(), clics: z.number() })) });
 
 export const SchemaEtatReferencement = z.object({
-  /** Travail mensuel allumé par une personne. */
+  /** Travail régulier allumé par une personne. */
   actif: z.boolean(),
   /** « validation » : une personne valide tout ; « auto » : titres, textes et liens partent seuls. */
   mode: z.enum(["validation", "auto"]),

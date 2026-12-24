@@ -31,7 +31,7 @@ interface Contenu {
 }
 
 export const CHAMP_FERME =
-  "Le site ne laisse pas encore modifier les titres et descriptions Google de cette sorte de page. Ajoute le petit réglage indiqué dans « Référencement mensuel », ou fais ce changement à la main dans WordPress.";
+  "Le site ne laisse pas encore modifier les titres et descriptions Google de cette sorte de page. Ajoute le petit réglage indiqué dans « Référencement du site », ou fais ce changement à la main dans WordPress.";
 const CLE_YOAST = { titre: "_yoast_wpseo_title", description: "_yoast_wpseo_metadesc" } as const;
 const NOM: Record<TypeContenu, string> = { pages: "pages", posts: "articles", product: "produits" };
 

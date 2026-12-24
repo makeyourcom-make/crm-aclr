@@ -141,8 +141,8 @@ export function SectionPlanSite({ marqueId, vue: initiale, aujourdhui, erreurLec
         teinte="or"
         description={
           vue.plan
-            ? `Enregistré par ${vue.plan.modifiePar}, ${formatDateHeure(vue.plan.modifieLe)}. Lu par l'agent chaque mois avant de travailler sur le site. Le client ne le voit pas.`
-            : "Ce que tu attends du référencement de ce client. L'agent le lit chaque mois avant de travailler sur le site. Le client ne le voit pas."
+            ? `Enregistré par ${vue.plan.modifiePar}, ${formatDateHeure(vue.plan.modifieLe)}. Lu par l'agent à chaque passage, avant de travailler sur le site. Le client ne le voit pas.`
+            : "Ce que tu attends du référencement de ce client. L'agent le lit à chaque passage, avant de travailler sur le site. Le client ne le voit pas."
         }
       >
         <div className="grid gap-x-6 gap-y-5 lg:grid-cols-2">

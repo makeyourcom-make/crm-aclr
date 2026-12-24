@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Travail mensuel du référencement (contrat, section 82), onglet « Marque » :
+ * Travail du référencement, tous les 15 jours (contrat, section 82), onglet « Marque » :
  * où en sont les mots-clés visés dans Google, ce qui freine le site, les
  * améliorations proposées et leur effet.
  */
@@ -57,10 +57,10 @@ export function SectionReferencement({ marqueId, sites, erreurLecture }: { marqu
   return (
     <CarteSection
       id="referencement-mensuel"
-      titre="Référencement mensuel"
+      titre="Référencement du site"
       icone={TrendingUp}
       teinte="vert"
-      description="Chaque mois, le site est relu, comparé à ses résultats dans Google et aux mots-clés visés, puis amélioré : titres et textes montrés dans Google, phrases, liens entre les pages."
+      description="Tous les 15 jours, le site est relu, comparé à ses résultats dans Google et aux mots-clés visés, puis amélioré : titres et textes montrés dans Google, phrases, liens entre les pages."
     >
       {erreurLecture ? (
         <p className="text-sm text-alert-700">{erreurLecture}</p>
@@ -97,17 +97,17 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
             id={`${id}-actif`}
             checked={s.actif}
             disabled={enCours || (!s.actif && s.motsCles === 0)}
-            onCheckedChange={(actif) => regler({ actif, mode: s.mode }, actif ? "Travail mensuel allumé." : "Travail mensuel arrêté.")}
+            onCheckedChange={(actif) => regler({ actif, mode: s.mode }, actif ? "Allumé : le site est repris tous les 15 jours." : "Arrêté : le site n'est plus repris.")}
           />
           <label htmlFor={`${id}-actif`} className="min-w-0 text-sm">
-            <span className="block font-bold text-foreground">Travail mensuel sur ce site</span>
+            <span className="block font-bold text-foreground">Travail sur ce site, tous les 15 jours</span>
             <span className="block text-xs text-muted-foreground">
               {s.motsCles === 0
                 ? "Remplis d'abord les mots-clés visés, juste au-dessus."
                 : !s.actif
-                  ? "Éteint : personne ne reprend ce site chaque mois."
+                  ? "Éteint : personne ne reprend ce site."
                   : s.revueLe
-                    ? `Dernier passage le ${formatDateHeure(s.revueLe)}, repris chaque mois.`
+                    ? `Dernier passage le ${formatDateHeure(s.revueLe)}, repris tous les 15 jours.`
                     : "Allumé : premier passage au prochain tour de l'agent."}
             </span>
           </label>

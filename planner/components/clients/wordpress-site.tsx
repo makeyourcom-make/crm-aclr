@@ -111,7 +111,7 @@ function DialogueWordpress({ canal, marqueId, wordpress, onFermer }: { canal: Ca
           <DialogHeader>
             <DialogTitle className="font-display text-lg leading-tight font-extrabold">{`WordPress de ${canal.libelle}`}</DialogTitle>
             <DialogDescription>
-              Les articles programmés ici arrivent dans le blog du site, avec leurs images. Le référencement mensuel, s&apos;il est allumé, améliore des titres Google et des phrases.
+              Les articles programmés ici arrivent dans le blog du site, avec leurs images. Le travail de référencement, s&apos;il est allumé, améliore des titres Google et des phrases.
               Jamais le design, les prix ni une page entière.
             </DialogDescription>
           </DialogHeader>

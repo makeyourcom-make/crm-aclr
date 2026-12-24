@@ -1,5 +1,5 @@
 /**
- * Travail mensuel du référencement d'un site (contrat, section 82).
+ * Travail du référencement d'un site, tous les 15 jours (contrat, section 82).
  *
  *   analyser      lit les pages publiques, les croise avec les recherches Google
  *                 et avec le référencement voulu (section 64), vérifie ce qui a
@@ -46,6 +46,7 @@ import {
   pageProtegee,
   pagesImportantes,
   PAGES_MAX,
+  PASSAGE_JOURS,
   PERIODE_JOURS,
   phraseFaite,
   REFERENCEMENT_ETEINT,
@@ -463,7 +464,7 @@ export async function proposerAmeliorations(
   const site = await siteDe(acteur, canalId, "ecriture");
   const lignes = valider(SchemaSaisie, saisie);
   const e = await lireEtat(canalId);
-  if (parAgent && !e.actif) throw new ErreurMetier("Le travail mensuel n'est pas allumé pour ce site.");
+  if (parAgent && !e.actif) throw new ErreurMetier("Le travail de référencement n'est pas allumé pour ce site.");
   if (parAgent && (!e.analyse || maintenant.getTime() - Date.parse(e.analyse.le) > ANALYSE_FRAICHE)) throw new ErreurMetier("L'analyse de ce site est trop ancienne : lance analyser_site d'abord.");
   const ref = await voulu(acteur, site.marqueId);
 
@@ -665,7 +666,7 @@ export async function annulerAmelioration(acteur: Acteur, canalId: string, id: s
 
 // ───────────────────────── Agent ─────────────────────────
 
-/** Les sites dont le travail mensuel est allumé et n'a pas été fait depuis un mois. */
+/** Les sites allumés, pas repris depuis deux semaines. */
 export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Date()) {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Réservé à l'équipe.");
   const canaux = await prisma.canal.findMany({
@@ -683,7 +684,7 @@ export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Dat
       } catch {
         return [];
       }
-      const du = !e.revueLe || maintenant.getTime() - Date.parse(e.revueLe) >= REPRISE_JOURS * JOUR;
+      const du = !e.revueLe || maintenant.getTime() - Date.parse(e.revueLe) >= PASSAGE_JOURS * JOUR;
       return e.actif && du ? [{ canalId: c.id, marqueId: c.marqueId, client: c.marque.nom, site: c.urlPublique, revueLe: e.revueLe, siteConnecte: accesDe(c.configChiffree) !== null || etatNetlify(c.configChiffree, clePrete).etat === "RELIE", aValider: e.modifs.filter((m) => m.statut === "a_valider").length }] : [];
     })
     .sort((a, b) => (a.revueLe ?? "").localeCompare(b.revueLe ?? ""));

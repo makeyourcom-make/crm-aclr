@@ -10,7 +10,7 @@ export const SUJET_MAX = 200;
 /** Ce que l'agence attend du référencement de ce client. Lu par l'agent avant de toucher au site. */
 export const RUBRIQUES_REFERENCEMENT = [
   { cle: "attentes", titre: "Attentes", aide: "Ce que le référencement doit apporter : être trouvé sur quoi, par qui, pour quelles demandes." },
-  { cle: "motsCles", titre: "Mots-clés visés", aide: "Les recherches sur lesquelles le site doit sortir, de la plus importante à la moins importante." },
+  { cle: "motsCles", titre: "Mots-clés visés", aide: "Les recherches sur lesquelles le site doit sortir, de la plus importante à la moins importante. Une recherche par ligne." },
   { cle: "zones", titre: "Zone géographique", aide: "Villes, régions ou pays où le client veut être trouvé." },
   { cle: "pages", titre: "Pages importantes", aide: "Les pages à pousser en priorité (services, réservation, contact…)." },
   { cle: "aNePasToucher", titre: "À ne pas toucher", aide: "Pages, textes ou réglages que l'agent ne modifie jamais sans demander." },
