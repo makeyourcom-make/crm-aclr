@@ -34,6 +34,7 @@ import { QuickLogActivity } from "@/components/activities/quick-log-activity";
 import { ContractStatutBadge } from "@/components/contrats/contract-statut-badge";
 import { SendEmailDialog } from "@/components/emails/send-email-dialog";
 import { PersonnesEspaceClient, SocietesDuClient, VoirEspaceClient } from "@/components/portal/admin-portal-access";
+import { CreerProduction } from "@/components/production/creer-production";
 import { ComptesProduction } from "@/components/production/fiche-production";
 import { BackToProspects } from "@/components/prospects/back-to-prospects";
 import { CallButton } from "@/components/prospects/call-button";
@@ -760,10 +761,8 @@ export function ProspectFicheView({
                 tone="teal"
                 className="scroll-mt-20 @2xl/fiche:col-span-full"
                 action={
-                  aProduction && production?.length === 0 ? (
-                    <Link href="/planner/clients" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-                      Relier un compte
-                    </Link>
+                  isAdmin && contratEnCours && production?.length === 0 ? (
+                    <CreerProduction prospectId={prospect.id} />
                   ) : undefined
                 }
               >

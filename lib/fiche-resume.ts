@@ -196,7 +196,7 @@ export interface FicheClient {
   factures: FactureResume[];
   echanges: EchangeResume[];
   taches: TacheResume[];
-  /** Ce qu'il reste à mettre en place pour un nouveau client (« relie sa production »...). */
+  /** Ce qu'il reste à mettre en place pour un nouveau client (« crée sa production »...). */
   installation: { production: boolean; espace: boolean };
 }
 
@@ -302,7 +302,7 @@ export function actionClient(d: FicheClient, prenom: string | null, nowMs: numbe
   const { production, espace } = d.installation;
   if (production || espace) {
     return {
-      texte: `Nouveau client : ${[production && "relie sa production", espace && "ouvre-lui son espace client"].filter(Boolean).join(" et ")}.`,
+      texte: `Nouveau client : ${[production && "crée sa production", espace && "ouvre-lui son espace client"].filter(Boolean).join(" et ")}.`,
       ton: "green",
     };
   }

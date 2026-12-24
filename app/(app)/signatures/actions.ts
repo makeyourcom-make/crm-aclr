@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import { prisma } from "@/lib/db";
+import { productionApresActivation } from "@/lib/production/contrat";
 import { SIGNATURE_EXPIRATION_JOURS_DEFAULT } from "@/lib/constants";
 import { requireUser } from "@/lib/session";
 
@@ -221,6 +222,12 @@ export async function signByAclr(
       }
     }
   });
+
+  // Contrat actif : son client apparaît dans la Production, prêt à être réglé.
+  if (sig.signeParClient && isAdmin) {
+    await productionApresActivation(contract.id);
+    revalidatePath("/planner/clients");
+  }
 
   // La contre-signature fait sortir le deal du pipeline (filtre dans
   // lib/queries/deals.ts). On rafraîchit les routes concernées.

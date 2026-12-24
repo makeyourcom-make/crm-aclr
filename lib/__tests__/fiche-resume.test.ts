@@ -88,7 +88,7 @@ describe("nouveau client", () => {
     expect(installationAFaire([], rien, NOW)).toEqual(rien);
   });
   it("dit quoi faire, puis que tout est à jour", () => {
-    expect(actionClient(fiche({ installation: { production: true, espace: true } }), null, NOW).texte).toBe("Nouveau client : relie sa production et ouvre-lui son espace client.");
+    expect(actionClient(fiche({ installation: { production: true, espace: true } }), null, NOW).texte).toBe("Nouveau client : crée sa production et ouvre-lui son espace client.");
     expect(actionClient(fiche(), null, NOW).texte).toContain("Tout est à jour");
     expect(actionClient(fiche({ taches: [tache()] }), null, NOW).texte).toBe("Prochaine tâche, le 15.01 : Article du mois");
   });

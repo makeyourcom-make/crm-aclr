@@ -14,6 +14,7 @@ import {
   LIMITE_PERIODE,
 } from "@planner/components/calendrier/calcul";
 import { SemaineHoraire } from "@planner/components/calendrier/semaine-horaire";
+import { ContratDuClient } from "@/components/production/contrat-du-client";
 import { LigneGoogleAds } from "@planner/components/clients/ligne-google-ads";
 import { lireOnglet } from "@planner/components/clients/onglets";
 import { OngletsFiche } from "@planner/components/clients/onglets-fiche";
@@ -375,6 +376,8 @@ export default async function PageFicheClient({
       />
 
       {resume && <ResumeClient marqueId={marque.id} resume={resume} />}
+
+      <ContratDuClient marqueId={marque.id} />
 
       {marque.archive && (
         <Encart teinte="or" icone={Archive} titre="Ce client est archivé" className="mb-5">

@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { createSignatureRequest } from "@/app/(app)/signatures/actions";
 import { prisma } from "@/lib/db";
+import { productionApresActivation } from "@/lib/production/contrat";
 import { sendMail, resolveFromAddress } from "@/lib/mailer";
 import { publicBaseUrl } from "@/lib/public-url";
 import {
@@ -2257,6 +2258,9 @@ export async function validateContract(
       );
     });
 
+    // Son client apparaît dans la Production, prêt à être réglé.
+    await productionApresActivation(contractId);
+    revalidatePath("/planner/clients");
     revalidatePath("/contrats");
     revalidatePath(`/contrats/${contractId}`);
     revalidatePath("/pipeline");

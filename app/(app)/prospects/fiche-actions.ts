@@ -1,11 +1,12 @@
 "use server";
 
-/** Gestes de la fiche entreprise sur « Ce qui reste à faire ». */
+/** Gestes de la fiche entreprise : tâches et espace Production. */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { creerProductionDuContrat } from "@/lib/production/contrat";
+import { requireAdmin, requireUser } from "@/lib/session";
 
 const NouvelleTache = z.object({
   prospectId: z.string().min(1),
@@ -39,4 +40,25 @@ export async function ajouterTacheFiche(input: unknown): Promise<{ ok: boolean; 
   revalidatePath(`/prospects/${prospectId}`);
   revalidatePath("/dossiers/planning");
   return { ok: true };
+}
+
+/** Crée l'espace Production d'un client signé avant que ce soit automatique. */
+export async function creerProductionFiche(prospectId: string): Promise<{ marqueId?: string; error?: string }> {
+  await requireAdmin();
+  const contrat = await prisma.contract.findFirst({
+    where: { prospectId: String(prospectId), statut: { in: ["ACTIF", "SUSPENDU"] } },
+    orderBy: [{ statut: "asc" }, { dateDebut: "desc" }],
+    select: { id: true },
+  });
+  if (!contrat) return { error: "Aucun contrat en cours pour cette entreprise." };
+  try {
+    const r = await creerProductionDuContrat(contrat.id);
+    if (!r.ok) return { error: r.erreur };
+    revalidatePath(`/prospects/${prospectId}`);
+    revalidatePath("/planner/clients");
+    return { marqueId: r.marqueId };
+  } catch (e) {
+    console.error("[production de la fiche]", e);
+    return { error: "L'espace Production n'a pas pu être créé. Réessaie." };
+  }
 }

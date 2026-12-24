@@ -234,6 +234,9 @@ const PATCHS_APP = [
     [`app/api/cron/${r}/route.ts`, 'import { secretCronValide } from "@planner/lib/cron";', 'import { moteurIci } from "@/lib/production/moteur";\nimport { secretCronValide } from "@planner/lib/cron";'],
     [`app/api/cron/${r}/route.ts`, "  try {\n", "  if (!(await moteurIci())) return Response.json({ ok: true, veille: true });\n  try {\n"],
   ]),
+  // Page d'un client : rappel de ce que son contrat prévoit (composant du CRM).
+  ["app/(app)/planner/clients/[id]/page.tsx", 'import { LigneGoogleAds } from', 'import { ContratDuClient } from "@/components/production/contrat-du-client";\nimport { LigneGoogleAds } from'],
+  ["app/(app)/planner/clients/[id]/page.tsx", "      {marque.archive && (\n        <Encart", "      <ContratDuClient marqueId={marque.id} />\n\n      {marque.archive && (\n        <Encart"],
   // Équipe avec un compte CRM protégé par un code : la connexion du CRM le demande.
   ["app/connexion/page.tsx", "Mot de passe oublié ?", 'Code de double authentification ? <a href="/login" className="font-bold underline">Passe par ici</a>. Mot de passe oublié ?'],
 ];
