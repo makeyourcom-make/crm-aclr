@@ -33,7 +33,7 @@ import {
   type PageIndexee,
   type Vitesse,
 } from "@planner/lib/referencement/regles";
-import { lirePublique, parGroupes } from "@planner/lib/referencement/site";
+import { parGroupes } from "@planner/lib/referencement/site";
 import { lireClePageSpeed, mesurerPage } from "@planner/lib/referencement/vitesse";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 
@@ -135,7 +135,7 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
       if (d.decision === "valider") {
         if (!partSeule(m.changement, e, site)) throw new ErreurMetier("Cette modification attend une personne.");
         // Le site a pu changer depuis la proposition : les mêmes contrôles qu'au premier jour.
-        await controler(m.changement, { ...e, modifs: e.modifs.filter((x) => x.id !== m.id) }, ref, true, maintenant, deps.lire ?? lirePublique);
+        await controler(site, m.changement, { ...e, modifs: e.modifs.filter((x) => x.id !== m.id) }, ref, true, maintenant, deps);
       }
       await changer(
         canalId,
@@ -178,14 +178,14 @@ export async function prevenirBing(site: Pick<Site, "adresse">, adresses: readon
 // ───────────────────────── Indexation ─────────────────────────
 
 /** L'état d'une page, déduit de la réponse de Google. Fonction pure. */
-export function etatIndexation(i: InspectionPage): EtatIndexation {
+export function etatIndexation(i: InspectionPage, adresse: string): EtatIndexation {
   if (i.verdict === "PASS") return "indexee";
   if (i.robots === "DISALLOWED" || i.indexation === "BLOCKED_BY_ROBOTS_TXT") return "bloquee";
   if (i.indexation === "BLOCKED_BY_META_TAG" || i.indexation === "BLOCKED_BY_HTTP_HEADER") return "cachee";
   if (i.recuperation && ["ACCESS_DENIED", "ACCESS_FORBIDDEN", "BLOCKED_4XX", "BLOCKED_ROBOTS_TXT"].includes(i.recuperation)) return "bloquee";
   if (i.recuperation && ["SOFT_404", "NOT_FOUND", "SERVER_ERROR", "REDIRECT_ERROR", "INVALID_URL", "INTERNAL_CRAWL_ERROR"].includes(i.recuperation)) return "introuvable";
   if (!i.exploreLe) return "inconnue";
-  return i.canoniqueGoogle ? "doublon" : "non_indexee";
+  return i.canoniqueGoogle && memeAdresse(i.canoniqueGoogle) !== memeAdresse(adresse) ? "doublon" : "non_indexee";
 }
 
 /** Demande à Google l'état de chaque page de la dernière analyse. Ne change rien sur le site. */
@@ -200,7 +200,7 @@ export async function controlerIndexation(acteur: Acteur, canalId: string, maint
     if (refus) return null;
     try {
       const i = await inspecter(canalId, adresse);
-      return { adresse, etat: etatIndexation(i), raison: i.couverture, exploreLe: i.exploreLe, canonique: i.canoniqueGoogle && memeAdresse(i.canoniqueGoogle) !== memeAdresse(adresse) ? i.canoniqueGoogle : null, dansPlan: i.plans > 0 };
+      return { adresse, etat: etatIndexation(i, adresse), raison: i.couverture, exploreLe: i.exploreLe, canonique: i.canoniqueGoogle && memeAdresse(i.canoniqueGoogle) !== memeAdresse(adresse) ? i.canoniqueGoogle : null, dansPlan: i.plans > 0 };
     } catch (erreur) {
       refus = erreur;
       return null;

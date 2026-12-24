@@ -443,6 +443,29 @@ function Contenu({ modif: m }: { modif: ModifVue }) {
       </p>
     );
   }
+  if (c.type === "nouvelle_page") {
+    return (
+      <div className="flex flex-col gap-1 text-sm leading-relaxed break-words text-foreground">
+        <p>
+          Pour la recherche <strong>« {c.recherche} »</strong>, avec la mise en page de {chemin(c.modele)}. Lien « {c.lienPied} » dans le pied de page.
+        </p>
+        <p>
+          <span className="font-bold">Dans Google : </span>
+          {c.titre}. {c.description}
+        </p>
+        {c.textes.length > 0 && (
+          <details>
+            <summary className="cursor-pointer text-[13px] font-bold">Lire les textes de la page</summary>
+            <div className="mt-1.5 flex flex-col gap-1 text-[13px]">
+              {c.textes.map((t) => (
+                <p key={t.n}>{t.texte}</p>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    );
+  }
   return (
     <>
       <Avant>{(c.type === "texte" ? c.avant : m.actuel) || "rien"}</Avant>

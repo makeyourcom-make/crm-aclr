@@ -31,6 +31,7 @@ const ENTITES: Record<string, string> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»",
   hellip: "…", ndash: "–", mdash: "—", eacute: "é", egrave: "è", ecirc: "ê", agrave: "à", acirc: "â", ccedil: "ç", ocirc: "ô", ucirc: "û",
   ugrave: "ù", icirc: "î", iuml: "ï", euml: "ë", Eacute: "É", Agrave: "À", oelig: "œ", euro: "€", ouml: "ö", uuml: "ü", auml: "ä", szlig: "ß",
+  rarr: "→", larr: "←", middot: "·", bull: "•", copy: "©", deg: "°", times: "×", Egrave: "È", Ccedil: "Ç", iacute: "í", ntilde: "ñ",
 };
 
 export function decoder(texte: string): string {

@@ -61,7 +61,7 @@ const TITRE = /<title\b[^>]*>[\s\S]*?<\/title\s*>/gi;
 const DESCRIPTION = /<meta\b(?=(?:"[^"]*"|'[^']*'|[^'">])*\sname\s*=\s*["']?description["'\s/>])(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
 
 /** Le nouveau code de la page, et de quoi revenir en arrière. Fonction pure. */
-export function changerPage(html: string, c: Exclude<Amelioration, { type: "a_la_main" }>): Changement {
+export function changerPage(html: string, c: Exclude<Amelioration, { type: "a_la_main" | "nouvelle_page" }>): Changement {
   if (c.type === "titre_google") {
     const place = unique(html, TITRE, "titres Google");
     if (!place) throw new ErreurMetier("Cette page n'a pas de titre Google dans son code : à faire à la main.");
@@ -126,7 +126,7 @@ async function ouvrir(acces: AccesNetlify, adresse: string, outils: Outils) {
 
 const chemin = (adresse: string) => new URL(adresse).pathname;
 
-export async function appliquerSurNetlify(acces: AccesNetlify, c: Exclude<Amelioration, { type: "a_la_main" }>, outils: Outils = {}): Promise<Retour> {
+export async function appliquerSurNetlify(acces: AccesNetlify, c: Exclude<Amelioration, { type: "a_la_main" | "nouvelle_page" }>, outils: Outils = {}): Promise<Retour> {
   const { site, fichier, html } = await ouvrir(acces, c.adresse, outils);
   const { html: nouveau, retour } = changerPage(html, c);
   await publierPage(acces, site, fichier, nouveau, `Make Your Com : référencement de ${chemin(c.adresse)}`, outils);

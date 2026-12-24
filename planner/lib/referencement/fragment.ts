@@ -72,16 +72,17 @@ export function motsEntiers(code: string, p: Place): boolean {
 const TEXTES_ELEMENTOR = /^(editor|title|text|description|description_text|title_text|tab_title|tab_content|item_title|item_description|testimonial_content|content)$/;
 const RICHES_ELEMENTOR = /^(editor|tab_content)$/;
 
-/** Passe sur chaque texte d'une page Elementor. `changer` rend le nouveau texte, ou le même. */
-export function parcourirElementor(noeud: unknown, changer: (texte: string, riche: boolean) => string): void {
+/** Passe sur chaque texte d'une page Elementor. `changer` rend le nouveau texte, ou le même. `avecCode` : aussi les blocs de code HTML (page copiée d'un modèle seulement). */
+export function parcourirElementor(noeud: unknown, changer: (texte: string, riche: boolean) => string, avecCode = false): void {
   if (Array.isArray(noeud)) {
-    for (const n of noeud) parcourirElementor(n, changer);
+    for (const n of noeud) parcourirElementor(n, changer, avecCode);
   } else if (noeud && typeof noeud === "object") {
     const objet = noeud as Record<string, unknown>;
     for (const [cle, valeur] of Object.entries(objet)) {
       if (typeof valeur === "string") {
-        if (TEXTES_ELEMENTOR.test(cle)) objet[cle] = changer(valeur, RICHES_ELEMENTOR.test(cle));
-      } else parcourirElementor(valeur, changer);
+        const code = avecCode && cle === "html";
+        if (code || TEXTES_ELEMENTOR.test(cle)) objet[cle] = changer(valeur, code || RICHES_ELEMENTOR.test(cle));
+      } else parcourirElementor(valeur, changer, avecCode);
     }
   }
 }

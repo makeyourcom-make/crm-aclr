@@ -133,7 +133,7 @@ function exigerBonnePage(contenu: Contenu, adresse: string): void {
 export async function appliquerSurWordpress(
   acces: AccesWordpress,
   page: ContenuWordpress,
-  c: Exclude<Amelioration, { type: "a_la_main" }>,
+  c: Exclude<Amelioration, { type: "a_la_main" | "nouvelle_page" }>,
   transport: Transport = transportReel,
 ): Promise<Retour> {
   const contenu = await lire(acces, page, transport);

@@ -32,6 +32,7 @@ import { chargerRechercheDuSite, messageLectureRecherche, type RechercheDuSite }
 import { motsEntiers, placesDe } from "@planner/lib/referencement/fragment";
 import { appliquerSurNetlify, remettreSurNetlify } from "@planner/lib/referencement/netlify";
 import { comparable, lirePage, memeAdresse, type PageLue } from "@planner/lib/referencement/page";
+import { controlerPage, creerPage, lireModele, pagesDuMois, piedPret, retirerPage } from "@planner/lib/referencement/pages";
 import {
   constater,
   correspond,
@@ -57,6 +58,7 @@ import {
   SchemaEtatReferencement,
   suivreMots,
   AGENT_ABSENT_JOURS,
+  PAGES_PAR_MOIS,
   type Amelioration,
   type Analyse,
   type EtatReferencement,
@@ -264,6 +266,7 @@ export async function reglerReferencement(acteur: Acteur, canalId: string, regla
 function presente(m: ModifSite, page: PageLue): boolean {
   const c = m.changement;
   if (c.type === "titre_google") return comparable(page.titre) === comparable(c.texte);
+  if (c.type === "nouvelle_page") return comparable(page.titre) === comparable(c.titre);
   if (c.type === "description_google") return comparable(page.description) === comparable(c.texte);
   if (c.type === "texte") return comparable(page.texte.replace(/\n/g, " ")).includes(comparable(c.apres));
   if (c.type === "lien_interne") return page.liens.some((l) => memeAdresse(l.vers) === memeAdresse(c.vers));
@@ -415,10 +418,16 @@ export function pageVisee(adresse: string, e: EtatReferencement, ref: Referencem
   return page;
 }
 
-export async function controler(c: Amelioration, e: EtatReferencement, ref: Referencement, parAgent: boolean, maintenant: Date, lire: LireAdresse): Promise<string | null> {
+export async function controler(site: Site, c: Amelioration, e: EtatReferencement, ref: Referencement, parAgent: boolean, maintenant: Date, deps: DependancesReferencement): Promise<string | null> {
+  const lire = deps.lire ?? lirePublique;
   if (e.modifs.some((m) => enAttente(m) && memeAmelioration(m.changement, c))) throw new ErreurMetier("La même modification attend déjà.");
   if (c.type === "a_la_main") {
     if (parAgent && e.modifs.some((m) => m.statut === "refusee" && memeAmelioration(m.changement, c))) throw new ErreurMetier("Déjà refusé par l'équipe.");
+    return null;
+  }
+  if (c.type === "nouvelle_page") {
+    // Copier la mise en page d'un modèle ne le change pas : seul un modèle illisible est refusé.
+    await controlerPage(site, c, e, pageVisee(c.modele, e, REFERENCEMENT_VIDE), motsClesVises(ref.motsCles), maintenant, { ...deps, lire });
     return null;
   }
   const page = pageVisee(c.adresse, e, ref);
@@ -466,6 +475,7 @@ export async function controler(c: Amelioration, e: EtatReferencement, ref: Refe
 export function partSeule(c: Amelioration, e: EtatReferencement, site: Site): boolean {
   if (!e.actif || e.mode !== "auto" || !estRelie(site) || c.type === "a_la_main") return false;
   if (site.netlify) return true;
+  if (c.type === "nouvelle_page") return e.analyse?.champs?.pages === true;
   if (c.type === "texte" || c.type === "lien_interne") return true;
   const type = e.analyse?.pages.find((p) => memeAdresse(p.adresse) === memeAdresse(c.adresse))?.type;
   return Boolean(type && e.analyse?.champs?.[type]);
@@ -498,7 +508,7 @@ export async function proposerAmeliorations(
   for (const [rang, l] of lignes.entries()) {
     try {
       const c = valider(SchemaAmelioration, l.changement);
-      const actuel = await controler(c, { ...e, modifs: [...e.modifs, ...gardees] }, ref, parAgent, maintenant, options.lire ?? lirePublique);
+      const actuel = await controler(site, c, { ...e, modifs: [...e.modifs, ...gardees] }, ref, parAgent, maintenant, options);
       const mot = l.motCle ? (e.analyse?.mots.find((m) => comparable(m.mot) === comparable(l.motCle!)) ?? e.analyse?.mots.find((m) => correspond(m.mot, l.motCle!)) ?? null) : null;
       const seule = parAgent && partSeule(c, e, site);
       const decidee = !parAgent || seule;
@@ -563,6 +573,10 @@ const noter = (canalId: string, id: string, changement: Partial<ModifSite>, majP
   );
 
 async function appliquerSurLeSite(site: Site, page: PageSuivie | null, c: Exclude<Amelioration, { type: "a_la_main" }>, deps: DependancesReferencement): Promise<Retour> {
+  if (c.type === "nouvelle_page") {
+    if (!page) throw new ErreurMetier("La page modèle n'est plus dans l'analyse du site.");
+    return creerPage(site, c, page, { ...deps, lire: deps.lire ?? lirePublique });
+  }
   if (site.netlify) return appliquerSurNetlify(site.netlify, c, deps);
   if (!site.acces) throw new ErreurMetier("Le site n'est pas connecté : relie-le dans l'onglet « Canaux », ou fais ce changement à la main.");
   if (!page?.type || !page.id) throw new ErreurMetier("Cette page n'est pas reconnue comme une page WordPress : à faire à la main.");
@@ -587,7 +601,8 @@ export async function appliquer(site: Site, id: string, maintenant: Date, deps: 
     (e) => {
       const m = trouver(e, id);
       if (!["validee", "echec"].includes(m.statut) || prise(m, maintenant)) throw new ErreurMetier("Cette modification est déjà faite, ou en cours.");
-      const visee = e.analyse?.pages.find((p) => memeAdresse(p.adresse) === memeAdresse(m.changement.adresse ?? "")) ?? null;
+      const cherchee = m.changement.type === "nouvelle_page" ? m.changement.modele : (m.changement.adresse ?? "");
+      const visee = e.analyse?.pages.find((p) => memeAdresse(p.adresse) === memeAdresse(cherchee)) ?? null;
       return { etat: remplacer(e, { ...m, statut: "validee", prisLe: quand, message: null }), rendu: { modif: m, page: visee } };
     },
     site.membre.id,
@@ -600,8 +615,10 @@ export async function appliquer(site: Site, id: string, maintenant: Date, deps: 
     // Un « ? » différent à chaque fois évite l'ancienne copie de la page.
     const vue = await (deps.lire ?? lirePublique)(`${c.adresse}?myc=${maintenant.getTime().toString(36)}`);
     const visible = vue.statut === 200 && presente(provisoire, lirePage(vue.corps, c.adresse));
-    await noter(site.id, id, { statut: visible ? "appliquee" : "a_verifier", appliqueLe: quand, retour, message: visible ? null : "Enregistrée sur le site, pas encore visible sur la page (copie gardée en mémoire par le site). La prochaine analyse le vérifiera." }, site.membre.id);
-    await noterActionAuto(site.marqueId, "referencement", phraseFaite(c, nomDeLaPage(c.adresse, page ? [page] : [])), maintenant);
+    // Une page créée vit sur le site : ses textes n'ont plus à être gardés ici.
+    const changement: Amelioration = c.type === "nouvelle_page" ? { ...c, textes: [] } : c;
+    await noter(site.id, id, { changement, statut: visible ? "appliquee" : "a_verifier", appliqueLe: quand, retour, message: visible ? null : "Enregistrée sur le site, pas encore visible sur la page (copie gardée en mémoire par le site). La prochaine analyse le vérifiera." }, site.membre.id);
+    await noterActionAuto(site.marqueId, "referencement", phraseFaite(c, c.type === "nouvelle_page" ? c.nom : nomDeLaPage(c.adresse, page ? [page] : [])), maintenant);
     await audit("referencement.applique", { userId: site.membre.id, entite: "Canal", entiteId: site.id, metadata: { type: c.type, adresse: c.adresse } });
   } catch (erreur) {
     const refus = refusDuSite(erreur);
@@ -675,8 +692,9 @@ export async function annulerAmelioration(acteur: Acteur, canalId: string, id: s
     site.membre.id,
   );
   try {
-    if (!page || !m.retour) throw new ErreurMetier("Cette page n'est plus dans la dernière analyse : relance l'analyse, puis recommence.");
-    if (site.netlify) await remettreSurNetlify(site.netlify, page.adresse, m.retour, deps);
+    if (m.retour?.ou === "page") await retirerPage(site, m.retour, { ...deps, lire: deps.lire ?? lirePublique });
+    else if (!page || !m.retour) throw new ErreurMetier("Cette page n'est plus dans la dernière analyse : relance l'analyse, puis recommence.");
+    else if (site.netlify) await remettreSurNetlify(site.netlify, page.adresse, m.retour, deps);
     else if (site.acces && page.type && page.id) await remettreSurWordpress(site.acces, { type: page.type, id: page.id }, page.adresse, m.retour, deps.transport ?? transportReel);
     else throw new ErreurMetier("Cette page n'est plus reconnue comme une page WordPress : remets l'ancien texte à la main.");
   } catch (erreur) {
@@ -766,6 +784,16 @@ export async function sitePourAgent(acteur: Acteur, canalId: string) {
       .map((m) => vueModif(m, e))
       .map((m) => ({ statut: m.statut, page: m.changement.adresse, changement: m.changement, motCle: m.motCle, positionAvant: m.mesure?.position ?? null, positionMaintenant: m.maintenant, pourquoi: m.pourquoi, creeLe: m.creeLe, appliqueLe: m.appliqueLe, message: m.message })),
   };
+}
+
+/** Les textes numérotés d'une page qui peut servir de modèle à une nouvelle page. */
+export async function lireModelePourAgent(acteur: Acteur, canalId: string, adresse: string, deps: DependancesReferencement = {}) {
+  const site = await siteDe(acteur, canalId, "lecture");
+  const e = await lireEtat(canalId);
+  const page = pageVisee(adresse, e, REFERENCEMENT_VIDE);
+  const outils = { ...deps, lire: deps.lire ?? lirePublique };
+  const [textes, empechement] = await Promise.all([lireModele(site, page, outils), piedPret(site, outils)]);
+  return { modele: page.adresse, piedDePage: empechement ?? "prêt", pagesRestantesCeMois: Math.max(0, PAGES_PAR_MOIS - pagesDuMois(e, new Date())), textes };
 }
 
 /** Le texte exact d'une page du site, pour écrire juste. */

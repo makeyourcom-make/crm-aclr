@@ -4,7 +4,8 @@
  * formes des améliorations proposées.
  *
  * L'agent ne touche qu'aux titres et descriptions Google, aux phrases et aux
- * liens entre les pages. Le design, une page entière, une extension, un prix, un
+ * liens entre les pages, et crée des pages d'après un modèle du site (section 88).
+ * Le design, une page existante en entier, une extension, un prix, un
  * formulaire ou le paiement restent « à faire à la main », par une personne.
  */
 import { z } from "zod";
@@ -32,6 +33,8 @@ export const MENSUEL_JOURS = 27;
 /** Sans nouvelle de l'agent propre au client depuis ce délai, l'agent commun reprend ses sites. */
 export const AGENT_ABSENT_JOURS = 10;
 export const CARNET_MAX = 5000;
+/** Pages de référencement créées au plus par mois, en plus de l'article (Arthur, 24.12.2026). */
+export const PAGES_PAR_MOIS = 3;
 /** Période des positions Google : assez longue pour un petit site. */
 export const PERIODE_JOURS = 90;
 
@@ -286,6 +289,21 @@ export const SchemaAmelioration = z.discriminatedUnion("type", [
   z.object({ type: z.literal("description_google"), adresse, texte: ecrit(DESCRIPTION_MIN, DESCRIPTION_MAX, "Description Google") }),
   z.object({ type: z.literal("texte"), adresse, avant: phrase(15, 1200, "Texte actuel"), apres: ecrit(15, 1600, "Nouveau texte") }),
   z.object({ type: z.literal("lien_interne"), adresse, phrase: phrase(3, 120, "Mots à relier"), vers: adresse }),
+  z.object({
+    type: z.literal("nouvelle_page"),
+    adresse,
+    /** Page du site dont la mise en page est reprise. */
+    modele: adresse,
+    titre: ecrit(TITRE_MIN, TITRE_MAX, "Titre Google"),
+    description: ecrit(DESCRIPTION_MIN, DESCRIPTION_MAX, "Description Google"),
+    nom: ecrit(3, 80, "Nom de la page"),
+    lienPied: ecrit(3, 45, "Lien du pied de page"),
+    recherche: phrase(3, 120, "Recherche visée"),
+    /** Pages du site d'où viennent les faits et les chiffres. */
+    sources: z.array(adresse).max(5).default([]),
+    /** Vidés une fois la page en ligne : le site les garde. */
+    textes: z.array(z.object({ n: z.number().int().min(0), texte: ecrit(1, 1500, "Texte de la page") })).max(300),
+  }),
   z.object({ type: z.literal("a_la_main"), adresse: adresse.nullable(), texte: phrase(10, 800, "Ce qu'il faut faire") }),
 ]);
 export type Amelioration = z.infer<typeof SchemaAmelioration>;
@@ -305,7 +323,7 @@ export const LIBELLE_STATUT: Record<StatutAmelioration, string> = {
 
 /** De quoi remettre l'ancien contenu : la valeur remplacée, à l'endroit exact. */
 export const SchemaRetour = z.object({
-  ou: z.enum(["titre", "description", "contenu", "elementor"]),
+  ou: z.enum(["titre", "description", "contenu", "elementor", "page"]),
   de: z.string(),
   a: z.string(),
   /** La même phrase dans les données écrites pour Google, changée en même temps (section 83). */
@@ -462,6 +480,7 @@ export const LIBELLE_AMELIORATION: Record<Amelioration["type"], string> = {
   description_google: "Description Google",
   texte: "Texte de la page",
   lien_interne: "Lien vers une autre page",
+  nouvelle_page: "Nouvelle page",
   a_la_main: "À faire à la main",
 };
 
@@ -472,6 +491,7 @@ export function phraseFaite(c: Amelioration, page: string): string {
     description_google: `Présentation dans Google améliorée : ${page}`,
     texte: `Texte amélioré pour la recherche : ${page}`,
     lien_interne: `Lien ajouté entre deux pages du site : ${page}`,
+    nouvelle_page: `Nouvelle page créée pour la recherche « ${c.type === "nouvelle_page" ? c.recherche : ""} » : ${page}`,
     a_la_main: `Référencement amélioré : ${page}`,
   }[c.type];
   return texte.slice(0, 290);

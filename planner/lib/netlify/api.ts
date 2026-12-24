@@ -198,14 +198,15 @@ const sansMarque = (html: string) => html.replace(/<form\b[^>]*>/gi, "<form>").r
 
 const ESSAIS = 25;
 
-async function creerVersion(acces: AccesNetlify, fichiers: Record<string, string>, copie: boolean, titre: string, nouveau: { fichier: string; contenu: Buffer } | null, outils: Outils): Promise<Version & { deploy_ssl_url: string }> {
+async function creerVersion(acces: AccesNetlify, fichiers: Record<string, string>, copie: boolean, titre: string, nouveaux: readonly { fichier: string; contenu: Buffer }[], outils: Outils): Promise<Version & { deploy_ssl_url: string }> {
   const attendre = outils.attendre ?? dormir;
   let v = await appelerNetlify<Version>(acces.cle, `sites/${acces.siteId}/deploys`, { json: { files: fichiers, title: titre, ...(copie ? { draft: true } : {}) } }, outils.transport);
   const manquants = v.required ?? [];
   if (manquants.length) {
-    // Netlify ne doit réclamer que la page changée : autre chose voudrait dire qu'un fichier du site manquerait.
-    if (!nouveau || manquants.some((sha) => sha !== empreinte(nouveau.contenu))) throw new ErreurMetier("Netlify ne retrouve pas tous les fichiers du site : rien n'a été mis en ligne. À faire dans le code du site.");
-    await appelerNetlify(acces.cle, `deploys/${v.id}/files${encodeURI(nouveau.fichier)}`, { fichier: nouveau.contenu }, outils.transport);
+    // Netlify ne doit réclamer que ce qui change : autre chose voudrait dire qu'un fichier du site manquerait.
+    const aEnvoyer = nouveaux.filter((n) => manquants.includes(empreinte(n.contenu)));
+    if (manquants.some((sha) => !aEnvoyer.some((n) => empreinte(n.contenu) === sha))) throw new ErreurMetier("Netlify ne retrouve pas tous les fichiers du site : rien n'a été mis en ligne. À faire dans le code du site.");
+    for (const n of aEnvoyer) await appelerNetlify(acces.cle, `deploys/${v.id}/files${encodeURI(n.fichier)}`, { fichier: n.contenu }, outils.transport);
   }
   for (let i = 0; i < ESSAIS; i++) {
     v = await appelerNetlify<Version>(acces.cle, `deploys/${v.id}`, {}, outils.transport);
@@ -217,9 +218,9 @@ async function creerVersion(acces: AccesNetlify, fichiers: Record<string, string
 }
 
 /** Pages comparées entre le site et sa copie : l'accueil et quelques autres, pour voir qu'aucune n'a bougé. */
-async function controlerCopie(site: EnLigne, copie: string, changee: string | null, outils: Outils): Promise<void> {
+async function controlerCopie(site: EnLigne, copie: string, changees: ReadonlySet<string>, outils: Outils): Promise<void> {
   const transport = outils.transport ?? transportReel;
-  const pages = Object.keys(site.fichiers).filter((f) => f.endsWith("/index.html") && f !== changee).sort((a, b) => a.length - b.length).slice(0, 6);
+  const pages = Object.keys(site.fichiers).filter((f) => f.endsWith("/index.html") && !changees.has(f)).sort((a, b) => a.length - b.length).slice(0, 6);
   await Promise.all(
     pages.map(async (f) => {
       const vue = await lirePublic(copie + adressePropre(f), transport);
@@ -234,25 +235,34 @@ async function controlerCopie(site: EnLigne, copie: string, changee: string | nu
 /** Essai complet sans rien publier : la copie invisible doit être identique au site. */
 export async function essayerCopie(acces: AccesNetlify, outils: Outils = {}): Promise<{ nom: string }> {
   const site = await lireEnLigne(acces, outils);
-  const copie = await creerVersion(acces, site.fichiers, true, "Make Your Com : essai de connexion, copie invisible", null, outils);
-  await controlerCopie(site, copie.deploy_ssl_url, null, outils);
+  const copie = await creerVersion(acces, site.fichiers, true, "Make Your Com : essai de connexion, copie invisible", [], outils);
+  await controlerCopie(site, copie.deploy_ssl_url, new Set(), outils);
   return { nom: site.nom };
 }
 
 /** Met en ligne une seule page changée. Tout le reste du site garde ses fichiers. */
-export async function publierPage(acces: AccesNetlify, site: EnLigne, fichier: string, html: string, titre: string, outils: Outils = {}): Promise<void> {
-  const contenu = Buffer.from(html, "utf8");
-  const formulaires = html.match(FORMULAIRE_NETLIFY)?.length ?? 0;
-  const fichiers = { ...site.fichiers, [fichier]: empreinte(contenu) };
-  const nouveau = { fichier, contenu };
-  const copie = await creerVersion(acces, fichiers, true, `${titre} (copie de contrôle)`, nouveau, outils);
-  await controlerCopie(site, copie.deploy_ssl_url, fichier, outils);
-  const vue = await lirePublic(copie.deploy_ssl_url + adressePropre(fichier), outils.transport ?? transportReel);
-  const conforme = estLeFichier(vue.corps, fichiers[fichier]) || (formulaires > 0 && sansMarque(vue.corps) === sansMarque(html));
-  if (vue.statut !== 200 || !conforme) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
+export const publierPage = (acces: AccesNetlify, site: EnLigne, fichier: string, html: string, titre: string, outils: Outils = {}): Promise<void> => publierFichiers(acces, site, { [fichier]: html }, titre, outils);
+
+/** Met en ligne quelques fichiers changés ou nouveaux (`null` : retiré) en une seule fois. Tout le reste du site garde ses fichiers. */
+export async function publierFichiers(acces: AccesNetlify, site: EnLigne, changements: Record<string, string | null>, titre: string, outils: Outils = {}): Promise<void> {
+  const nouveaux = Object.entries(changements).flatMap(([fichier, texte]) => (texte === null ? [] : [{ fichier, texte, contenu: Buffer.from(texte, "utf8") }]));
+  const fichiers = { ...site.fichiers };
+  for (const [fichier, texte] of Object.entries(changements)) if (texte === null) delete fichiers[fichier];
+  for (const n of nouveaux) fichiers[n.fichier] = empreinte(n.contenu);
+  const copie = await creerVersion(acces, fichiers, true, `${titre} (copie de contrôle)`, nouveaux, outils);
+  await controlerCopie(site, copie.deploy_ssl_url, new Set(Object.keys(changements)), outils);
+  for (let i = 0; i < nouveaux.length; i += 5) {
+    await Promise.all(
+      nouveaux.slice(i, i + 5).map(async ({ fichier, texte }) => {
+        const vue = await lirePublic(copie.deploy_ssl_url + adressePropre(fichier), outils.transport ?? transportReel);
+        const conforme = estLeFichier(vue.corps, fichiers[fichier]) || ((texte.match(FORMULAIRE_NETLIFY)?.length ?? 0) > 0 && sansMarque(vue.corps) === sansMarque(texte));
+        if (vue.statut !== 200 || !conforme) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
+      }),
+    );
+  }
   // Quelqu'un a mis le site à jour entre-temps : ne rien écraser.
   if ((await lireEnLigne(acces, outils)).versionId !== site.versionId) throw new ErreurNetlify("Le site vient d'être mis à jour par ailleurs : réessaie.", 409);
-  const version = await creerVersion(acces, fichiers, false, titre, nouveau, outils);
+  const version = await creerVersion(acces, fichiers, false, titre, nouveaux, outils);
   const apres = await appelerNetlify<SiteNetlify>(acces.cle, `sites/${acces.siteId}`, {}, outils.transport);
   if (apres.published_deploy?.id !== version.id) throw new ErreurMetier("Netlify a gardé l'ancienne version en ligne (les mises en ligne y sont peut-être bloquées).");
 }
