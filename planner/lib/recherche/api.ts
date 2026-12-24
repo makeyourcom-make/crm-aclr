@@ -296,6 +296,39 @@ export interface LigneRequetePage extends ChiffresRecherche {
   page: string;
 }
 
+/** Ce que Google sait d'une page : le même contrôle que « Inspection de l'URL » dans Search Console. Lecture seule. */
+export interface InspectionPage {
+  verdict: string | null;
+  /** La raison, dans les mots de Google. */
+  couverture: string | null;
+  robots: string | null;
+  indexation: string | null;
+  recuperation: string | null;
+  exploreLe: string | null;
+  canoniqueGoogle: string | null;
+  plans: number;
+}
+
+export async function inspecterPage(jeton: string, propriete: string, adresse: string, requeteur: Requeteur = fetch): Promise<InspectionPage> {
+  const json = (await appeler(requeteur, jeton, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect", { inspectionUrl: adresse, siteUrl: propriete, languageCode: "fr" })) as {
+    inspectionResult?: { indexStatusResult?: Record<string, unknown> };
+  } | null;
+  const r = json?.inspectionResult?.indexStatusResult;
+  // Une réponse sans résultat n'est pas « page inconnue » : ne rien en conclure.
+  if (!r || typeof r !== "object") throw new ErreurRecherche("PASSAGER", "Google n'a pas rendu l'état de cette page.");
+  const texte = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    verdict: texte(r.verdict),
+    couverture: texte(r.coverageState),
+    robots: texte(r.robotsTxtState),
+    indexation: texte(r.indexingState),
+    recuperation: texte(r.pageFetchState),
+    exploreLe: texte(r.lastCrawlTime),
+    canoniqueGoogle: texte(r.googleCanonical),
+    plans: Array.isArray(r.sitemap) ? r.sitemap.length : 0,
+  };
+}
+
 /** Les recherches, chacune avec la page du site que Google a montrée (contrat, section 82). */
 export async function requetesParPage(jeton: string, propriete: string, du: string, au: string, requeteur: Requeteur = fetch): Promise<LigneRequetePage[]> {
   const brutes = await lignes(jeton, propriete, { startDate: du, endDate: au, dimensions: ["query", "page"], type: "web", rowLimit: 5000 }, requeteur);

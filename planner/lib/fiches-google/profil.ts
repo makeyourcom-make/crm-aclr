@@ -41,6 +41,7 @@ import {
   type ProfilLu,
 } from "@planner/lib/fiches-google/profil-regles";
 import { estEquipe, exigerAccesMarque, whereMarques, type Acteur, type ActeurUtilisateur } from "@planner/lib/permissions";
+import { agentAutonome, agentsPresents } from "@planner/lib/referencement";
 import { modePublicationActif } from "@planner/lib/reglages";
 
 const PREFIXE = "fiches_google:profil:";
@@ -66,6 +67,12 @@ const ficheReliee = {
   identifiantExterne: { not: null },
   marque: { archive: false },
 } as const;
+
+const AUTO = "réglage automatique";
+/** Une description posée reste en place : l'agent n'y revient pas avant six mois. */
+const DESCRIPTION_REPRISE_JOURS = 180;
+/** Un horaire de jour férié dépend du client : il attend toujours une personne. */
+const partSeulSurLaFiche = (c: Changement) => c.type === "description" || c.type === "service";
 
 const nouvelId = () => randomBytes(6).toString("hex");
 
@@ -216,23 +223,29 @@ export async function proposerModifications(
   if (parAgent && !reliee) throw new ErreurMetier("Cette fiche n'est pas reliée : rien ne peut y être appliqué.");
   const aujourdhui = maintenant.toISOString().slice(0, 10);
   const quand = maintenant.toISOString();
+  // L'agent de référencement allumé en autonomie : ce qui ne dépend que du texte part seul (section 88).
+  const autonome = parAgent && (await agentAutonome(canal.marqueId));
   const ajoutees = await changer(
     canalId,
     (e) => {
       const nouvelles: Modif[] = [];
       for (const p of propositions) {
+        const decidee = !parAgent || (autonome && partSeulSurLaFiche(p.changement));
         exigerProposable(p.changement, { ...e, modifs: [...e.modifs, ...nouvelles] }, aujourdhui);
         if (!parAgent && !reliee && parExtension(p.changement)) throw new ErreurMetier("Cette fiche n'est pas reliée : Chrome ne peut rien y appliquer.");
+        if (parAgent && p.changement.type === "description" && e.modifs.some((m) => m.changement.type === "description" && ["appliquee", "faite_main", "a_verifier"].includes(m.statut) && maintenant.getTime() - Date.parse(m.appliqueLe ?? m.decideLe ?? m.creeLe) < DESCRIPTION_REPRISE_JOURS * JOUR)) {
+          throw new ErreurMetier("La description a été changée il y a moins de six mois : laisse-la en place.");
+        }
         nouvelles.push({
           id: nouvelId(),
           changement: p.changement,
           pourquoi: p.pourquoi?.trim() || null,
           auteur: parAgent ? "l'agent" : membre.nom,
           parAgent,
-          statut: parAgent ? "a_valider" : "validee",
+          statut: decidee ? "validee" : "a_valider",
           creeLe: quand,
-          decideLe: parAgent ? null : quand,
-          decidePar: parAgent ? null : membre.nom,
+          decideLe: decidee ? quand : null,
+          decidePar: decidee ? (parAgent ? AUTO : membre.nom) : null,
           appliqueLe: null,
           message: null,
           prisLe: null,
@@ -292,6 +305,24 @@ export async function deciderModification(
   return vueModif(rendu!);
 }
 
+/** L'agent en autonomie tranche une proposition en attente (section 88). */
+export async function trancherParAgent(acteur: Acteur, canalId: string, id: string, decision: "valider" | "refuser", maintenant: Date = new Date()): Promise<void> {
+  const { membre, canal, reliee } = await canalDeLEquipe(acteur, canalId, "ecriture");
+  if (!reliee || !(await agentAutonome(canal.marqueId))) throw new ErreurMetier("L'agent ne décide pas seul pour ce client.");
+  await changer(
+    canalId,
+    (e) => {
+      const m = trouverModif(e, id);
+      if (m.statut !== "a_valider" || !m.parAgent) throw new ErreurMetier("Cette modification n'attend pas l'agent.");
+      if (!partSeulSurLaFiche(m.changement)) throw new ErreurMetier("Cette modification attend une personne.");
+      const apres: Modif = { ...m, statut: decision === "valider" ? "validee" : "refusee", decideLe: maintenant.toISOString(), decidePar: AUTO };
+      return { etat: { ...e, modifs: e.modifs.map((x) => (x.id === id ? apres : x)) }, rendu: null };
+    },
+    membre.id,
+  );
+  await audit(decision === "valider" ? "fiche_google.validee" : "fiche_google.refusee", { userId: membre.id, entite: "Canal", entiteId: canalId, metadata: { parAgent: true } });
+}
+
 /** Une modification à faire à la main (ou restée « à vérifier ») est faite : elle entre dans « Ce qui a été fait ». */
 export async function marquerFaiteALaMain(acteur: Acteur, canalId: string, id: string, maintenant: Date = new Date()): Promise<ModifVue> {
   const { membre, canal } = await canalDeLEquipe(acteur, canalId, "ecriture");
@@ -331,12 +362,15 @@ export async function relancerModification(acteur: Acteur, canalId: string, id: 
 // ───────────────────────── Agent ─────────────────────────
 
 /** Les fiches lues récemment que l'agent n'a pas revues depuis un mois, les plus anciennes d'abord. */
-export async function fichesARevoir(acteur: Acteur, limite = 10, maintenant: Date = new Date()) {
+export async function fichesARevoir(acteur: Acteur, limite = 10, maintenant: Date = new Date(), marqueId?: string) {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Réservé à l'équipe.");
-  const canaux = await prisma.canal.findMany({
-    where: { ...ficheReliee, marque: { AND: [whereMarques(acteur, maintenant), { archive: false }] } },
+  const reliees = await prisma.canal.findMany({
+    where: { ...ficheReliee, ...(marqueId ? { marqueId } : {}), marque: { AND: [whereMarques(acteur, maintenant), { archive: false }] } },
     select: { id: true, libelle: true, marqueId: true, marque: { select: { nom: true } } },
   });
+  // Un client suivi par son propre agent ne passe pas deux fois.
+  const suivis = marqueId ? new Set<string>() : await agentsPresents(reliees.map((c) => c.marqueId), maintenant);
+  const canaux = reliees.filter((c) => !suivis.has(c.marqueId));
   const etats = new Map(
     (await prisma.reglage.findMany({ where: { cle: { in: canaux.map((c) => cleProfil(c.id)) } }, select: { cle: true, valeur: true } })).map((r) => [
       r.cle.slice(PREFIXE.length),

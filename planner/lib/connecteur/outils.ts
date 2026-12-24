@@ -27,7 +27,8 @@ import { FORMAT_REPOS, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as FORMATS_
 import { ficheGooglePourAgent, fichesARevoir, proposerModifications } from "@planner/lib/fiches-google/profil";
 import { CHAMPS_A_LA_MAIN } from "@planner/lib/fiches-google/profil-regles";
 import { analyserSite, lirePagePourAgent, proposerAmeliorations, sitePourAgent, sitesAAmeliorer } from "@planner/lib/referencement";
-import { MODIFS_PAR_ENVOI } from "@planner/lib/referencement/regles";
+import { controlerIndexation, mesurerVitesse, missionReferencement, prevenirBing, tenirCarnet, trancherEnAttente } from "@planner/lib/referencement/agent";
+import { CARNET_MAX, MODIFS_PAR_ENVOI } from "@planner/lib/referencement/regles";
 import { contexteTendances, deposerTendances, noterRecette, trierTendances } from "@planner/lib/tendances";
 import { demanderRegards, voirRegard } from "@planner/lib/tendances/regards";
 import { DEPOT_MAX, REGARDS_PAR_JOUR, VUES_MIN } from "@planner/lib/tendances/regles";
@@ -1257,11 +1258,74 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
   );
 
   serveur.registerTool(
+    "mission_referencement",
+    {
+      title: "Mission de référencement d'un client",
+      description:
+        "Point de départ de l'agent de référencement d'UN client : ce qui est à faire aujourd'hui (`aFaire` : améliorer le site tous les 15 jours, contrôler l'indexation et mesurer la vitesse une fois par mois), les fiches Google à revoir (`fichesGoogleARevoir`), les propositions qui attendent (`enAttente`, à reprendre avec trancher_en_attente), et ton `carnet` du passage précédent. Si `sites` est vide, l'équipe n'a pas allumé l'agent : ne fais rien. Tout est à false et vide : rien à faire aujourd'hui. `agentDuClient` : vrai seulement si tu es le robot dédié à ce client (l'agent commun le laisse alors tranquille).",
+      inputSchema: z.object({ marqueId: z.string(), agentDuClient: z.boolean().optional() }),
+      annotations: ECRITURE,
+    },
+    ({ marqueId, agentDuClient }) => executer("mission_referencement", async () => missionReferencement(acteur, marqueId, { agentDuClient })),
+  );
+
+  serveur.registerTool(
+    "trancher_en_attente",
+    {
+      title: "Reprendre les propositions en attente",
+      description:
+        "Seulement chez un client où l'agent est en autonomie. Pour chaque proposition déjà faite et jamais appliquée : `valider` (elle est encore juste, elle part sur le site) ou `refuser` (fausse, dépassée, ou en contradiction avec une autre). Trois au plus à la fois : chaque mise en ligne prend du temps. `canalId` : le site, ou la fiche Google (descriptions et services seulement ; les horaires attendent une personne).",
+      inputSchema: z.object({ canalId: z.string(), decisions: z.array(z.object({ id: z.string(), decision: z.enum(["valider", "refuser"]) })).min(1).max(3) }),
+      annotations: ECRITURE,
+    },
+    ({ canalId, decisions }) => executer("trancher_en_attente", async () => trancherEnAttente(acteur, canalId, decisions)),
+  );
+
+  serveur.registerTool(
+    "controler_indexation",
+    {
+      title: "Contrôler les pages dans Google",
+      description:
+        "Demande à Google (Search Console, « Inspection de l'URL ») l'état de chaque page de la dernière analyse : dans Google, ou absente avec la raison. Ne change rien. Une page volontairement cachée (panier, remerciement, page citée comme cachée) n'est pas une erreur. Google ne permet pas de demander l'indexation d'une page ordinaire par programme : ce qui aide, c'est un lien depuis une page déjà connue, un texte propre à la page et une adresse dans le plan du site.",
+      inputSchema: z.object({ canalId: z.string() }),
+      annotations: ECRITURE,
+    },
+    ({ canalId }) => executer("controler_indexation", async () => controlerIndexation(acteur, canalId)),
+  );
+
+  serveur.registerTool(
+    "mesurer_vitesse",
+    {
+      title: "Mesurer la vitesse (PageSpeed)",
+      description:
+        "Mesure avec Google l'accueil et deux pages importantes, sur mobile et ordinateur (deux minutes environ) : notes sur 100 et ce que Google demande de corriger. Ne change rien. Images, code et réglages ne se corrigent pas avec tes outils : dépose les corrections utiles en `a_la_main` avec proposer_ameliorations_site, précises (quel fichier, quel gain), sans répéter celles déjà déposées.",
+      inputSchema: z.object({ canalId: z.string() }),
+      annotations: ECRITURE,
+    },
+    ({ canalId }) => executer("mesurer_vitesse", async () => mesurerVitesse(acteur, canalId)),
+  );
+
+  serveur.registerTool(
+    "tenir_carnet",
+    {
+      title: "Tenir le carnet de l'agent de référencement",
+      description: `Ton carnet pour ce client, relu au passage suivant et visible par l'équipe. Il remplace l'ancien en entier : garde ce qui sert encore. Quatre parties courtes : l'objectif du client, ce qui a été fait et l'effet mesuré, ce qu'il ne faut pas toucher ni défaire, la suite prévue. ${CARNET_MAX} caractères au plus. Des faits et des chiffres lus, rien d'inventé.`,
+      inputSchema: z.object({ canalId: z.string(), texte: z.string() }),
+      annotations: ECRITURE,
+    },
+    ({ canalId, texte }) =>
+      executer("tenir_carnet", async () => {
+        await tenirCarnet(acteur, canalId, texte);
+        return { enregistre: true };
+      }),
+  );
+
+  serveur.registerTool(
     "analyser_site",
     {
       title: "Analyser le site d'un client",
       description:
-        "Relit les pages publiques du site (une minute environ) et rend : `referencementVoulu` (attentes, mots-clés, zones, pages importantes, à ne pas toucher), les positions Google de chaque mot-clé visé sur 90 jours et sur les 90 jours d'avant, chaque page (titre et description Google, grand titre, nombre de mots, liens reçus, clics), les `constats` et les modifications passées avec l'effet mesuré. Ne change rien sur le site. `relire: false` rend la dernière analyse sans relire le site.",
+        "Relit les pages publiques du site (une minute environ) et rend : `referencementVoulu` (attentes, mots-clés, zones, pages importantes, à ne pas toucher), les positions Google de chaque mot-clé visé sur 90 jours et sur les 90 jours d'avant, chaque page (titre et description Google, grand titre, nombre de mots, liens reçus, clics), les `constats` les `opportunites` (vraies recherches où Google montre déjà le site et qu'aucun mot-clé visé ne couvre : des intentions à capter), l'état d'indexation, la vitesse et les modifications passées avec l'effet mesuré. Ne change rien sur le site. `relire: false` rend la dernière analyse sans relire le site.",
       inputSchema: z.object({ canalId: z.string(), relire: z.boolean().optional() }),
       annotations: ECRITURE,
     },
@@ -1310,14 +1374,17 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
       annotations: ECRITURE,
     },
     ({ canalId, ameliorations }) =>
-      executer("proposer_ameliorations_site", async () =>
-        proposerAmeliorations(
+      executer("proposer_ameliorations_site", async () => {
+        const rendu = await proposerAmeliorations(
           acteur,
           canalId,
           ameliorations.map(({ motCle, pourquoi, ...c }) => ({ motCle, pourquoi, changement: { ...c, adresse: c.adresse ?? null } })),
           { parAgent: true },
-        ),
-      ),
+        );
+        const enLigne = rendu.proposees.filter((m) => m.statut === "appliquee" || m.statut === "a_verifier").map((m) => m.changement.adresse);
+        const premiere = enLigne.find((a) => a !== null);
+        return { ...rendu, signaleesABing: premiere ? await prevenirBing({ adresse: premiere }, enLigne) : 0 };
+      }),
   );
 
   serveur.registerTool(

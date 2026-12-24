@@ -1,7 +1,7 @@
 /**
  * Appels au service officiel de Bing Webmaster Tools (contrat, section 28).
  *
- * Lecture seule, par une clé API (générée dans Bing Webmaster Tools → Réglages →
+ * Lecture, et envoi des adresses changées (section 88), par une clé API (générée dans Bing Webmaster Tools → Réglages →
  * Accès API). Une seule clé donne accès à tous les sites vérifiés du compte Bing.
  * Fichier sans accès à la base.
  *
@@ -60,12 +60,15 @@ function messageDe(json: unknown): string | null {
  * Appelle une méthode du service et rend le contenu du nœud `d`. La clé n'est
  * jamais mise dans le message d'une erreur.
  */
-async function appeler(cle: string, methode: string, params: Record<string, string>, requeteur: Requeteur): Promise<unknown> {
+async function appeler(cle: string, methode: string, params: Record<string, string>, requeteur: Requeteur, corps?: unknown): Promise<unknown> {
   const query = new URLSearchParams({ apikey: cle, ...params });
   const adresse = `${BASE}/${methode}?${query.toString()}`;
   let reponse: Response;
   try {
-    reponse = await requeteur(adresse, { method: "GET", signal: AbortSignal.timeout(DELAI_MS) });
+    reponse = await requeteur(adresse, {
+      ...(corps === undefined ? { method: "GET" } : { method: "POST", headers: { "content-type": "application/json; charset=utf-8" }, body: JSON.stringify(corps) }),
+      signal: AbortSignal.timeout(DELAI_MS),
+    });
   } catch {
     throw new ErreurBing("PASSAGER", "Bing ne répond pas pour l'instant.");
   }
@@ -127,6 +130,11 @@ export async function sitesVerifies(cle: string, requeteur: Requeteur = fetch): 
     sites.push({ url: Url, verifie: IsVerified !== false });
   }
   return sites;
+}
+
+/** Prévient Bing que des pages ont changé. `siteUrl` : l'adresse exacte vérifiée chez Bing. */
+export async function envoyerAdresses(cle: string, siteUrl: string, adresses: readonly string[], requeteur: Requeteur = fetch): Promise<void> {
+  if (adresses.length) await appeler(cle, "SubmitUrlbatch", {}, requeteur, { siteUrl, urlList: adresses.slice(0, 50) });
 }
 
 // ───────────────────────── Chiffres par jour ─────────────────────────

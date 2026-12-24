@@ -23,6 +23,8 @@ import {
   classement,
   ErreurRecherche,
   type FiltrePage,
+  inspecterPage,
+  type InspectionPage,
   requetesParPage,
   type JourRecherche,
   type LigneClassement,
@@ -373,6 +375,11 @@ export interface RechercheDuSite {
   totaux: TotauxRecherche;
   pages: LigneClassement[];
   requetes: LigneRequetePage[];
+}
+
+/** L'état d'une page chez Google, pour un site relié (contrat, section 88). L'appelant a vérifié l'accès. */
+export async function inspecterPageDuSite(canalId: string, adresse: string, requeteur: Requeteur = fetch): Promise<InspectionPage> {
+  return lireChezGoogle(canalId, `inspection|${adresse}`, (jeton, propriete) => inspecterPage(jeton, propriete, adresse, requeteur), requeteur);
 }
 
 /**

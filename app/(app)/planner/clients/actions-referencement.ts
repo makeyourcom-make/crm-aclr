@@ -7,7 +7,9 @@ import { z } from "zod";
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
 import type { Acteur } from "@planner/lib/permissions";
 import { analyserSite, annulerAmelioration, deciderAmelioration, marquerAmeliorationFaite, reglerReferencement } from "@planner/lib/referencement";
+import { controlerIndexation, mesurerVitesse } from "@planner/lib/referencement/agent";
 import type { StatutAmelioration } from "@planner/lib/referencement/regles";
+import { rangerClePageSpeed } from "@planner/lib/referencement/vitesse";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
 
 const Id = z.string().trim().min(1).max(80);
@@ -43,6 +45,33 @@ export async function analyserLeSite(saisie: { marqueId: string; canalId: string
   const lu = Base.safeParse(saisie);
   if (!lu.success) return ILLISIBLE;
   return agir(lu.data.marqueId, async (acteur) => ({ pages: (await analyserSite(acteur, lu.data.canalId)).pages.length }));
+}
+
+export async function controlerPagesDansGoogle(saisie: { marqueId: string; canalId: string }): Promise<ResultatAction<{ controlees: number; dansGoogle: number; message: string | null }>> {
+  const lu = Base.safeParse(saisie);
+  if (!lu.success) return ILLISIBLE;
+  return agir(lu.data.marqueId, async (acteur) => {
+    const r = await controlerIndexation(acteur, lu.data.canalId);
+    return { controlees: r.controlees, dansGoogle: r.dansGoogle, message: r.message };
+  });
+}
+
+export async function mesurerLaVitesse(saisie: { marqueId: string; canalId: string }): Promise<ResultatAction<object>> {
+  const lu = Base.safeParse(saisie);
+  if (!lu.success) return ILLISIBLE;
+  return agir(lu.data.marqueId, async (acteur) => {
+    await mesurerVitesse(acteur, lu.data.canalId);
+    return {};
+  });
+}
+
+export async function donnerClePageSpeed(saisie: { marqueId: string; cle: string }): Promise<ResultatAction<object>> {
+  const lu = z.object({ marqueId: Id, cle: z.string().trim().min(1).max(200) }).safeParse(saisie);
+  if (!lu.success) return ILLISIBLE;
+  return agir(lu.data.marqueId, async (acteur) => {
+    await rangerClePageSpeed(acteur, lu.data.cle);
+    return {};
+  });
 }
 
 export async function deciderAmeliorationSite(saisie: SaisieModif & { decision: "valider" | "refuser"; correction?: unknown }): Promise<ResultatAction<{ statut: StatutAmelioration; message: string | null }>> {

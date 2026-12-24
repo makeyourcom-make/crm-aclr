@@ -5,19 +5,19 @@
  * où en sont les mots-clés visés dans Google, ce qui freine le site, les
  * améliorations proposées et leur effet.
  */
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Copy, Loader2, Pencil, RefreshCw, RotateCcw, TrendingUp, X } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, Copy, Gauge, Loader2, Pencil, RefreshCw, RotateCcw, Search, TrendingUp, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 
-import { analyserLeSite, deciderAmeliorationSite, marquerFaiteSite, reglerTravailMensuel, remettreAncienTexte } from "@/app/(app)/planner/clients/actions-referencement";
+import { analyserLeSite, controlerPagesDansGoogle, deciderAmeliorationSite, donnerClePageSpeed, marquerFaiteSite, mesurerLaVitesse, reglerTravailMensuel, remettreAncienTexte } from "@/app/(app)/planner/clients/actions-referencement";
 import { CarteSection } from "@planner/components/commun/carte-section";
-import { CLASSE_AIDE, CLASSE_LIBELLE, CLASSE_LISTE_PETITE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
+import { CLASSE_AIDE, CLASSE_CHAMP, CLASSE_LIBELLE, CLASSE_LISTE_PETITE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
 import { Button } from "@planner/components/ui/button";
 import { Switch } from "@planner/components/ui/switch";
 import { formatDateHeure, formatNombre } from "@planner/lib/format";
 import type { ModifVue, ReferencementVue } from "@planner/lib/referencement";
-import { DESCRIPTION_MAX, LIBELLE_STATUT, REGLAGE_YOAST, TITRE_MAX, type Amelioration, type MotSuivi, type StatutAmelioration } from "@planner/lib/referencement/regles";
+import { DESCRIPTION_MAX, LIBELLE_INDEXATION, LIBELLE_STATUT, REGLAGE_YOAST, TITRE_MAX, type Amelioration, type MotSuivi, type StatutAmelioration } from "@planner/lib/referencement/regles";
 import { cn } from "@planner/lib/utils";
 
 const COULEUR_STATUT: Record<StatutAmelioration, string> = {
@@ -97,17 +97,17 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
             id={`${id}-actif`}
             checked={s.actif}
             disabled={enCours || (!s.actif && s.motsCles === 0)}
-            onCheckedChange={(actif) => regler({ actif, mode: s.mode }, actif ? "Allumé : le site est repris tous les 15 jours." : "Arrêté : le site n'est plus repris.")}
+            onCheckedChange={(actif) => regler({ actif, mode: actif ? "auto" : s.mode }, actif ? "Agent allumé : il travaille seul sur ce client." : "Agent arrêté : plus rien ne change sur le site.")}
           />
           <label htmlFor={`${id}-actif`} className="min-w-0 text-sm">
-            <span className="block font-bold text-foreground">Travail sur ce site, tous les 15 jours</span>
+            <span className="block font-bold text-foreground">Agent de référencement de ce client</span>
             <span className="block text-xs text-muted-foreground">
               {s.motsCles === 0
                 ? "Remplis d'abord les mots-clés visés, juste au-dessus."
                 : !s.actif
-                  ? "Éteint : personne ne reprend ce site."
+                  ? "Éteint. Allume-le quand les connexions et les informations du client sont complètes : il travaille alors seul."
                   : s.revueLe
-                    ? `Dernier passage le ${formatDateHeure(s.revueLe)}, repris tous les 15 jours.`
+                    ? `Dernier passage le ${formatDateHeure(s.revueLe)}. Site tous les 15 jours ; fiche Google et contrôles une fois par mois.`
                     : "Allumé : premier passage au prochain tour de l'agent."}
             </span>
           </label>
@@ -153,6 +153,9 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
       )}
       {a && a.mots.length > 0 && <MotsCles mots={a.mots} />}
 
+      <DansGoogle marqueId={marqueId} site={s} />
+      <VitesseSite marqueId={marqueId} site={s} />
+
       <Liste titre="Proposées, à valider" modifs={aValider} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
       <Liste titre="Validées, pas encore sur le site" modifs={enSuspens} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
 
@@ -167,6 +170,12 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
               </li>
             ))}
           </ul>
+        </details>
+      )}
+      {s.carnet && (
+        <details className="rounded-[12px] border border-border px-3.5 py-3">
+          <summary className="cursor-pointer text-[13px] font-extrabold text-foreground">{`Le carnet de l'agent (${formatDateHeure(s.carnet.le)})`}</summary>
+          <p className="mt-2 text-sm leading-relaxed break-words whitespace-pre-line text-foreground">{s.carnet.texte}</p>
         </details>
       )}
       {suivies.length > 0 && (
@@ -234,6 +243,144 @@ function MotsCles({ mots }: { mots: MotSuivi[] }) {
       )}
       <p className={CLASSE_AIDE}>Position 1 à 10 : première page de Google.</p>
     </div>
+  );
+}
+
+function DansGoogle({ marqueId, site: s }: { marqueId: string; site: ReferencementVue }) {
+  const { enCours, agir } = useAgir();
+  if (!s.analyse || !s.statistiques) return null;
+  const absentes = s.indexation?.pages.filter((p) => p.etat !== "indexee") ?? [];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={enCours}
+          onClick={() => agir(() => controlerPagesDansGoogle({ marqueId, canalId: s.canalId }), (r) => void (r.ok && (r.message ? toast.warning(r.message) : toast.success(`${r.dansGoogle} pages sur ${r.controlees} sont dans Google.`))))}
+        >
+          {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Search aria-hidden="true" />}
+          {enCours ? "Google vérifie les pages…" : "Contrôler les pages dans Google"}
+        </Button>
+        <p className="text-[13px] text-muted-foreground">
+          {s.indexation ? `${s.indexation.pages.length - absentes.length} pages sur ${s.indexation.pages.length} dans Google, le ${formatDateHeure(s.indexation.le)}.` : "Pas encore contrôlées."}
+        </p>
+      </div>
+      {absentes.length > 0 && (
+        <details className="rounded-[12px] border border-border px-3.5 py-3">
+          <summary className="cursor-pointer text-[13px] font-extrabold text-foreground">{`Pages absentes de Google (${absentes.length})`}</summary>
+          <ul className="mt-2 flex flex-col divide-y divide-border">
+            {absentes.map((p) => (
+              <li key={p.adresse} className="py-2 text-sm">
+                <p className="font-bold break-words text-foreground">{chemin(p.adresse)}</p>
+                <p className="text-xs break-words text-muted-foreground">
+                  {LIBELLE_INDEXATION[p.etat]}
+                  {p.canonique && ` : ${chemin(p.canonique)}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+const couleurNote = (n: number | null) => (n === null ? "text-muted-foreground" : n >= 90 ? "text-win-700" : n >= 50 ? "text-gold-700" : "text-alert-700");
+const NOTES = [
+  ["performance", "Vitesse"],
+  ["accessibilite", "Accessibilité"],
+  ["pratiques", "Bonnes pratiques"],
+  ["seo", "SEO"],
+] as const;
+
+function VitesseSite({ marqueId, site: s }: { marqueId: string; site: ReferencementVue }) {
+  const { enCours, agir } = useAgir();
+  if (!s.analyse) return null;
+  if (s.clePageSpeed !== "prete") return s.clePageSpeed === "a_donner" ? <ClePageSpeed marqueId={marqueId} /> : null;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => agir(() => mesurerLaVitesse({ marqueId, canalId: s.canalId }), "Vitesse mesurée.")}>
+          {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Gauge aria-hidden="true" />}
+          {enCours ? "Google mesure le site…" : "Mesurer la vitesse"}
+        </Button>
+        <p className="text-[13px] text-muted-foreground">{enCours ? "Deux minutes environ." : s.vitesse ? `PageSpeed du ${formatDateHeure(s.vitesse.le)}.` : "Pas encore mesurée."}</p>
+      </div>
+      {s.vitesse && (
+        <ul className="flex flex-col divide-y divide-border rounded-[12px] border border-border px-3.5">
+          {s.vitesse.mesures.map((m) => (
+            <li key={`${m.adresse}|${m.appareil}`} className="py-2.5 text-sm">
+              <p className="break-words text-foreground">
+                <strong>{chemin(m.adresse)}</strong>
+                {m.appareil === "mobile" ? " sur mobile" : " sur ordinateur"}
+              </p>
+              {m.erreur ? (
+                <p className="text-xs text-alert-700">{m.erreur}</p>
+              ) : (
+                <p className="flex flex-wrap gap-x-3 text-[13px] text-muted-foreground tabular-nums">
+                  {NOTES.map(([cle, nom]) => (
+                    <span key={cle}>
+                      {`${nom} `}
+                      <strong className={couleurNote(m[cle])}>{m[cle] ?? "?"}</strong>
+                    </span>
+                  ))}
+                </p>
+              )}
+              {m.aCorriger.length > 0 && (
+                <details className="mt-1 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer font-bold">{`Ce que Google demande de corriger (${m.aCorriger.length})`}</summary>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {m.aCorriger.map((c) => (
+                      <li key={c.code}>
+                        {c.titre}
+                        {c.gain && ` (${c.gain})`}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Une seule fois pour toute l'agence. */
+function ClePageSpeed({ marqueId }: { marqueId: string }) {
+  const { enCours, agir } = useAgir();
+  const id = useId();
+  const [cle, setCle] = useState("");
+  return (
+    <details className="rounded-[12px] bg-gold-50 px-3.5 py-3 text-[13px] leading-relaxed text-gold-700">
+      <summary className="cursor-pointer font-bold">Une clé gratuite de Google reste à donner, une fois pour tous les sites : la vitesse (PageSpeed)</summary>
+      <ol className="mt-2 list-decimal space-y-1 pl-5">
+        <li>
+          Ouvre{" "}
+          <a className="font-bold underline" href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noopener noreferrer">
+            la page de Google
+          </a>{" "}
+          et clique sur « Get a Key ».
+        </li>
+        <li>Choisis le projet Google du CRM, valide, puis copie la clé affichée.</li>
+        <li>Colle-la ici. Elle est essayée, puis gardée chiffrée.</li>
+      </ol>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">
+          <label htmlFor={id} className={CLASSE_LIBELLE}>
+            Clé PageSpeed
+          </label>
+          <input id={id} type="password" autoComplete="off" className={CLASSE_CHAMP} value={cle} onChange={(e) => setCle(e.target.value)} />
+        </div>
+        <Button type="button" size="sm" disabled={enCours || !cle.trim()} onClick={() => agir(() => donnerClePageSpeed({ marqueId, cle }), "Clé acceptée : la vitesse peut être mesurée.", () => setCle(""))}>
+          {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
+          {enCours ? "Essai chez Google…" : "Enregistrer la clé"}
+        </Button>
+      </div>
+    </details>
   );
 }
 

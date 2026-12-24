@@ -27,6 +27,11 @@ export const PAGES_MAX = 60;
 export const PASSAGE_JOURS = 13;
 /** Le même titre, la même phrase : pas retouchés par l'agent avant ce délai, le temps que Google les lise. */
 export const REPRISE_JOURS = 28;
+/** Contrôles complets de l'agent (indexation, vitesse, fiche Google) : une fois par mois. 27 : le robot passe à jour fixe. */
+export const MENSUEL_JOURS = 27;
+/** Sans nouvelle de l'agent propre au client depuis ce délai, l'agent commun reprend ses sites. */
+export const AGENT_ABSENT_JOURS = 10;
+export const CARNET_MAX = 5000;
 /** Période des positions Google : assez longue pour un petit site. */
 export const PERIODE_JOURS = 90;
 
@@ -170,6 +175,36 @@ const SchemaPageSuivie = z.object({
 });
 export type PageSuivie = z.infer<typeof SchemaPageSuivie>;
 
+// ───────────────────────── Recherches à capter ─────────────────────────
+
+const SchemaOpportunite = z.object({ recherche: z.string(), impressions: z.number(), clics: z.number(), position: z.number().nullable(), page: z.string().nullable() });
+export type Opportunite = z.infer<typeof SchemaOpportunite>;
+
+/**
+ * Les vraies recherches où Google montre déjà le site et qu'aucun mot-clé visé
+ * ne couvre : de quoi trouver une intention à capter. Le nom du client n'en est
+ * pas une.
+ */
+export function recherchesACapter(lignes: readonly LigneRecherche[], vises: readonly string[], marque: string): Opportunite[] {
+  const nom = racines(marque).filter((m) => m.length > 2 && !["sarl", "gmbh"].includes(m));
+  const colle = nom.join("");
+  const groupes = new Map<string, { recherche: string; lignes: LigneRecherche[] }>();
+  for (const l of lignes) {
+    const mots = racines(l.requete);
+    if (mots.length === 0 || vises.some((v) => correspond(v, l.requete))) continue;
+    if (nom.length && (nom.every((m) => mots.includes(m)) || mots.join("").includes(colle))) continue;
+    const cle = [...mots].sort().join(" ");
+    const g = groupes.get(cle) ?? { recherche: l.requete, lignes: [] };
+    g.lignes.push(l);
+    groupes.set(cle, g);
+  }
+  return [...groupes.values()]
+    .map((g) => ({ recherche: g.recherche, ...additionner(g.lignes), page: [...g.lignes].sort((a, b) => b.impressions - a.impressions)[0]?.page ?? null }))
+    .filter((o) => o.impressions >= 5)
+    .sort((a, b) => b.impressions - a.impressions)
+    .slice(0, 40);
+}
+
 const SchemaConstat = z.object({ gravite: z.enum(["important", "utile"]), texte: z.string(), pages: z.array(z.string()) });
 export type Constat = z.infer<typeof SchemaConstat>;
 
@@ -310,12 +345,57 @@ const SchemaAnalyse = z.object({
   /** Pourquoi les chiffres Google manquent, en clair. */
   erreurRecherche: z.string().nullable(),
   constats: z.array(SchemaConstat),
+  /** Vraies recherches que les mots-clés visés ne couvrent pas. */
+  opportunites: z.array(SchemaOpportunite).default([]),
   /** Titres et descriptions Google ouverts à la clé, par sorte de contenu ; null : pas un WordPress avec Yoast. */
   champs: z.object({ pages: z.boolean(), posts: z.boolean(), product: z.boolean().nullable() }).nullable(),
 });
 export type Analyse = z.infer<typeof SchemaAnalyse>;
 
 const SchemaMois = z.object({ mois: z.string(), totaux: SchemaTotaux.nullable(), mots: z.array(z.object({ mot: z.string(), position: z.number().nullable(), impressions: z.number(), clics: z.number() })) });
+
+// ───────────────────────── Indexation et vitesse ─────────────────────────
+
+export const ETATS_INDEXATION = ["indexee", "cachee", "bloquee", "introuvable", "doublon", "non_indexee", "inconnue"] as const;
+export type EtatIndexation = (typeof ETATS_INDEXATION)[number];
+export const LIBELLE_INDEXATION: Record<EtatIndexation, string> = {
+  indexee: "Dans Google",
+  cachee: "Cachée à Google par le site (noindex)",
+  bloquee: "Lecture interdite à Google (robots.txt ou accès)",
+  introuvable: "Google n'a pas pu ouvrir la page",
+  doublon: "Google préfère une autre adresse",
+  non_indexee: "Lue par Google, pas gardée",
+  inconnue: "Pas encore lue par Google",
+};
+const SchemaPageIndexee = z.object({
+  adresse: z.string(),
+  etat: z.enum(ETATS_INDEXATION),
+  /** La raison donnée par Google, dans ses mots. */
+  raison: z.string().nullable(),
+  exploreLe: date,
+  canonique: z.string().nullable(),
+  /** Google connaît la page par le plan du site. */
+  dansPlan: z.boolean(),
+});
+export type PageIndexee = z.infer<typeof SchemaPageIndexee>;
+const SchemaIndexation = z.object({ le: z.string(), pages: z.array(SchemaPageIndexee) });
+export type Indexation = z.infer<typeof SchemaIndexation>;
+
+const note = z.number().nullable();
+const SchemaMesureVitesse = z.object({
+  adresse: z.string(),
+  appareil: z.enum(["mobile", "ordinateur"]),
+  performance: note,
+  accessibilite: note,
+  pratiques: note,
+  seo: note,
+  /** Ce que Google indique de corriger. */
+  aCorriger: z.array(z.object({ code: z.string(), titre: z.string(), gain: z.string().nullable(), elements: z.array(z.string()) })),
+  erreur: z.string().nullable(),
+});
+export type MesureVitesse = z.infer<typeof SchemaMesureVitesse>;
+const SchemaVitesse = z.object({ le: z.string(), mesures: z.array(SchemaMesureVitesse) });
+export type Vitesse = z.infer<typeof SchemaVitesse>;
 
 export const SchemaEtatReferencement = z.object({
   /** Travail régulier allumé par une personne. */
@@ -327,9 +407,17 @@ export const SchemaEtatReferencement = z.object({
   revueLe: date,
   historique: z.array(SchemaMois).max(36),
   modifs: z.array(SchemaModifSite),
+  /** Dernier signe de l'agent propre à ce client. */
+  agentLe: date.default(null),
+  /** Carnet de l'agent : son objectif, ce qu'il a appris, la suite. D'un passage à l'autre, il repart de là. */
+  carnet: z.object({ texte: z.string().max(CARNET_MAX), le: z.string() }).nullable().default(null),
+  indexation: SchemaIndexation.nullable().default(null),
+  vitesse: SchemaVitesse.nullable().default(null),
+  /** Notes de l'accueil, mois après mois. */
+  vitesses: z.array(z.object({ mois: z.string(), mobile: note, ordinateur: note })).max(36).default([]),
 });
 export type EtatReferencement = z.infer<typeof SchemaEtatReferencement>;
-export const REFERENCEMENT_ETEINT: EtatReferencement = { actif: false, mode: "validation", analyse: null, revueLe: null, historique: [], modifs: [] };
+export const REFERENCEMENT_ETEINT: EtatReferencement = { actif: false, mode: "validation", analyse: null, revueLe: null, historique: [], modifs: [], agentLe: null, carnet: null, indexation: null, vitesse: null, vitesses: [] };
 
 export const enAttente = (m: ModifSite) => ["a_valider", "validee", "a_verifier"].includes(m.statut);
 
@@ -340,6 +428,17 @@ export function memeAmelioration(a: Amelioration, b: Amelioration): boolean {
   if (a.type === "texte" && b.type === "texte") return a.avant === b.avant;
   if (a.type === "lien_interne" && b.type === "lien_interne") return memeAdresse(a.vers) === memeAdresse(b.vers);
   return true;
+}
+
+/**
+ * Deux changements au même endroit de la page. Une phrase déjà changée se
+ * reconnaît à ce qu'elle est devenue.
+ */
+export function memeEndroit(nouvelle: Amelioration, faite: Amelioration): boolean {
+  if (memeAmelioration(nouvelle, faite)) return true;
+  if (nouvelle.type !== "texte" || faite.type !== "texte" || memeAdresse(nouvelle.adresse) !== memeAdresse(faite.adresse)) return false;
+  const [a, b] = [serrer(nouvelle.avant).toLowerCase(), serrer(faite.apres).toLowerCase()];
+  return a.includes(b) || b.includes(a);
 }
 
 const chiffresDe = (t: string) => (t.match(/\d+(?:[.,]\d+)*/g) ?? []).sort().join(" ");

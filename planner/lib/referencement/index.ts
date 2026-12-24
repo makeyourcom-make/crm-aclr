@@ -24,7 +24,7 @@ import { noterActionAuto } from "@planner/lib/fait";
 import { hebergementsDesSites } from "@planner/lib/hebergement";
 import { ErreurNetlify, type AccesNetlify } from "@planner/lib/netlify/api";
 import { accesNetlify, cleAgencePrete, etatNetlify, noterClePerdue } from "@planner/lib/netlify/connexion";
-import { estEquipe, exigerAccesMarque, whereMarques, type Acteur, type ActeurUtilisateur } from "@planner/lib/permissions";
+import { estAdmin, estEquipe, exigerAccesMarque, whereMarques, type Acteur, type ActeurUtilisateur } from "@planner/lib/permissions";
 import { lirePlanSite } from "@planner/lib/plan-site";
 import { REFERENCEMENT_VIDE, type Referencement } from "@planner/lib/plan-site/regles";
 import { etatRecherche } from "@planner/lib/recherche/connexion";
@@ -38,6 +38,7 @@ import {
   enAttente,
   LIBELLE_AMELIORATION,
   memeAmelioration,
+  memeEndroit,
   memesChiffres,
   MODIFS_MAX,
   MODIFS_PAR_ENVOI,
@@ -49,11 +50,13 @@ import {
   PASSAGE_JOURS,
   PERIODE_JOURS,
   phraseFaite,
+  recherchesACapter,
   REFERENCEMENT_ETEINT,
   REPRISE_JOURS,
   SchemaAmelioration,
   SchemaEtatReferencement,
   suivreMots,
+  AGENT_ABSENT_JOURS,
   type Amelioration,
   type Analyse,
   type EtatReferencement,
@@ -63,6 +66,7 @@ import {
 } from "@planner/lib/referencement/regles";
 import { lirePublique, pagesDuPlan, parGroupes, type LireAdresse } from "@planner/lib/referencement/site";
 import { appliquerSurWordpress, champsOuverts, remettreSurWordpress } from "@planner/lib/referencement/wordpress";
+import { clePageSpeedPrete } from "@planner/lib/referencement/vitesse";
 import { lireConfigSite } from "@planner/lib/site/config";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 import { periodeChoisie, periodeComparee, type Periode } from "@planner/lib/statistiques/criteres";
@@ -105,11 +109,11 @@ function lireValeur(valeur: string | null | undefined): EtatReferencement {
   throw new ErreurMetier("Le suivi du référencement de ce site n'est pas lisible : préviens l'administrateur.");
 }
 
-async function lireEtat(canalId: string): Promise<EtatReferencement> {
+export async function lireEtat(canalId: string): Promise<EtatReferencement> {
   return lireValeur((await prisma.reglage.findUnique({ where: { cle: cleReferencement(canalId) }, select: { valeur: true } }))?.valeur);
 }
 
-async function changer<T>(canalId: string, suite: (avant: EtatReferencement) => { etat: EtatReferencement; rendu: T }, majParId: string | null = null): Promise<T> {
+export async function changer<T>(canalId: string, suite: (avant: EtatReferencement) => { etat: EtatReferencement; rendu: T }, majParId: string | null = null): Promise<T> {
   const cle = cleReferencement(canalId);
   return prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cle}))`;
@@ -125,7 +129,7 @@ async function changer<T>(canalId: string, suite: (avant: EtatReferencement) => 
   });
 }
 
-interface Site {
+export interface Site {
   membre: ActeurUtilisateur;
   id: string;
   marqueId: string;
@@ -139,7 +143,7 @@ interface Site {
 
 const SELECTION = { id: true, marqueId: true, reseau: true, libelle: true, urlPublique: true, actif: true, configChiffree: true, marque: { select: { nom: true, archive: true } } } as const;
 
-async function siteDe(acteur: Acteur, canalId: string, niveau: "lecture" | "ecriture"): Promise<Site> {
+export async function siteDe(acteur: Acteur, canalId: string, niveau: "lecture" | "ecriture"): Promise<Site> {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Le référencement du site est réservé à l'équipe.");
   const canal = await prisma.canal.findUnique({ where: { id: canalId }, select: SELECTION });
   if (!canal || canal.reseau !== "SITE_WEB") throw new ErreurAcces("introuvable", "Ce site est introuvable.");
@@ -164,9 +168,9 @@ function accesDe(configChiffree: string | null): AccesWordpress | null {
   return w && !w.aRefaire ? { origine: w.origine, utilisateur: w.utilisateur, cle: w.cle } : null;
 }
 
-const estRelie = (s: Pick<Site, "acces" | "netlify">) => s.acces !== null || s.netlify !== null;
+export const estRelie = (s: Pick<Site, "acces" | "netlify">) => s.acces !== null || s.netlify !== null;
 
-const voulu = async (acteur: Acteur, marqueId: string): Promise<Referencement> => (await lirePlanSite(acteur, marqueId))?.referencement ?? REFERENCEMENT_VIDE;
+export const voulu = async (acteur: Acteur, marqueId: string): Promise<Referencement> => (await lirePlanSite(acteur, marqueId))?.referencement ?? REFERENCEMENT_VIDE;
 
 // ───────────────────────── Écran ─────────────────────────
 
@@ -193,9 +197,15 @@ export interface ReferencementVue {
   analyse: Analyse | null;
   historique: EtatReferencement["historique"];
   modifs: ModifVue[];
+  agentLe: string | null;
+  carnet: EtatReferencement["carnet"];
+  indexation: EtatReferencement["indexation"];
+  vitesse: EtatReferencement["vitesse"];
+  /** Clé PageSpeed de l'agence : donnée, à donner par cette personne, ou par un administrateur. */
+  clePageSpeed: "prete" | "a_donner" | "attendue";
 }
 
-function vueModif(m: ModifSite, e: EtatReferencement): ModifVue {
+export function vueModif(m: ModifSite, e: EtatReferencement): ModifVue {
   const suivi = m.motCle && e.analyse && m.appliqueLe && e.analyse.le > m.appliqueLe ? e.analyse.mots.find((x) => x.mot === m.motCle) : null;
   return { ...m, libelle: LIBELLE_AMELIORATION[m.changement.type], page: nomDeLaPage(m.changement.adresse, e.analyse?.pages), maintenant: suivi?.position ?? null };
 }
@@ -213,6 +223,7 @@ export async function referencementDuClient(acteur: Acteur, marqueId: string): P
   const canaux = await prisma.canal.findMany({ where: { marqueId, reseau: "SITE_WEB", actif: true }, select: SELECTION, orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] });
   if (canaux.length === 0) return [];
   const mots = motsClesVises((await voulu(acteur, marqueId)).motsCles).length;
+  const clePageSpeed = (await clePageSpeedPrete()) ? "prete" : estAdmin(acteur) ? "a_donner" : "attendue";
   return Promise.all(
     canaux.map(async (c) => {
       const e = await lireEtat(c.id);
@@ -229,6 +240,11 @@ export async function referencementDuClient(acteur: Acteur, marqueId: string): P
         analyse: e.analyse,
         historique: e.historique,
         modifs: [...e.modifs].reverse().slice(0, 80).map((m) => vueModif(m, e)),
+        agentLe: e.agentLe,
+        carnet: e.carnet,
+        indexation: e.indexation,
+        vitesse: e.vitesse,
+        clePageSpeed,
       };
     }),
   );
@@ -351,7 +367,7 @@ export async function analyserSite(acteur: Acteur, canalId: string, maintenant: 
       if (erreur instanceof ErreurWordpress && erreur.acces) await noterAccesPerdu(site.id);
     }
   }
-  const analyse: Analyse = { le: maintenant.toISOString(), pages, mots, totaux: totaux(recherche.actuel), avant: totaux(recherche.avant), erreurRecherche: recherche.erreur, constats: constater(pages, mots), champs };
+  const analyse: Analyse = { le: maintenant.toISOString(), pages, mots, totaux: totaux(recherche.actuel), avant: totaux(recherche.avant), erreurRecherche: recherche.erreur, constats: constater(pages, mots), champs, opportunites: recherche.actuel ? recherchesACapter(recherche.actuel.requetes, motsClesVises(ref.motsCles), site.marque) : [] };
 
   await changer(
     canalId,
@@ -390,7 +406,7 @@ function valider<T>(schema: z.ZodType<T>, saisie: unknown): T {
 }
 
 /** La page visée, connue de la dernière analyse et ouverte aux modifications. */
-function pageVisee(adresse: string, e: EtatReferencement, ref: Referencement): PageSuivie {
+export function pageVisee(adresse: string, e: EtatReferencement, ref: Referencement): PageSuivie {
   if (!e.analyse) throw new ErreurMetier("Analyse d'abord le site.");
   const page = e.analyse.pages.find((p) => memeAdresse(p.adresse) === memeAdresse(adresse));
   if (!page || page.statut !== 200 || page.renvoi) throw new ErreurMetier("Cette page n'est pas dans la dernière analyse du site.");
@@ -399,7 +415,7 @@ function pageVisee(adresse: string, e: EtatReferencement, ref: Referencement): P
   return page;
 }
 
-async function controler(c: Amelioration, e: EtatReferencement, ref: Referencement, parAgent: boolean, maintenant: Date, lire: LireAdresse): Promise<string | null> {
+export async function controler(c: Amelioration, e: EtatReferencement, ref: Referencement, parAgent: boolean, maintenant: Date, lire: LireAdresse): Promise<string | null> {
   if (e.modifs.some((m) => enAttente(m) && memeAmelioration(m.changement, c))) throw new ErreurMetier("La même modification attend déjà.");
   if (c.type === "a_la_main") {
     if (parAgent && e.modifs.some((m) => m.statut === "refusee" && memeAmelioration(m.changement, c))) throw new ErreurMetier("Déjà refusé par l'équipe.");
@@ -409,10 +425,18 @@ async function controler(c: Amelioration, e: EtatReferencement, ref: Referenceme
   if (parAgent) {
     const texteDe = (x: Amelioration) => (x.type === "titre_google" || x.type === "description_google" ? comparable(x.texte) : x.type === "texte" ? comparable(x.apres) : "");
     for (const m of e.modifs) {
-      if (!memeAmelioration(m.changement, c)) continue;
+      if (!memeEndroit(c, m.changement)) continue;
       if (m.statut === "refusee" && texteDe(m.changement) === texteDe(c)) throw new ErreurMetier("Déjà refusé par l'équipe : propose autre chose, ou rien.");
       if (["appliquee", "faite_main"].includes(m.statut) && m.appliqueLe && maintenant.getTime() - Date.parse(m.appliqueLe) < REPRISE_JOURS * JOUR) {
         throw new ErreurMetier("Changé il y a moins d'un mois : laisse à Google le temps de le lire avant d'y revenir.");
+      }
+      // Jamais une modification qui en défait une autre (règle d'Arthur, 24.12.2026).
+      if (["appliquee", "faite_main"].includes(m.statut)) {
+        const ancien = m.changement.type === "texte" ? m.changement.avant : m.actuel;
+        if (ancien && texteDe(c) === comparable(ancien)) throw new ErreurMetier("C'est l'ancien texte, déjà remplacé : une modification ne défait pas la précédente.");
+        const position = vueModif(m, e).maintenant;
+        const depart = m.mesure?.position ?? null;
+        if (position !== null && (depart === null || position <= depart - 1)) throw new ErreurMetier("Ce changement a fait gagner des places dans Google : n'y touche pas, travaille à un autre endroit.");
       }
     }
   }
@@ -439,7 +463,7 @@ async function controler(c: Amelioration, e: EtatReferencement, ref: Referenceme
 }
 
 /** L'agent peut-il faire partir ce changement seul ? Réglage de l'équipe, connexion testée, champ ouvert. */
-function partSeule(c: Amelioration, e: EtatReferencement, site: Site): boolean {
+export function partSeule(c: Amelioration, e: EtatReferencement, site: Site): boolean {
   if (!e.actif || e.mode !== "auto" || !estRelie(site) || c.type === "a_la_main") return false;
   if (site.netlify) return true;
   if (c.type === "texte" || c.type === "lien_interne") return true;
@@ -519,13 +543,13 @@ export async function proposerAmeliorations(
 
 // ───────────────────────── Décision et application ─────────────────────────
 
-function trouver(e: EtatReferencement, id: string): ModifSite {
+export function trouver(e: EtatReferencement, id: string): ModifSite {
   const m = e.modifs.find((x) => x.id === id);
   if (!m) throw new ErreurMetier("Cette modification n'existe plus.");
   return m;
 }
 
-const remplacer = (e: EtatReferencement, apres: ModifSite): EtatReferencement => ({ ...e, modifs: e.modifs.map((x) => (x.id === apres.id ? apres : x)) });
+export const remplacer = (e: EtatReferencement, apres: ModifSite): EtatReferencement => ({ ...e, modifs: e.modifs.map((x) => (x.id === apres.id ? apres : x)) });
 const prise = (m: ModifSite, maintenant: Date) => m.prisLe !== null && maintenant.getTime() - Date.parse(m.prisLe) < BAIL;
 
 const noter = (canalId: string, id: string, changement: Partial<ModifSite>, majParId: string) =>
@@ -555,7 +579,7 @@ async function attendreSonTour(canalId: string, id: string, maintenant: Date, de
 }
 
 /** Écrit une modification validée sur le site, puis regarde la page publique. */
-async function appliquer(site: Site, id: string, maintenant: Date, deps: DependancesReferencement): Promise<void> {
+export async function appliquer(site: Site, id: string, maintenant: Date, deps: DependancesReferencement): Promise<void> {
   const quand = maintenant.toISOString();
   if (site.netlify) await attendreSonTour(site.id, id, maintenant, deps);
   const { modif, page } = await changer(
@@ -666,7 +690,35 @@ export async function annulerAmelioration(acteur: Acteur, canalId: string, id: s
 
 // ───────────────────────── Agent ─────────────────────────
 
-/** Les sites allumés, pas repris depuis deux semaines. */
+/** Les clients suivis par leur propre agent, qui a donné signe de vie récemment. */
+export async function agentsPresents(marqueIds: readonly string[], maintenant: Date = new Date()): Promise<Set<string>> {
+  const canaux = await prisma.canal.findMany({ where: { marqueId: { in: [...marqueIds] }, reseau: "SITE_WEB", actif: true }, select: { id: true, marqueId: true } });
+  const etats = await etatsLisibles(canaux.map((c) => c.id));
+  return new Set(canaux.filter((c) => present(etats.get(c.id), maintenant)).map((c) => c.marqueId));
+}
+
+/** L'équipe laisse-t-elle l'agent travailler seul pour ce client ? */
+export async function agentAutonome(marqueId: string): Promise<boolean> {
+  const canaux = await prisma.canal.findMany({ where: { marqueId, reseau: "SITE_WEB", actif: true }, select: { id: true } });
+  return [...(await etatsLisibles(canaux.map((c) => c.id))).values()].some((e) => e.actif && e.mode === "auto");
+}
+
+const present = (e: EtatReferencement | undefined, maintenant: Date) => Boolean(e?.actif && e.agentLe && maintenant.getTime() - Date.parse(e.agentLe) < AGENT_ABSENT_JOURS * JOUR);
+
+async function etatsLisibles(canalIds: readonly string[]): Promise<Map<string, EtatReferencement>> {
+  const lignes = await prisma.reglage.findMany({ where: { cle: { in: canalIds.map(cleReferencement) } }, select: { cle: true, valeur: true } });
+  return new Map(
+    lignes.flatMap((l) => {
+      try {
+        return [[l.cle.slice(PREFIXE.length), lireValeur(l.valeur)] as const];
+      } catch {
+        return [];
+      }
+    }),
+  );
+}
+
+/** Les sites allumés, pas repris depuis deux semaines, que leur propre agent ne suit pas déjà. */
 export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Date()) {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "Réservé à l'équipe.");
   const canaux = await prisma.canal.findMany({
@@ -685,7 +737,7 @@ export async function sitesAAmeliorer(acteur: Acteur, maintenant: Date = new Dat
         return [];
       }
       const du = !e.revueLe || maintenant.getTime() - Date.parse(e.revueLe) >= PASSAGE_JOURS * JOUR;
-      return e.actif && du ? [{ canalId: c.id, marqueId: c.marqueId, client: c.marque.nom, site: c.urlPublique, revueLe: e.revueLe, siteConnecte: accesDe(c.configChiffree) !== null || etatNetlify(c.configChiffree, clePrete).etat === "RELIE", aValider: e.modifs.filter((m) => m.statut === "a_valider").length }] : [];
+      return e.actif && du && !present(e, maintenant) ? [{ canalId: c.id, marqueId: c.marqueId, client: c.marque.nom, site: c.urlPublique, revueLe: e.revueLe, siteConnecte: accesDe(c.configChiffree) !== null || etatNetlify(c.configChiffree, clePrete).etat === "RELIE", aValider: e.modifs.filter((m) => m.statut === "a_valider").length }] : [];
     })
     .sort((a, b) => (a.revueLe ?? "").localeCompare(b.revueLe ?? ""));
 }
@@ -705,6 +757,9 @@ export async function sitePourAgent(acteur: Acteur, canalId: string) {
     referencementVoulu: await voulu(acteur, site.marqueId),
     analyse: e.analyse,
     moisPrecedents: e.historique.slice(-6),
+    indexation: e.indexation,
+    vitesse: e.vitesse,
+    notesDeVitesse: e.vitesses.slice(-6),
     modifications: [...e.modifs]
       .reverse()
       .slice(0, 40)
