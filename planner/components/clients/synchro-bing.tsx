@@ -15,6 +15,9 @@ import { Button, buttonVariants } from "@planner/components/ui/button";
 import { cn } from "@planner/lib/utils";
 
 const CLASSE_MESSAGE = "w-full text-[13px] leading-relaxed font-medium text-foreground";
+/** Une fois la fenêtre demandée, l'ancien « elle n'est pas ouverte » ne doit plus rester affiché. */
+const SUITE_FENETRE =
+  "Quand la liste de tes entreprises s'affiche dans la fenêtre Bing Places, laisse-la ouverte, reviens ici et clique sur « Synchroniser ».";
 /** On cesse d'attendre à l'écran après ce délai : la lecture, elle, continue sur le poste. */
 const ATTENTE_MAX_MS = 5 * 60_000;
 
@@ -125,6 +128,11 @@ export function SynchroFicheBing({
     });
   }
 
+  function ouvrirFenetre() {
+    setMessage({ texte: SUITE_FENETRE, fenetre: false });
+    onOuvrirFenetre();
+  }
+
   return (
     <>
       <BoutonSynchro enCours={enCours || attente} libelle={`Synchroniser avec Bing Places : ${libelle}`} onClick={lancer} />
@@ -132,7 +140,7 @@ export function SynchroFicheBing({
         <div role="status" className={CLASSE_MESSAGE}>
           <p>{message.texte}</p>
           {message.fenetre && (
-            <Button type="button" size="sm" className="mt-2" onClick={onOuvrirFenetre}>
+            <Button type="button" size="sm" className="mt-2" onClick={ouvrirFenetre}>
               <AppWindow aria-hidden="true" />
               Ouvrir la fenêtre
             </Button>
