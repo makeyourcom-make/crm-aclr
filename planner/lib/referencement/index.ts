@@ -18,6 +18,7 @@ import type { Prisma } from "@myc/planner-prisma";
 import { z } from "zod";
 
 import { audit } from "@planner/lib/audit";
+import { etatAnalytics, visitesDuSite, type EtatAnalytics, type Visites } from "@planner/lib/analytics";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier, messageErreur } from "@planner/lib/erreurs";
 import { noterActionAuto } from "@planner/lib/fait";
@@ -87,6 +88,7 @@ export interface DependancesReferencement {
   lire?: LireAdresse;
   transport?: Transport;
   recherche?: (canalId: string, periode: Periode) => Promise<RechercheDuSite>;
+  visites?: (site: string, accueil: string, jours: number, maintenant: Date) => Promise<Visites | null>;
   /** Pause entre deux regards sur une mise en ligne (tests). */
   attendre?: (ms: number) => Promise<void>;
 }
@@ -205,6 +207,9 @@ export interface ReferencementVue {
   vitesse: EtatReferencement["vitesse"];
   /** Clé PageSpeed de l'agence : donnée, à donner par cette personne, ou par un administrateur. */
   clePageSpeed: "prete" | "a_donner" | "attendue";
+  analytics: EtatAnalytics;
+  /** Le lien pour relier Analytics ne se montre qu'à un administrateur. */
+  peutRelierAnalytics: boolean;
 }
 
 export function vueModif(m: ModifSite, e: EtatReferencement): ModifVue {
@@ -226,6 +231,7 @@ export async function referencementDuClient(acteur: Acteur, marqueId: string): P
   if (canaux.length === 0) return [];
   const mots = motsClesVises((await voulu(acteur, marqueId)).motsCles).length;
   const clePageSpeed = (await clePageSpeedPrete()) ? "prete" : estAdmin(acteur) ? "a_donner" : "attendue";
+  const analytics = await etatAnalytics();
   return Promise.all(
     canaux.map(async (c) => {
       const e = await lireEtat(c.id);
@@ -247,6 +253,8 @@ export async function referencementDuClient(acteur: Acteur, marqueId: string): P
         indexation: e.indexation,
         vitesse: e.vitesse,
         clePageSpeed,
+        analytics,
+        peutRelierAnalytics: estAdmin(acteur),
       };
     }),
   );
@@ -287,6 +295,15 @@ async function lireRecherche(site: Site, maintenant: Date, deps: DependancesRefe
   }
 }
 
+async function lireVisites(site: Site, accueil: string, maintenant: Date, deps: DependancesReferencement): Promise<Analyse["visites"]> {
+  try {
+    const v = await (deps.visites ?? visitesDuSite)(site.adresse, accueil, PERIODE_JOURS, maintenant);
+    return v && { jours: v.jours, sources: v.sources, arrivees: v.arrivees, erreur: null };
+  } catch (erreur) {
+    return { jours: PERIODE_JOURS, sources: [], arrivees: [], erreur: messageErreur(erreur) };
+  }
+}
+
 const totaux = (r: RechercheDuSite | null) => (r ? { clics: r.totaux.clics, impressions: r.totaux.impressions, position: r.totaux.position } : null);
 
 /** Lit tout le site et range l'analyse. Ne change rien sur le site. */
@@ -303,7 +320,7 @@ export async function analyserSite(acteur: Acteur, canalId: string, maintenant: 
   const accueil = await lire(`${origine}/`);
   if (accueil.statut !== 200) throw new ErreurMetier("Le site n'a pas répondu : l'analyse n'a pas été faite. Réessaie dans un moment.");
 
-  const [recherche, plan] = await Promise.all([lireRecherche(site, maintenant, deps), pagesDuPlan(origine, lire)]);
+  const [recherche, plan, visites] = await Promise.all([lireRecherche(site, maintenant, deps), pagesDuPlan(origine, lire), lireVisites(site, accueil.corps, maintenant, deps)]);
   const importantes = pagesImportantes(ref.pages, site.adresse);
   const clesImportantes = new Set(importantes.map(memeAdresse));
   const hote = memeAdresse(origine);
@@ -370,7 +387,7 @@ export async function analyserSite(acteur: Acteur, canalId: string, maintenant: 
       if (erreur instanceof ErreurWordpress && erreur.acces) await noterAccesPerdu(site.id);
     }
   }
-  const analyse: Analyse = { le: maintenant.toISOString(), pages, mots, totaux: totaux(recherche.actuel), avant: totaux(recherche.avant), erreurRecherche: recherche.erreur, constats: constater(pages, mots), champs, opportunites: recherche.actuel ? recherchesACapter(recherche.actuel.requetes, motsClesVises(ref.motsCles), site.marque) : [] };
+  const analyse: Analyse = { le: maintenant.toISOString(), pages, mots, totaux: totaux(recherche.actuel), avant: totaux(recherche.avant), erreurRecherche: recherche.erreur, constats: constater(pages, mots), champs, opportunites: recherche.actuel ? recherchesACapter(recherche.actuel.requetes, motsClesVises(ref.motsCles), site.marque) : [], visites };
 
   await changer(
     canalId,

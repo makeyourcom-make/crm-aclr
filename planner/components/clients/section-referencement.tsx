@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { analyserLeSite, controlerPagesDansGoogle, deciderAmeliorationSite, donnerClePageSpeed, marquerFaiteSite, mesurerLaVitesse, reglerTravailMensuel, remettreAncienTexte } from "@/app/(app)/planner/clients/actions-referencement";
 import { CarteSection } from "@planner/components/commun/carte-section";
 import { CLASSE_AIDE, CLASSE_CHAMP, CLASSE_LIBELLE, CLASSE_LISTE_PETITE, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
-import { Button } from "@planner/components/ui/button";
+import { Button, buttonVariants } from "@planner/components/ui/button";
 import { Switch } from "@planner/components/ui/switch";
 import { formatDateHeure, formatNombre } from "@planner/lib/format";
 import type { ModifVue, ReferencementVue } from "@planner/lib/referencement";
@@ -154,6 +154,7 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
       {a && a.mots.length > 0 && <MotsCles mots={a.mots} />}
 
       <DansGoogle marqueId={marqueId} site={s} />
+      <VisitesSite marqueId={marqueId} site={s} />
       <VitesseSite marqueId={marqueId} site={s} />
 
       <Liste titre="Proposées, à valider" modifs={aValider} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
@@ -294,6 +295,39 @@ const NOTES = [
   ["pratiques", "Bonnes pratiques"],
   ["seo", "SEO"],
 ] as const;
+
+/** Google Analytics : un seul accord pour toute l'agence, puis chaque site se reconnaît seul. */
+function VisitesSite({ marqueId, site: s }: { marqueId: string; site: ReferencementVue }) {
+  if (!s.analyse) return null;
+  if (s.analytics !== "RELIE") {
+    if (!s.peutRelierAnalytics) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] bg-gold-50 px-3.5 py-3 text-[13px] leading-relaxed text-gold-700">
+        <p className="min-w-0 flex-1 basis-60">
+          {s.analytics === "A_REFAIRE" ? "L'accord Google Analytics n'est plus valable." : "Google Analytics n'est pas encore relié au CRM. Un seul accord, en lecture seule, suffit pour tous les sites."}
+        </p>
+        {/* Un vrai lien : il quitte le CRM pour l'écran d'accord de Google, puis revient sur cette fiche. */}
+        <a href={`/api/google/connexion?pour=analytics&client=${marqueId}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          {s.analytics === "A_REFAIRE" ? "Redonner l'accord" : "Relier Google Analytics"}
+        </a>
+      </div>
+    );
+  }
+  const v = s.analyse.visites;
+  if (!v) return <p className="text-[13px] text-muted-foreground">Google Analytics est relié : les visites arrivent à la prochaine analyse du site.</p>;
+  if (v.erreur) return <p className="text-[13px] text-gold-700">{v.erreur}</p>;
+  const venues = v.sources.find((l) => l.nom === "Organic Search");
+  return (
+    <details className="text-[13px] text-muted-foreground">
+      <summary className="cursor-pointer font-bold text-foreground">{`Google Analytics : ${nombre(venues?.visites ?? 0)} visites venues d'un moteur de recherche en ${v.jours} jours`}</summary>
+      <ul className="mt-1.5 flex flex-col gap-1">
+        {v.arrivees.slice(0, 10).map((l) => (
+          <li key={l.nom} className="break-words tabular-nums">{`${l.nom} : ${nombre(l.visites)} visites, dont ${nombre(l.engagees)} intéressées${l.gestes > 0 ? `, ${nombre(l.gestes)} gestes importants` : ""}`}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 function VitesseSite({ marqueId, site: s }: { marqueId: string; site: ReferencementVue }) {
   const { enCours, agir } = useAgir();

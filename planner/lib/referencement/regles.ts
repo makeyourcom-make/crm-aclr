@@ -354,6 +354,7 @@ const SchemaModifSite = z.object({
 export type ModifSite = z.infer<typeof SchemaModifSite>;
 
 const SchemaTotaux = z.object({ clics: z.number(), impressions: z.number(), position: z.number().nullable() });
+const SchemaLigneVisites = z.object({ nom: z.string(), visites: z.number(), engagees: z.number(), gestes: z.number() });
 const SchemaAnalyse = z.object({
   le: z.string(),
   pages: z.array(SchemaPageSuivie),
@@ -365,6 +366,8 @@ const SchemaAnalyse = z.object({
   constats: z.array(SchemaConstat),
   /** Vraies recherches que les mots-clés visés ne couvrent pas. */
   opportunites: z.array(SchemaOpportunite).default([]),
+  /** Google Analytics : ce que font les visiteurs. `erreur` dit pourquoi il manque ; null : pas encore relié. */
+  visites: z.object({ jours: z.number(), sources: z.array(SchemaLigneVisites), arrivees: z.array(SchemaLigneVisites), erreur: z.string().nullable() }).nullable().default(null),
   /** Titres et descriptions Google ouverts à la clé, par sorte de contenu ; null : pas un WordPress avec Yoast. */
   champs: z.object({ pages: z.boolean(), posts: z.boolean(), product: z.boolean().nullable() }).nullable(),
 });

@@ -9,10 +9,12 @@
  *
  * Avec `&pour=recherche`, la même route relie un canal « site web » à Google
  * Search Console, en lecture seule (contrat, section 23). Avec `&pour=ads`, un
- * administrateur donne l'accord Google Ads de l'agence (section 32).
+ * administrateur donne l'accord Google Ads de l'agence (section 32) ; avec
+ * `&pour=analytics`, l'accord Google Analytics (section 88).
  */
 import { NextResponse } from "next/server";
 
+import { preparerAccordAnalytics } from "@planner/lib/analytics";
 import {
   COOKIE_ORIGINE_GOOGLE,
   destinationRetour,
@@ -58,6 +60,8 @@ export async function GET(requete: Request) {
     const { adresse: versGoogle, temoin } =
       pour === "ads"
         ? await preparerAccordAds(acteur)
+        : pour === "analytics"
+          ? await preparerAccordAnalytics(acteur)
         : pour === "recherche"
           ? await preparerAccordRecherche(acteur, canalId)
           : await preparerAutorisation(acteur, canalId);

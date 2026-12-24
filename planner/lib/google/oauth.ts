@@ -45,6 +45,9 @@ export const PORTEES_RECHERCHE = ["https://www.googleapis.com/auth/webmasters.re
  */
 export const PORTEES_ADS = ["https://www.googleapis.com/auth/adwords"] as const;
 
+/** Lire Google Analytics, en lecture seule (contrat, section 88). */
+export const PORTEES_ANALYTICS = ["https://www.googleapis.com/auth/analytics.readonly"] as const;
+
 export type Requeteur = typeof fetch;
 
 export interface ConfigGoogle {

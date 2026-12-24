@@ -10,6 +10,7 @@
  */
 import { NextResponse } from "next/server";
 
+import { estRetourAnalytics, terminerAccordAnalytics } from "@planner/lib/analytics";
 import { COOKIE_ORIGINE_GOOGLE, destinationRetour, lireOrigine } from "@planner/lib/connexions/origine";
 import { ErreurMetier, messageErreur } from "@planner/lib/erreurs";
 import { estRetourAds, terminerAccordAds } from "@planner/lib/google-ads/connexion";
@@ -62,6 +63,22 @@ export async function GET(requete: Request) {
     } catch (erreur) {
       if (!(erreur instanceof ErreurMetier)) console.error("[google.retour.ads]", erreur);
       retour = { ok: false, titre: "Google Ads n'est pas relié", message: messageErreur(erreur) };
+    }
+  } else if (estRetourAnalytics(adresse.searchParams.get("state"))) {
+    // Accord Google Analytics de l'agence (contrat, section 88).
+    try {
+      const fait = await terminerAccordAnalytics(acteur, {
+        code: adresse.searchParams.get("code"),
+        etat: adresse.searchParams.get("state"),
+        temoin: lireCookie(requete, COOKIE_TEMOIN_GOOGLE),
+        erreur: adresse.searchParams.get("error"),
+      });
+      retour = fait.probleme
+        ? { ok: false, titre: "Accord Google Analytics gardé, mais les chiffres ne sont pas encore lisibles", message: fait.probleme }
+        : { ok: true, titre: "Google Analytics est relié", message: `${fait.sites} site${fait.sites > 1 ? "s" : ""} visible${fait.sites > 1 ? "s" : ""} dans ce compte. Chaque client est reconnu tout seul, à la prochaine analyse de son site.` };
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurMetier)) console.error("[google.retour.analytics]", erreur);
+      retour = { ok: false, titre: "Google Analytics n'est pas relié", message: messageErreur(erreur) };
     }
   } else if (pourRecherche) {
     // Liaison d'un site à Search Console (contrat, section 23) : même adresse de retour que YouTube.
