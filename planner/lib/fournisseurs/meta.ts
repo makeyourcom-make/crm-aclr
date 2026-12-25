@@ -39,6 +39,7 @@
  * carrousel Instagram.
  */
 import { prisma } from "@planner/lib/db";
+import { allegerImage } from "@planner/lib/medias/alleger";
 import {
   CODE_A_VERIFIER,
   ErreurFournisseur,
@@ -511,12 +512,16 @@ function compositionInstagram(
   }
 }
 
-/** Vérifie qu'un média est lisible à son adresse, et qu'une image ne dépasse pas le poids admis. */
+/**
+ * Vérifie qu'un média est lisible à son adresse. Une image trop lourde pour Meta est remplacée, pour
+ * cet envoi seulement, par une copie allégée ; si elle ne peut pas l'être, l'envoi est refusé.
+ */
 async function verifierMedia(
   media: MediaCible,
   poidsImageMax: number,
   requeteur: Requeteur,
-): Promise<void> {
+  alleger: (media: MediaCible, poidsMax: number) => Promise<string | null>,
+): Promise<MediaCible> {
   const reponse = await requeteur(media.url, {
     method: "HEAD",
     signal: AbortSignal.timeout(15_000),
@@ -529,11 +534,14 @@ async function verifierMedia(
   }
   const poids = Number(reponse.headers.get("content-length") ?? "0");
   if (media.type === "IMAGE" && poids > poidsImageMax) {
+    const url = await alleger(media, poidsImageMax);
+    if (url) return { ...media, url, mime: "image/jpeg" };
     throw refus(
       "IMAGE_TROP_LOURDE",
       `L'image « ${media.nom} » pèse ${(poids / 1024 / 1024).toFixed(1).replace(".", ",")} Mo : Meta en accepte ${Math.round(poidsImageMax / 1024 / 1024)} au plus par cette voie. Rien n'est parti. Allège l'image, puis relance l'envoi.`,
     );
   }
+  return media;
 }
 
 const NOTE_ESSAI =
@@ -543,6 +551,8 @@ const NOTE_ESSAI =
 
 export interface DependancesMeta {
   requeteur?: Requeteur;
+  /** Copie allégée d'une image trop lourde : son adresse, ou null. Remplaçable dans les tests. */
+  alleger?: (media: MediaCible, marqueId: string, poidsMax: number) => Promise<string | null>;
   /** Attente entre deux regards sur un contenu Instagram en préparation. Remplaçable dans les tests. */
   pause?: (ms: number) => Promise<void>;
   /** Temps laissé à Instagram pour préparer un contenu, dans `publier`. */
@@ -557,6 +567,26 @@ export function creerFournisseurMeta(
     deps.pause ??
     ((ms: number) => new Promise<void>((resoudre) => setTimeout(resoudre, ms)));
   const attente = deps.attenteConteneurMs ?? ATTENTE_CONTENEUR_MS;
+  const alleger =
+    deps.alleger ??
+    ((media: MediaCible, marqueId: string, poidsMax: number) =>
+      allegerImage(media, marqueId, poidsMax, requeteur));
+
+  const mediaVerifie = (ctx: ContexteCible, media: MediaCible, poidsMax: number) =>
+    verifierMedia(media, poidsMax, requeteur, (image, max) =>
+      alleger(image, ctx.marque.id, max),
+    );
+
+  /** Le même contexte, médias vérifiés et images trop lourdes allégées. */
+  async function avecMediasVerifies(
+    ctx: ContexteCible,
+    poidsMax: number,
+  ): Promise<ContexteCible> {
+    const medias: MediaCible[] = [];
+    for (const media of ctx.medias)
+      medias.push(await mediaVerifie(ctx, media, poidsMax));
+    return { ...ctx, medias };
+  }
 
   async function etat(): Promise<EtatDuFournisseur> {
     if (configMeta()) return { pret: true };
@@ -615,8 +645,7 @@ export function creerFournisseurMeta(
       "la couverture de la vidéo Facebook",
     );
     exigerEnLigne([image]);
-    await verifierMedia(image, POIDS_COUVERTURE_FACEBOOK_MAX, requeteur);
-    return image;
+    return mediaVerifie(ctx, image, POIDS_COUVERTURE_FACEBOOK_MAX);
   }
 
   /** Couverture et collaborateurs d'une vidéo déjà en ligne. Ne lève jamais : rend ce qui reste à faire à la main. */
@@ -678,25 +707,25 @@ export function creerFournisseurMeta(
     connexion: ConnexionMeta,
     creation: { vrai: boolean },
   ): Promise<ResultatPublication> {
-    const [media, ...reste] = ctx.medias;
-    if (!media || reste.length > 0 || (media.type !== "IMAGE" && media.type !== "VIDEO")) {
+    const [original, ...reste] = ctx.medias;
+    if (!original || reste.length > 0 || (original.type !== "IMAGE" && original.type !== "VIDEO")) {
       throw refus(
         "MEDIAS_NON_PRIS",
         "Une story Facebook demande une seule image ou une seule vidéo. Rien n'est parti. Corrige les médias de la publication.",
       );
     }
-    exigerEnLigne([media]);
+    exigerEnLigne([original]);
     if (
-      media.type === "IMAGE" &&
-      media.mime &&
-      !IMAGES_ACCEPTEES.has(media.mime.toLowerCase())
+      original.type === "IMAGE" &&
+      original.mime &&
+      !IMAGES_ACCEPTEES.has(original.mime.toLowerCase())
     ) {
       throw refus(
         "IMAGE_NON_PRISE",
-        `L'image « ${media.nom} » est dans un format que Meta n'accepte pas par cette voie (il prend JPEG, PNG, GIF, BMP et TIFF). Rien n'est parti. Remplace-la par un JPEG ou un PNG, puis relance l'envoi.`,
+        `L'image « ${original.nom} » est dans un format que Meta n'accepte pas par cette voie (il prend JPEG, PNG, GIF, BMP et TIFF). Rien n'est parti. Remplace-la par un JPEG ou un PNG, puis relance l'envoi.`,
       );
     }
-    await verifierMedia(media, POIDS_IMAGE_MAX, requeteur);
+    const media = await mediaVerifie(ctx, original, POIDS_IMAGE_MAX);
 
     if (await estEnEssai(ctx)) {
       const page = await pageVue(connexion.pageId, connexion.jeton, requeteur);
@@ -747,15 +776,15 @@ export function creerFournisseurMeta(
   }
 
   async function publierFacebook(
-    ctx: ContexteCible,
+    recu: ContexteCible,
     connexion: ConnexionMeta,
     creation: { vrai: boolean },
   ): Promise<ResultatPublication> {
-    if (ctx.cible.format === "STORY")
-      return publierStoryFacebook(ctx, connexion, creation);
+    if (recu.cible.format === "STORY")
+      return publierStoryFacebook(recu, connexion, creation);
+    compositionFacebook(recu); // les refus d'abord, avant tout appel
+    const ctx = await avecMediasVerifies(recu, POIDS_IMAGE_MAX);
     const { images, video, texte } = compositionFacebook(ctx);
-    for (const media of ctx.medias)
-      await verifierMedia(media, POIDS_IMAGE_MAX, requeteur);
     if (video) await couvertureFacebook(ctx);
     const lieu = optionsDisponibles("FACEBOOK", ctx.cible.format).includes(
       "lieu",
@@ -927,8 +956,7 @@ export function creerFournisseurMeta(
       mime: media.mime,
     };
     exigerEnLigne([couverture]);
-    await verifierMedia(couverture, POIDS_IMAGE_INSTAGRAM_MAX, requeteur);
-    return url;
+    return (await mediaVerifie(ctx, couverture, POIDS_IMAGE_INSTAGRAM_MAX)).url;
   }
 
   /** Coupe les commentaires quand la publication le demande. Ne fait jamais échouer une publication déjà en ligne. */
@@ -1004,7 +1032,7 @@ export function creerFournisseurMeta(
   }
 
   async function publierInstagram(
-    ctx: ContexteCible,
+    recu: ContexteCible,
     connexion: ConnexionMeta,
     creation: { vrai: boolean },
   ): Promise<ResultatPublication> {
@@ -1015,9 +1043,10 @@ export function creerFournisseurMeta(
         "Ce canal Instagram n'est pas relié à un compte par la connexion officielle. Rien n'est parti. Ouvre la fiche du client et clique sur « Synchroniser ».",
       );
     }
-    const plan = compositionInstagram(ctx, await couvertureDuReel(ctx));
-    for (const media of ctx.medias)
-      await verifierMedia(media, POIDS_IMAGE_INSTAGRAM_MAX, requeteur);
+    const couverture = await couvertureDuReel(recu);
+    compositionInstagram(recu, couverture); // les refus d'abord, avant de lire les médias
+    const ctx = await avecMediasVerifies(recu, POIDS_IMAGE_INSTAGRAM_MAX);
+    const plan = compositionInstagram(ctx, couverture);
 
     if (await estEnEssai(ctx)) {
       const vu = await compteInstagramVu(compte.id, connexion.jeton, requeteur);
