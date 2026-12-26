@@ -850,7 +850,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Lister les agents en marche",
       description:
-        "Les clients dont l'agent est en marche. `aPrendreEnCharge` vrai : aucun robot n'a été créé pour ce client, les robots communs font son travail ; faux : `robotsDedies` dit ceux qui s'en occupent, n'y touche pas. `ficheRelue` faux : aucune proposition n'est acceptée tant que l'équipe n'a pas enregistré la fiche de marque.",
+        "Les clients dont l'agent est en marche. `aPrendreEnCharge` vrai : aucun robot n'a été créé pour ce client, les robots communs font son travail ; faux : `robotsDedies` dit ceux qui s'en occupent, n'y touche pas. `secours` vrai : le robot de ce client n'a rien déposé aujourd'hui, alors qu'il le fait d'habitude ; seul le robot de secours le remplace, en fin de matinée. `ficheRelue` faux : aucune proposition n'est acceptée tant que l'équipe n'a pas enregistré la fiche de marque.",
       inputSchema: z.object({}),
       annotations: LECTURE,
     },

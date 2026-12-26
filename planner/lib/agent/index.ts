@@ -35,6 +35,7 @@ import {
   PROPOSITIONS_GARDEES,
   PROPOSITIONS_PAR_JOUR,
   RETOUCHE_MAX,
+  robotEnPanne,
   sansMentions,
   SchemaAgent,
   SEUL_AVANCE_MINUTES,
@@ -249,7 +250,7 @@ export async function etatAgent(acteur: Acteur, marqueId: string, maintenant: Da
 }
 
 /** Pour les robots communs (section 77) : les agents en marche, et ceux qui n'ont pas de robots à eux. */
-export async function agentsEnMarche(acteur: Acteur) {
+export async function agentsEnMarche(acteur: Acteur, maintenant: Date = new Date()) {
   if (!estEquipe(acteur)) throw new ErreurAcces("interdit", "L'agent est réservé à l'équipe.");
   const reglages = await prisma.reglage.findMany({ where: { cle: { startsWith: "agent:" } }, select: { cle: true, valeur: true }, orderBy: { cle: "asc" } });
   const sortie = [];
@@ -263,6 +264,7 @@ export async function agentsEnMarche(acteur: Acteur) {
       client: marque.nom,
       robotsDedies: agent.robots,
       aPrendreEnCharge: agent.robots === null,
+      secours: robotEnPanne(agent, utcVersLocal(maintenant, marque.fuseau).slice(0, 10)),
       ficheRelue: (await lireFicheMarque(acteur, marqueId))?.relue ?? false,
       publieToutSeul: agent.autonome?.actif ?? false,
       enMarcheDepuis: agent.changeLe,

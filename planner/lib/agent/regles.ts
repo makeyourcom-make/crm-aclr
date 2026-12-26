@@ -238,6 +238,19 @@ export const RETOUCHE_MAX = 600;
 export const SOURCE_DISPARUE = "n'est plus disponible";
 
 /** Ne prend plus de place dans les propositions du jour : refusée, ou remplacée par sa nouvelle version. */
+/** Section 89 : jours où l'on cherche un dépôt passé, pour savoir que le robot de ce client travaille d'habitude. */
+export const SECOURS_JOURS = 7;
+
+/**
+ * Le robot de ce client n'a rien déposé aujourd'hui alors qu'il le fait d'habitude (section 89). Une proposition
+ * du jour, même refusée, montre que son robot est passé. Réservé aux clients en « Publier tout seul ».
+ */
+export function robotEnPanne(agent: Agent, aujourdhui: string): boolean {
+  if (!agent.actif || agent.robots === null || !agent.autonome?.actif) return false;
+  const debut = new Date(Date.parse(`${aujourdhui}T00:00:00Z`) - SECOURS_JOURS * 86_400_000).toISOString().slice(0, 10);
+  return !agent.propositions.some((p) => p.jour === aujourdhui) && agent.propositions.some((p) => p.jour >= debut && p.jour < aujourdhui);
+}
+
 export const estEcartee = (p: Pick<PropositionAgent, "statut">) => p.statut === "refusee" || p.statut === "retouchee";
 
 export const estPerimee = (p: Pick<PropositionAgent, "statut" | "heureLocale">, maintenantLocal: string) =>
