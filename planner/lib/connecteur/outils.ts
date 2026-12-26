@@ -37,7 +37,7 @@ import { GESTES_PAR_JOUR_MAX, REGLES_REPONSE_MAX } from "@planner/lib/activites/
 import { urlApplication } from "@planner/lib/config";
 import { localVersUtc } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
-import { ErreurMetier, messageErreur } from "@planner/lib/erreurs";
+import { ErreurAcces, ErreurMetier, messageErreur } from "@planner/lib/erreurs";
 import { formatTaille } from "@planner/lib/format";
 import { calendrierMarketing } from "@planner/lib/calendrier-marketing";
 import { DOMAINES_FAIT, noterAction } from "@planner/lib/fait";
@@ -162,6 +162,17 @@ function rendre(donnees: unknown): Resultat {
   };
 }
 
+/**
+ * Un agent recopie parfois mal un identifiant, puis répète sa faute et croit à
+ * un droit manquant (Media Geek, 26.12.2026). Un « introuvable » dit donc quoi
+ * vérifier ; il ne révèle rien de plus sur ce qui existe.
+ */
+function messagePourAgent(erreur: unknown): string {
+  const message = messageErreur(erreur);
+  if (!(erreur instanceof ErreurAcces) || erreur.motif !== "introuvable") return message;
+  return `${message} L'identifiant a pu être mal recopié : reprends-le caractère par caractère dans ta consigne ou dans la réponse de l'outil qui l'a donné (lister_clients pour un client), sans le confondre avec celui d'un compte, puis réessaie.`;
+}
+
 async function executer(
   outil: string,
   travail: () => Promise<unknown>,
@@ -172,7 +183,7 @@ async function executer(
     if (!(erreur instanceof ErreurMetier))
       console.error(`[connecteur] ${outil}`, erreur);
     return {
-      content: [{ type: "text", text: messageErreur(erreur) }],
+      content: [{ type: "text", text: messagePourAgent(erreur) }],
       isError: true,
     };
   }
