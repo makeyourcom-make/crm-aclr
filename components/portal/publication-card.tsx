@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
+import { CarrouselMedias } from "@/components/portal/carrousel-medias";
 import type { PublicationEspace } from "@/lib/planner-espace";
 import { ChampExemples } from "@planner/components/exemples/champ-exemples";
 import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
@@ -33,38 +34,6 @@ function quand(iso: string | null, fuseau: string): string {
     timeZone: fuseau || "Europe/Zurich",
   }).format(d);
   return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} à ${heure.replace(":", "h")}`;
-}
-
-function Apercu({ p }: { p: PublicationEspace }) {
-  const m = p.medias[0];
-  if (!m) return null;
-  const autres = p.medias.length - 1;
-  return (
-    <div className="relative overflow-hidden rounded-[10px] bg-muted">
-      {m.type === "VIDEO" ? (
-        <video
-          src={m.url}
-          poster={m.vignetteUrl ?? undefined}
-          controls
-          playsInline
-          preload="metadata"
-          className="max-h-[420px] w-full bg-black object-contain"
-        />
-      ) : m.type === "IMAGE" ? (
-        // eslint-disable-next-line @next/next/no-img-element -- image hébergée par le Planner
-        <img src={m.vignetteUrl ?? m.url} alt="" loading="lazy" className="max-h-[420px] w-full object-contain" />
-      ) : (
-        <a href={m.url} target="_blank" rel="noopener noreferrer" className="block p-4 text-sm font-medium underline">
-          Voir le document joint
-        </a>
-      )}
-      {autres > 0 && (
-        <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">
-          +{autres} {autres > 1 ? "visuels" : "visuel"}
-        </span>
-      )}
-    </div>
-  );
 }
 
 export function PublicationCard({
@@ -115,7 +84,7 @@ export function PublicationCard({
         </div>
       </div>
 
-      {!decisionSeule && <Apercu p={p} />}
+      {!decisionSeule && <CarrouselMedias medias={p.medias} />}
 
       {!decisionSeule && p.texte && <p className="whitespace-pre-line text-sm leading-relaxed">{p.texte}</p>}
       {!decisionSeule && p.reseaux.some((r) => r.format === "ARTICLE") && (
