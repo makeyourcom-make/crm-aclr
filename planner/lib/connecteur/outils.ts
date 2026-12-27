@@ -31,6 +31,7 @@ import { controlerIndexation, mesurerVitesse, missionReferencement, prevenirBing
 import { CARNET_MAX, MODIFS_PAR_ENVOI, PAGES_PAR_MOIS } from "@planner/lib/referencement/regles";
 import { contexteTendances, deposerTendances, noterRecette, trierTendances } from "@planner/lib/tendances";
 import { demanderRegards, voirRegard } from "@planner/lib/tendances/regards";
+import { redresserSaisie } from "@planner/lib/connecteur/redresser";
 import { DEPOT_MAX, REGARDS_PAR_JOUR, VUES_MIN } from "@planner/lib/tendances/regles";
 import { comptesSuivis, demanderGeste, demanderPassage, listerActivites, reglerSuivi } from "@planner/lib/activites";
 import { GESTES_PAR_JOUR_MAX, REGLES_REPONSE_MAX } from "@planner/lib/activites/regles";
@@ -716,12 +717,18 @@ const ECRITURE = {
 
 // ───────────────────────── Serveur ─────────────────────────
 
+type Faire = (saisie: unknown, ...reste: unknown[]) => unknown;
+
 /** Serveur du connecteur pour cette personne. À construire à chaque appel : il ne garde rien. */
 export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
   const serveur = new McpServer(
     { name: NOM_CONNECTEUR, version: VERSION_CONNECTEUR },
     { instructions: CONSIGNES },
   );
+  // Tous les outils, d'un seul endroit : un identifiant de client mal recopié est redressé avant de servir.
+  const enregistrer = serveur.registerTool.bind(serveur) as (nom: string, reglages: unknown, faire: Faire) => unknown;
+  serveur.registerTool = ((nom: string, reglages: unknown, faire: Faire) =>
+    enregistrer(nom, reglages, async (saisie, ...reste) => faire(await redresserSaisie(saisie).catch(() => saisie), ...reste))) as typeof serveur.registerTool;
 
   // ── Lire ──
 
