@@ -30,7 +30,7 @@ export default async function PortalLayout({
 
   return (
     // Champs à 16 px sur téléphone : en dessous, l'iPhone zoome dès qu'on les touche.
-    <div className="flex min-h-dvh flex-col bg-background text-foreground max-md:[&_:is(input,textarea,select)]:text-base">
+    <div data-espace-client="" className="flex min-h-dvh flex-col bg-background text-foreground max-md:[&_:is(input,textarea,select)]:text-base">
       <EcouteInstallation />
       {client?.preview && (
         <div className="bg-amber-500 text-amber-950">

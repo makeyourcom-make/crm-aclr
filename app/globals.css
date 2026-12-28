@@ -446,3 +446,9 @@
     animation: none !important;
   }
 }
+
+/* Espace client : les blocs arrivent l'un après l'autre. Sans cette règle, posée sur la
+   page entière, le navigateur suit le bas et l'accueil s'ouvre au milieu (aperçu admin). */
+body:has([data-espace-client]) {
+  overflow-anchor: none;
+}

@@ -204,8 +204,7 @@ export function PortalShell({
   const societe = client.entreprises.find((e) => e.id === client.choisie)?.nom;
 
   return (
-    // Les blocs arrivent l'un après l'autre : sans cette règle, le navigateur suit le bas de la page et l'ouvre au milieu.
-    <div className="flex flex-1 flex-col [overflow-anchor:none] md:flex-row">
+    <div className="flex flex-1 flex-col md:flex-row">
       {/* Téléphone : barre du haut */}
       <header className="sticky top-0 z-30 flex items-center gap-3 bg-navy-700 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 text-white md:hidden">
         <button
