@@ -121,7 +121,7 @@ export function ConversationCreation({ vue }: { vue: VueCreation }) {
           {auTravail && (
             <Encart teinte="bleu" icone={Loader2} vivant titre={c.etat === "en_cours" ? "Claude y travaille" : c.appele ? "Claude a été appelé" : "Ta demande est enregistrée"}>
               {c.etat === "demande" && !c.appele
-                ? "Claude passe chaque heure entre 8 h et 21 h. Tu peux quitter cette page, tout est gardé."
+                ? "Claude répond une fois par heure, vers la demie, de 8h30 à 21h30. Écris toutes tes corrections d'ici là : il les traite ensemble. Tu peux quitter cette page, tout est gardé."
                 : "Compte quelques minutes. Tu peux quitter cette page, tout est gardé."}
             </Encart>
           )}

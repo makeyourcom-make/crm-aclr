@@ -24,8 +24,8 @@ export function CodeCreation({ tache, pret }: { tache: string; pret: boolean }) 
       id="creation"
       titre="Agent « Créer avec Claude »"
       icone={Sparkles}
-      teinte={pret ? "vert" : "or"}
-      description={pret ? "Il répond dès qu'une demande arrive, avec ton abonnement Claude." : "Sans ce code, il répond une fois par heure, entre 8 h et 21 h."}
+      teinte={pret ? "vert" : "navy"}
+      description={pret ? "Il répond dès qu'une demande arrive, avec ton abonnement Claude." : "Il répond une fois par heure, de 8h30 à 21h30. Facultatif : un code le ferait répondre tout de suite."}
     >
       <div className="flex min-w-0 flex-col gap-4">
         <ol className="list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-foreground">
