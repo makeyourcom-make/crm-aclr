@@ -20,6 +20,8 @@ import {
   utilisationsMedia,
 } from "@planner/lib/medias";
 import { confirmerEnvoiBlob } from "@planner/lib/medias/blob";
+import { creerDossier, deplacerDansDossier, renommerDossier, supprimerDossier } from "@planner/lib/medias/dossiers";
+import { LOT_MAX } from "@planner/lib/medias/dossiers-regles";
 import type { MediaBibliotheque, ModeStockage, PageMedias, UtilisationMedia } from "@planner/lib/medias/vues";
 import { estEquipe } from "@planner/lib/permissions";
 import { mediaVersVue } from "@planner/lib/publications/requetes";
@@ -114,6 +116,41 @@ export async function supprimerMediaAction(saisie: unknown): Promise<ResultatAct
     return { ok: true, id: media.id };
   } catch (erreur) {
     return echec("supprimerMediaAction", erreur);
+  }
+}
+
+// ───────────────────────── Dossiers (contrat, section 96) ─────────────────────────
+
+const Parent = Identifiant.nullable();
+const GesteDossier = z.discriminatedUnion("geste", [
+  z.object({ geste: z.literal("creer"), marqueId: Identifiant, nom: z.string().max(400), parent: Parent }),
+  z.object({ geste: z.literal("renommer"), marqueId: Identifiant, id: Identifiant, nom: z.string().max(400) }),
+  z.object({ geste: z.literal("supprimer"), marqueId: Identifiant, id: Identifiant }),
+  z.object({
+    geste: z.literal("deplacer"),
+    marqueId: Identifiant,
+    medias: z.array(Identifiant).max(LOT_MAX),
+    dossiers: z.array(Identifiant).max(LOT_MAX),
+    vers: Parent,
+  }),
+]);
+export type SaisieGesteDossier = z.infer<typeof GesteDossier>;
+
+export async function rangerMediasAction(saisie: SaisieGesteDossier): Promise<ResultatAction<object>> {
+  const lu = GesteDossier.safeParse(saisie);
+  if (!lu.success) return { ok: false, erreur: "La demande n'est pas complète. Recharge la page, puis réessaie." };
+  const acteur = await equipeCourante();
+  if (!acteur) return { ok: false, erreur: await messageSansSession() };
+  const d = lu.data;
+  try {
+    if (d.geste === "creer") await creerDossier(acteur, d.marqueId, d.nom, d.parent);
+    else if (d.geste === "renommer") await renommerDossier(acteur, d.marqueId, d.id, d.nom);
+    else if (d.geste === "supprimer") await supprimerDossier(acteur, d.marqueId, d.id);
+    else await deplacerDansDossier(acteur, d.marqueId, d, d.vers);
+    revalidatePath("/planner/medias");
+    return { ok: true };
+  } catch (erreur) {
+    return echec("rangerMediasAction", erreur);
   }
 }
 

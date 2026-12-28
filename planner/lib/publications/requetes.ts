@@ -163,6 +163,12 @@ export function mediaVersVue(media: Media): MediaVue {
   };
 }
 
+/** Ces médias d'un client, dans l'ordre demandé. L'accès au client est vérifié par l'appelant. */
+export async function mediasDeLaMarque(marqueId: string, ids: readonly string[]): Promise<MediaVue[]> {
+  const medias = await prisma.media.findMany({ where: { marqueId, id: { in: [...ids] } } });
+  return ids.flatMap((id) => medias.filter((m) => m.id === id).map(mediaVersVue));
+}
+
 /** Canal → vue ; l'état de connexion et le moteur ne sont donnés qu'à l'équipe. */
 export function canalVersVue(canal: CanalLu, acteur: Acteur): CanalVue {
   const equipe = estEquipe(acteur);

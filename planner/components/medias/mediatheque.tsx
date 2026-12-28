@@ -33,6 +33,7 @@ import type { MediaBibliotheque, ModeStockage, PageMedias } from "@planner/lib/m
 import { cn } from "@planner/lib/utils";
 
 import { adresseMedias, resumeMedia } from "./details";
+import { BarreSelection, BlocDossiers, glisser, useRangement } from "./dossiers";
 import { FicheMedia } from "./fiche-media";
 import { FileEnvois } from "./file-envois";
 import { useEnvois } from "./use-envois";
@@ -62,18 +63,36 @@ function TuileMedia({
   media,
   avecClient,
   surOuverture,
+  choix = null,
+  glisse,
 }: {
   media: MediaBibliotheque;
   avecClient: boolean;
   surOuverture(): void;
+  /** Rang dans la sélection (0 : pas choisi) ; null : un clic ouvre la fiche. */
+  choix?: number | null;
+  /** Médiathèque rangée en dossiers : la tuile se glisse vers un dossier. */
+  glisse?: ReturnType<typeof glisser>;
 }) {
   return (
-    <li className="min-w-0">
+    <li className="relative min-w-0" {...glisse}>
+      {choix !== null && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-4 right-4 z-10 flex size-7 items-center justify-center rounded-full border-2 border-white text-xs font-extrabold text-white tabular-nums shadow-arena",
+            choix > 0 ? "bg-info-700" : "bg-navy-700/40",
+          )}
+        >
+          {choix > 0 ? choix : ""}
+        </span>
+      )}
       <button
         type="button"
         onClick={surOuverture}
-        aria-label={`Ouvrir ${media.nom}`}
-        className="group flex w-full min-w-0 flex-col gap-2 rounded-[16px] border border-border bg-card p-2 text-left shadow-arena transition-colors outline-none hover:border-border-strong hover:bg-navy-50/60 focus-visible:border-navy-700 focus-visible:ring-4 focus-visible:ring-navy-100"
+        aria-label={choix === null ? `Ouvrir ${media.nom}` : `Choisir ${media.nom}`}
+        aria-pressed={choix === null ? undefined : choix > 0}
+        className="group flex w-full min-w-0 flex-col gap-2 rounded-[16px] border border-border bg-card p-2 text-left shadow-arena transition-colors outline-none hover:border-border-strong hover:bg-navy-50/60 focus-visible:border-navy-700 focus-visible:ring-4 focus-visible:ring-navy-100 aria-pressed:border-info-700 aria-pressed:bg-info-50 [&_img]:pointer-events-none"
       >
         <MiniatureMedia
           media={media}
@@ -123,6 +142,7 @@ export function Mediatheque({
   const champ = useRef<ChampFichiersRef>(null);
   /** Client qui recevra les fichiers choisis dans la fenêtre du navigateur. */
   const clientDesFichiers = useRef<string | null>(null);
+  const dossierDesFichiers = useRef<string | null>(null);
 
   const [fiche, setFiche] = useState<MediaBibliotheque | null>(null);
   /** Fenêtre « pour quel client ? » : fichiers déjà déposés, ou [] si rien n'est encore choisi. */
@@ -142,9 +162,28 @@ export function Mediatheque({
     }
   }
 
+  // Dossiers (contrat, section 96) : seulement chez un client qui en a.
+  const rangement = page.rangement;
+  const { ranger } = useRangement();
+  const [choix, setChoix] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
+  const viderSelection = () => {
+    setSelection([]);
+    setChoix(false);
+  };
+  const [clientConnu, setClientConnu] = useState(filtres.marqueId);
+  if (filtres.marqueId !== clientConnu) {
+    // Autre client : ses fichiers ne se mélangent pas à la sélection en cours.
+    setClientConnu(filtres.marqueId);
+    viderSelection();
+  }
+
   const file = useEnvois({
     mode,
-    surAjout: () => router.refresh(),
+    surAjout: (media, marqueId, dossier) => {
+      if (dossier) ranger({ geste: "deplacer", marqueId, medias: [media.id], dossiers: [], vers: dossier }, null);
+      else router.refresh();
+    },
   });
 
   function aller(suite: { marqueId?: string | null; type?: TypeMedia | null; recherche?: string; page?: number }) {
@@ -153,6 +192,8 @@ export function Mediatheque({
       marqueId: suite.marqueId !== undefined ? suite.marqueId : filtres.marqueId,
       type: suite.type !== undefined ? suite.type : filtres.type,
       recherche,
+      // Le dossier ouvert reste ouvert quand on filtre ; un autre client commence à son premier niveau.
+      ...(suite.marqueId === undefined && rangement ? { dossier: rangement.dossier, restants: rangement.restants } : {}),
       page: suite.page ?? 1,
     });
     // La recherche part avec le reste : la pause de saisie n'a plus rien à envoyer.
@@ -160,26 +201,29 @@ export function Mediatheque({
     demarrer(() => router.replace(cible, { scroll: false }));
   }
 
+  const dossier = rangement?.dossier ?? null;
+  const restants = rangement?.restants ?? false;
   useEffect(() => {
     const voulue = saisie.trim();
     if (voulue === demandee) return;
     const minuterie = setTimeout(() => {
       setDemandee(voulue);
       demarrer(() =>
-        router.replace(adresseMedias({ marqueId: filtres.marqueId, type: filtres.type, recherche: voulue }), {
+        router.replace(adresseMedias({ marqueId: filtres.marqueId, type: filtres.type, recherche: voulue, dossier, restants }), {
           scroll: false,
         }),
       );
     }, DELAI_RECHERCHE_MS);
     return () => clearTimeout(minuterie);
-  }, [saisie, demandee, filtres.marqueId, filtres.type, router, demarrer]);
+  }, [saisie, demandee, filtres.marqueId, filtres.type, dossier, restants, router, demarrer]);
 
   /** Point d'entrée unique de l'ajout : bouton, zone de dépôt, fichiers lâchés sur la page. */
   function ajouterFichiers(fichiers: File[] | null) {
     if (filtres.marqueId) {
-      if (fichiers) file.ajouter(fichiers, filtres.marqueId);
+      if (fichiers) file.ajouter(fichiers, filtres.marqueId, dossier);
       else {
         clientDesFichiers.current = filtres.marqueId;
+        dossierDesFichiers.current = dossier;
         champ.current?.ouvrir();
       }
       return;
@@ -196,6 +240,7 @@ export function Mediatheque({
     if (fichiers.length > 0) file.ajouter(fichiers, clientChoisi);
     else {
       clientDesFichiers.current = clientChoisi;
+      dossierDesFichiers.current = null;
       champ.current?.ouvrir();
     }
     setSaisie("");
@@ -236,7 +281,7 @@ export function Mediatheque({
           ref={champ}
           surFichiers={(fichiers) => {
             const client = clientDesFichiers.current ?? filtres.marqueId;
-            if (client) file.ajouter(fichiers, client);
+            if (client) file.ajouter(fichiers, client, dossierDesFichiers.current);
           }}
         />
 
@@ -281,6 +326,8 @@ export function Mediatheque({
                             marqueId: filtres.marqueId,
                             type: onglet.type,
                             recherche: filtres.recherche,
+                            dossier,
+                            restants,
                           })}
                           replace
                           scroll={false}
@@ -334,6 +381,16 @@ export function Mediatheque({
 
             <FileEnvois file={file} />
 
+            {rangement && clientAffiche && (
+              <BlocDossiers
+                marque={clientAffiche}
+                rangement={rangement}
+                recherche={filtres.recherche}
+                selectionOuverte={choix}
+                surSelectionner={() => (choix ? viderSelection() : setChoix(true))}
+              />
+            )}
+
             {/* Grille */}
             {page.medias.length === 0 ? (
               filtre ? (
@@ -356,6 +413,14 @@ export function Mediatheque({
                     </Button>
                   }
                 />
+              ) : rangement && (restants || dossier || rangement.dossiers.length > 0) ? (
+                <p className="rounded-[16px] border border-dashed border-border-strong bg-card/70 px-6 py-8 text-center text-sm text-muted-foreground">
+                  {restants
+                    ? "Toutes les photos et vidéos sont déjà dans une publication."
+                    : dossier
+                      ? "Pas de fichier ici pour le moment. Ajoute-en avec « Ajouter des fichiers », ou déplaces-en depuis un autre dossier."
+                      : "Tous les fichiers sont rangés dans les dossiers."}
+                </p>
               ) : (
                 <EtatVide
                   icone={Images}
@@ -384,7 +449,11 @@ export function Mediatheque({
                     key={media.id}
                     media={media}
                     avecClient={!filtres.marqueId}
-                    surOuverture={() => setFiche(media)}
+                    surOuverture={() =>
+                      choix ? setSelection((s) => (s.includes(media.id) ? s.filter((id) => id !== media.id) : [...s, media.id])) : setFiche(media)
+                    }
+                    choix={choix ? selection.indexOf(media.id) + 1 : null}
+                    glisse={rangement ? glisser(() => ({ medias: selection.includes(media.id) ? selection : [media.id], dossiers: [] })) : undefined}
                   />
                 ))}
               </ul>
@@ -394,7 +463,7 @@ export function Mediatheque({
               <nav aria-label="Pages de la médiathèque" className="flex items-center justify-between gap-3 pt-1">
                 {page.page > 1 ? (
                   <Link
-                    href={adresseMedias({ ...filtres, page: page.page - 1 })}
+                    href={adresseMedias({ ...filtres, dossier, restants, page: page.page - 1 })}
                     className={buttonVariants({ variant: "outline", size: "lg" })}
                   >
                     <ChevronLeft aria-hidden="true" />
@@ -408,7 +477,7 @@ export function Mediatheque({
                 </p>
                 {page.page < page.nbPages ? (
                   <Link
-                    href={adresseMedias({ ...filtres, page: page.page + 1 })}
+                    href={adresseMedias({ ...filtres, dossier, restants, page: page.page + 1 })}
                     className={buttonVariants({ variant: "outline", size: "lg" })}
                   >
                     Suivante
@@ -418,6 +487,10 @@ export function Mediatheque({
                   <span />
                 )}
               </nav>
+            )}
+
+            {rangement && clientAffiche && (
+              <BarreSelection marqueId={clientAffiche.id} dossiers={rangement.dossiers} selection={selection} surVider={viderSelection} />
             )}
           </div>
         )}

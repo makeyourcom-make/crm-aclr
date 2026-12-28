@@ -35,6 +35,8 @@ export interface Envoi {
 interface EnvoiInterne extends Envoi {
   fichier: File;
   marqueId: string;
+  /** Dossier ouvert au moment du dépôt (contrat, section 96) : changer de dossier pendant l'envoi n'y change rien. */
+  dossier: string | null;
   controleur: AbortController | null;
 }
 
@@ -43,7 +45,7 @@ export interface OptionsEnvois {
   /** Types acceptés ; tous par défaut. */
   types?: readonly TypeMedia[] | null;
   /** Appelé après chaque fichier ajouté à la médiathèque. */
-  surAjout?(media: MediaVue, marqueId: string): void;
+  surAjout?(media: MediaVue, marqueId: string, dossier: string | null): void;
   /** Appelé quand la file est vide (tout est envoyé, refusé ou annulé). */
   surFin?(): void;
 }
@@ -52,7 +54,7 @@ export interface FileDEnvois {
   envois: Envoi[];
   /** Vrai tant qu'un fichier attend ou part. */
   actif: boolean;
-  ajouter(fichiers: readonly File[], marqueId: string): void;
+  ajouter(fichiers: readonly File[], marqueId: string, dossier?: string | null): void;
   annuler(id: string): void;
   /** Retire de la liste tout ce qui est terminé, refusé ou annulé. */
   vider(): void;
@@ -111,7 +113,7 @@ export function useEnvois(options: OptionsEnvois): FileDEnvois {
           });
           suivant.etat = "termine";
           suivant.progression = 1;
-          reglages.current.surAjout?.(media, suivant.marqueId);
+          reglages.current.surAjout?.(media, suivant.marqueId, suivant.dossier);
         } catch (erreur) {
           if (erreur instanceof EnvoiAnnule || controleur.signal.aborted) {
             suivant.etat = "annule";
@@ -130,7 +132,7 @@ export function useEnvois(options: OptionsEnvois): FileDEnvois {
   }, [afficher]);
 
   const ajouter = useCallback(
-    (fichiers: readonly File[], marqueId: string) => {
+    (fichiers: readonly File[], marqueId: string, dossier: string | null = null) => {
       if (fichiers.length === 0 || !marqueId) return;
       // Un nouveau lot remplace le compte rendu du précédent.
       if (!file.current.some(enCours)) file.current = [];
@@ -148,6 +150,7 @@ export function useEnvois(options: OptionsEnvois): FileDEnvois {
           erreur: refus,
           fichier,
           marqueId,
+          dossier,
           controleur: null,
         });
       }

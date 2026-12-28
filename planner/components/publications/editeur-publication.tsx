@@ -78,7 +78,7 @@ import {
   PREMIER_COMMENTAIRE_MAX,
   TITRE_INTERNE_MAX,
 } from "@planner/lib/publications/schemas";
-import type { CanalVue, MarqueVue, PublicationVue } from "@planner/lib/publications/vues";
+import type { CanalVue, MarqueVue, MediaVue, PublicationVue } from "@planner/lib/publications/vues";
 import { controlerPublication, LISTE_RESEAUX, RESEAUX } from "@planner/lib/reseaux";
 import { cn } from "@planner/lib/utils";
 
@@ -88,7 +88,7 @@ export interface EditeurPublicationProps {
   /** Clients proposés, avec leurs canaux. Pour une publication existante, le sien y figure. */
   marques: readonly MarqueVue[];
   /** Nouvelle publication : client et date de départ (lus dans l'adresse). */
-  depart?: { marqueId: string | null; heureLocale: string | null };
+  depart?: { marqueId: string | null; heureLocale: string | null; medias?: MediaVue[] };
   /** Affiché sous les boutons, dans la colonne du formulaire (commentaires, historique). */
   apres?: ReactNode;
 }
@@ -167,7 +167,7 @@ function Formulaire({
   const [initiale] = useState<SaisiePublication>(() =>
     publication
       ? saisieDepuisPublication(publication)
-      : saisieVide(depart?.marqueId ?? null, depart?.heureLocale ?? null),
+      : saisieVide(depart?.marqueId ?? null, depart?.heureLocale ?? null, depart?.medias),
   );
   const [saisie, setSaisie] = useState<SaisiePublication>(initiale);
   const [plusOuvert, setPlusOuvert] = useState(

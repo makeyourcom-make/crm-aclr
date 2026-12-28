@@ -10,7 +10,8 @@ import { EditeurPublication } from "@planner/components/publications/editeur-pub
 import { heureDepuisAdresse } from "@planner/components/publications/formulaire";
 import { buttonVariants } from "@planner/components/ui/button";
 import { aAccesCreation } from "@planner/lib/creation";
-import { listerMarques } from "@planner/lib/publications/requetes";
+import { PUBLICATION_MAX } from "@planner/lib/medias/dossiers-regles";
+import { listerMarques, mediasDeLaMarque } from "@planner/lib/publications/requetes";
 import { exigerEquipe } from "@planner/lib/session";
 
 export const metadata: Metadata = { title: "Nouvelle publication" };
@@ -41,6 +42,9 @@ export default async function PageNouvellePublication({
   const marque = marques.find((m) => m.id === marqueVoulue) ?? null;
   const marqueId = marque?.id ?? null;
   const heureLocale = heureDepuisAdresse(premier(parametres.date), premier(parametres.heure));
+  // Fichiers choisis dans la médiathèque (contrat, section 96) : dans l'ordre choisi, et de ce client seulement.
+  const idsMedias = [...new Set((premier(parametres.medias) ?? "").split(",").filter(Boolean))].slice(0, PUBLICATION_MAX);
+  const medias = marqueId && idsMedias.length > 0 ? await mediasDeLaMarque(marqueId, idsMedias) : [];
   // Ouverte depuis le calendrier d'un client : on y revient, à la semaine du jour choisi.
   const semaine = heureLocale ? `?semaine=${heureLocale.slice(0, 10)}` : "";
 
@@ -85,7 +89,7 @@ export default async function PageNouvellePublication({
               </span>
             </Link>
           )}
-          <EditeurPublication publication={null} marques={marques} depart={{ marqueId, heureLocale }} />
+          <EditeurPublication publication={null} marques={marques} depart={{ marqueId, heureLocale, medias }} />
         </div>
       )}
     </PageShell>

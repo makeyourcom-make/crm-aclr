@@ -53,12 +53,17 @@ export interface FiltresAdresse {
   type?: TypeMedia | null;
   recherche?: string | null;
   page?: number | null;
+  /** Médiathèque rangée en dossiers (contrat, section 96). */
+  dossier?: string | null;
+  restants?: boolean;
 }
 
 /** « /medias?client=…&type=images&q=…&page=2 » : le filtre se retrouve en rechargeant la page. */
 export function adresseMedias(filtres: FiltresAdresse = {}): string {
   const parametres = new URLSearchParams();
   if (filtres.marqueId) parametres.set("client", filtres.marqueId);
+  if (filtres.restants) parametres.set("vue", "restants");
+  else if (filtres.dossier) parametres.set("dossier", filtres.dossier);
   if (filtres.type) parametres.set("type", TYPES_ADRESSE[filtres.type]);
   const recherche = (filtres.recherche ?? "").trim();
   if (recherche) parametres.set("q", recherche);

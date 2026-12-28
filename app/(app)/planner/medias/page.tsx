@@ -19,6 +19,7 @@ function premier(valeur: string | string[] | undefined): string {
 
 /**
  * Médiathèque : les fichiers de chaque client, à ajouter, renommer, supprimer.
+ * Un client rangé en dossiers a aussi `&dossier=<id>` ou `&vue=restants`.
  * Les filtres sont dans l'adresse : `?client=<id>&type=images|videos|documents&q=<nom>&page=<n>`.
  */
 export default async function PageMedias({ searchParams }: { searchParams: Promise<Parametres> }) {
@@ -37,6 +38,7 @@ export default async function PageMedias({ searchParams }: { searchParams: Promi
       marqueId,
       type,
       recherche,
+      rangement: { dossier: premier(parametres.dossier) || null, restants: premier(parametres.vue) === "restants" },
       page: Number.isFinite(numero) && numero > 0 ? numero : 1,
     }).catch((erreur: unknown) => {
       // Client inconnu ou hors de portée : on revient à la vue d'ensemble, sans rien révéler.

@@ -5,6 +5,7 @@
 import type { TypeMedia } from "@myc/planner-prisma";
 
 import type { EtatCombine } from "@planner/lib/publications/etat";
+import type { RangementVue } from "@planner/lib/medias/dossiers-regles";
 import type { MarqueResume, MediaVue } from "@planner/lib/publications/vues";
 
 /** Où partent les fichiers : disque du serveur (développement) ou Vercel Blob. */
@@ -25,6 +26,8 @@ export interface PageMedias {
   nbPages: number;
   /** Nombre de médias par type, sans tenir compte du filtre de type. */
   parType: Record<TypeMedia, number>;
+  /** Dossiers de ce client (contrat, section 96) ; null : liste à plat. */
+  rangement: RangementVue | null;
 }
 
 /** Une publication qui utilise un média. */

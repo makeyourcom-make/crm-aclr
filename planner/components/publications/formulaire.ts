@@ -73,6 +73,7 @@ export type CanalChoisissable = Pick<CanalVue, "id" | "reseau" | "ordre">;
 export function saisieVide(
   marqueId: string | null = null,
   heureLocale: string | null = null,
+  medias: MediaVue[] = [],
 ): SaisiePublication {
   return {
     marqueId,
@@ -80,7 +81,7 @@ export function saisieVide(
     texte: "",
     heureLocale,
     cibles: [],
-    medias: [],
+    medias,
     premierCommentaire: "",
   };
 }

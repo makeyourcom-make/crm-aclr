@@ -40,6 +40,8 @@ import {
   type Stockage,
 } from "@planner/lib/stockage";
 
+import { rangementPourListe } from "./dossiers";
+import { clePlace } from "./dossiers-regles";
 import {
   assainirMesures,
   controlerTaille,
@@ -92,6 +94,8 @@ export interface FiltresMedias {
   types?: readonly TypeMedia[] | null;
   /** Recherche dans le nom du fichier. */
   recherche?: string | null;
+  /** Médiathèque rangée en dossiers (contrat, section 96) : absent, la liste reste à plat (sélecteur de l'éditeur, connecteur). */
+  rangement?: { dossier: string | null; restants: boolean } | null;
   /** À partir de 1. */
   page?: number;
   parPage?: number;
@@ -120,6 +124,8 @@ export async function listerMedias(acteur: Acteur, filtres: FiltresMedias = {}):
   const types = (filtres.types ?? []).filter((t) => TYPES_MEDIA.includes(t));
   const parPage = Math.min(MEDIAS_PAR_PAGE_MAX, Math.max(1, Math.floor(filtres.parPage ?? MEDIAS_PAR_PAGE)));
 
+  const range = marqueId && filtres.rangement ? await rangementPourListe(marqueId, { ...filtres.rangement, recherche }) : null;
+
   // Le filtre de portée est toujours présent : un filtre ne peut pas élargir ce que l'acteur voit.
   const base: Prisma.MediaWhereInput = {
     AND: [
@@ -127,6 +133,7 @@ export async function listerMedias(acteur: Acteur, filtres: FiltresMedias = {}):
       marqueId ? { marqueId } : { marque: { archive: false } },
       recherche ? { nom: { contains: recherche, mode: "insensitive" } } : {},
       types.length > 0 ? { type: { in: types } } : {},
+      range?.filtre ?? {},
     ],
   };
   const where: Prisma.MediaWhereInput = filtres.type ? { AND: [base, { type: filtres.type }] } : base;
@@ -162,6 +169,7 @@ export async function listerMedias(acteur: Acteur, filtres: FiltresMedias = {}):
     parPage,
     nbPages,
     parType,
+    rangement: range?.vue ?? null,
   };
 }
 
@@ -353,6 +361,8 @@ export async function supprimerMedia(
     if (code === "P2025") throw new ErreurAcces("introuvable", MEDIA_INTROUVABLE);
     throw erreur;
   }
+
+  await prisma.reglage.deleteMany({ where: { cle: clePlace(media.marqueId, media.id) } });
 
   // La ligne n'existe plus : un fichier qui resterait ne doit pas faire échouer le geste.
   if (!estCleProtegee(media.cle)) {
