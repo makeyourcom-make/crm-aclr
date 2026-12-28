@@ -58,7 +58,7 @@ export async function missionReferencement(acteur: Acteur, marqueId: string, opt
     const e = await lireEtat(id);
     if (!e.actif) continue;
     if (options.agentDuClient) await changer(id, (x) => ({ etat: { ...x, agentLe: maintenant.toISOString() }, rendu: null }), site.membre.id);
-    const attente = e.modifs.filter((m) => m.auteur === "l'agent" && ["a_valider", "validee"].includes(m.statut) && m.changement.type !== "a_la_main");
+    const attente = e.modifs.filter((m) => m.auteur === "l'agent" && ["a_valider", "validee", "echec"].includes(m.statut) && m.changement.type !== "a_la_main");
     sites.push({
       canalId: id,
       client: site.marque,
@@ -130,7 +130,7 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
     await essayer(d.id, async () => {
       const e = await lireEtat(canalId);
       const m = trouver(e, d.id);
-      if (m.auteur !== "l'agent" || !["a_valider", "validee"].includes(m.statut)) throw new ErreurMetier("Cette modification n'attend pas l'agent.");
+      if (m.auteur !== "l'agent" || !["a_valider", "validee", "echec"].includes(m.statut)) throw new ErreurMetier("Cette modification n'attend pas l'agent.");
       if (!e.actif || e.mode !== "auto") throw new ErreurMetier("L'agent ne décide pas seul pour ce site.");
       if (d.decision === "valider") {
         if (!partSeule(m.changement, e, site)) throw new ErreurMetier("Cette modification attend une personne.");
@@ -141,7 +141,7 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
         canalId,
         (x) => {
           const avant = trouver(x, d.id);
-          if (!["a_valider", "validee"].includes(avant.statut)) throw new ErreurMetier("Cette modification vient d'être décidée.");
+          if (!["a_valider", "validee", "echec"].includes(avant.statut)) throw new ErreurMetier("Cette modification vient d'être décidée.");
           return { etat: remplacer(x, { ...avant, statut: d.decision === "valider" ? "validee" : "refusee", decideLe: maintenant.toISOString(), decidePar: "réglage automatique", message: null }), rendu: null };
         },
         site.membre.id,

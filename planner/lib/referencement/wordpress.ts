@@ -3,14 +3,16 @@
  * pouvoir remettre l'ancien contenu.
  *
  * Seuls changent : le titre et la description Google (Yoast), ou UNE phrase d'un
- * contenu existant (texte simple ou Elementor). Jamais une page entière, le
+ * contenu existant (texte simple, Elementor, ou bloc de code Elementor hors menu,
+ * en-tête, pied de page et formulaire). Jamais une page entière, le
  * design, un prix, un menu, un réglage ni une extension. Une phrase absente, ou
  * présente plusieurs fois, arrête tout : rien n'est deviné. Après écriture, le
  * site est relu ; s'il n'a pas gardé exactement ce qui était prévu, l'ancien
  * contenu est remis.
  */
 import { ErreurMetier } from "@planner/lib/erreurs";
-import { echapper, motsEntiers, parcourirElementor, placesDe } from "@planner/lib/referencement/fragment";
+import { echapper, motsEntiers, parcourirElementor, placesDe, type Place } from "@planner/lib/referencement/fragment";
+import { zonesDeContenu } from "@planner/lib/referencement/netlify";
 import { memeAdresse } from "@planner/lib/referencement/page";
 import type { Amelioration, Analyse, Retour } from "@planner/lib/referencement/regles";
 import { appeler, ErreurWordpress, transportReel, type AccesWordpress, type Transport } from "@planner/lib/wordpress/api";
@@ -74,12 +76,12 @@ async function changerChamp(acces: AccesWordpress, page: ContenuWordpress, conte
   return typeof avant === "string" ? avant : "";
 }
 
-type Remplacer = (code: string, riche: boolean) => { code: string; de: string; a: string }[];
+type Remplacer = (code: string, riche: boolean, estCode: boolean) => { code: string; de: string; a: string }[];
 
 /** Change une phrase, à un seul endroit, dans Elementor ou dans le texte de WordPress. */
 async function changerContenu(acces: AccesWordpress, page: ContenuWordpress, contenu: Contenu, remplacer: Remplacer, transport: Transport): Promise<Retour> {
   const trouves: { code: string; de: string; a: string }[] = [];
-  const absente = "Cette phrase n'est pas dans le contenu modifiable de la page (elle vient peut-être d'un modèle ou contient une mise en forme) : à faire à la main.";
+  const absente = "Cette phrase n'est pas dans le contenu modifiable de la page (elle vient peut-être d'un modèle, ou une mise en forme la coupe) : choisis d'autres mots de la page.";
   const plusieurs = "Cette phrase apparaît plusieurs fois dans la page : choisis-en une plus longue.";
 
   if (estElementor(contenu)) {
@@ -90,11 +92,15 @@ async function changerContenu(acces: AccesWordpress, page: ContenuWordpress, con
     } catch {
       throw new ErreurMetier("Le contenu Elementor de cette page n'est pas lisible : à faire à la main.");
     }
-    parcourirElementor(donnees, (texte, riche) => {
-      const r = remplacer(texte, riche);
-      trouves.push(...r);
-      return r.length === 1 ? r[0].code : texte;
-    });
+    parcourirElementor(
+      donnees,
+      (texte, riche, estCode) => {
+        const r = remplacer(texte, riche, estCode);
+        trouves.push(...r);
+        return r.length === 1 ? r[0].code : texte;
+      },
+      true,
+    );
     if (trouves.length === 0) throw new ErreurMetier(absente);
     if (trouves.length > 1) throw new ErreurMetier(plusieurs);
     const prevu = JSON.stringify(donnees);
@@ -114,7 +120,7 @@ async function changerContenu(acces: AccesWordpress, page: ContenuWordpress, con
   }
 
   const brut = contenu.content?.raw ?? "";
-  trouves.push(...remplacer(brut, true));
+  trouves.push(...remplacer(brut, true, false));
   if (trouves.length === 0) throw new ErreurMetier(absente);
   if (trouves.length > 1) throw new ErreurMetier(plusieurs);
   const apres = await ecrire(acces, page, { content: trouves[0].code }, transport);
@@ -123,6 +129,12 @@ async function changerContenu(acces: AccesWordpress, page: ContenuWordpress, con
     throw new ErreurMetier("Le site n'a pas gardé exactement le texte prévu : l'ancien contenu a été remis. À faire à la main.");
   }
   return { ou: "contenu", de: trouves[0].de, a: trouves[0].a };
+}
+
+/** Dans un bloc de code, une page entière peut être écrite : son menu, son pied de page et ses formulaires restent intouchables. */
+function placesOuvertes(code: string, phrase: string, estCode: boolean): Place[] {
+  if (!estCode) return placesDe(code, phrase);
+  return zonesDeContenu(code).flatMap((z) => placesDe(code.slice(z.debut, z.fin), phrase).map((p) => ({ ...p, debut: p.debut + z.debut, fin: p.fin + z.debut })));
 }
 
 function exigerBonnePage(contenu: Contenu, adresse: string): void {
@@ -143,7 +155,7 @@ export async function appliquerSurWordpress(
 
   const poser = (code: string, debut: number, fin: number, a: string) => ({ code: code.slice(0, debut) + a + code.slice(fin), de: code.slice(debut, fin), a });
   if (c.type === "texte") {
-    return changerContenu(acces, page, contenu, (code) => placesDe(code, c.avant).map((p) => poser(code, p.debut, p.fin, echapper(c.apres))), transport);
+    return changerContenu(acces, page, contenu, (code, _riche, estCode) => placesOuvertes(code, c.avant, estCode).map((p) => poser(code, p.debut, p.fin, echapper(c.apres))), transport);
   }
   // Un lien se pose sur la première apparition seulement : les suivantes restent du texte.
   let pose = false;
@@ -151,8 +163,8 @@ export async function appliquerSurWordpress(
     acces,
     page,
     contenu,
-    (code, riche) => {
-      const p = riche && !pose ? placesDe(code, c.phrase).find((x) => !x.dansLien && motsEntiers(code, x)) : undefined;
+    (code, riche, estCode) => {
+      const p = riche && !pose ? placesOuvertes(code, c.phrase, estCode).find((x) => !x.dansLien && motsEntiers(code, x)) : undefined;
       if (!p) return [];
       pose = true;
       return [poser(code, p.debut, p.fin, `<a href="${echapper(c.vers)}">${code.slice(p.debut, p.fin)}</a>`)];

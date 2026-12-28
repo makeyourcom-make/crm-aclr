@@ -81,9 +81,10 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
   const analyse = useAgir();
   const a = s.analyse;
   // Dans l'ordre de l'agent : la plus utile d'abord.
-  const aValider = s.modifs.filter((m) => m.statut === "a_valider").reverse();
-  const enSuspens = s.modifs.filter((m) => m.statut === "validee" || m.statut === "echec");
-  const suivies = s.modifs.filter((m) => !aValider.includes(m) && !enSuspens.includes(m));
+  const parUnePersonne = s.modifs.filter((m) => m.changement.type === "a_la_main" && (m.statut === "a_valider" || m.statut === "validee"));
+  const aValider = s.modifs.filter((m) => m.statut === "a_valider" && !parUnePersonne.includes(m)).reverse();
+  const enSuspens = s.modifs.filter((m) => (m.statut === "validee" || m.statut === "echec") && !parUnePersonne.includes(m));
+  const suivies = s.modifs.filter((m) => !aValider.includes(m) && !enSuspens.includes(m) && !parUnePersonne.includes(m));
   const fermes = a?.champs && (!a.champs.pages || a.champs.product === false);
   const regler = (reglage: { actif: boolean; mode: "validation" | "auto" }, message: string) => agir(() => reglerTravailMensuel({ marqueId, canalId: s.canalId, ...reglage }), message);
 
@@ -159,6 +160,7 @@ function Site({ marqueId, site: s, plusieurs }: { marqueId: string; site: Refere
 
       <Liste titre="Proposées, à valider" modifs={aValider} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
       <Liste titre="Validées, pas encore sur le site" modifs={enSuspens} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
+      <Liste titre="Ce que l'agent ne peut pas faire seul" modifs={parUnePersonne} marqueId={marqueId} canalId={s.canalId} relie={s.relie} />
 
       {a && a.constats.length > 0 && (
         <details className="rounded-[12px] border border-border px-3.5 py-3">
@@ -535,13 +537,14 @@ function LigneModif({ marqueId, canalId, modif: m, relie }: { marqueId: string; 
     if (texte === null) return;
     valider(c.type === "texte" ? { ...c, apres: texte } : c.type === "titre_google" || c.type === "description_google" ? { ...c, texte } : undefined);
   };
+  const aLaMain = c.type === "a_la_main";
   const ouverte = m.statut === "a_valider" || m.statut === "validee" || m.statut === "echec";
 
   return (
     <li className="flex flex-col gap-2.5 py-3.5">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p className="text-sm font-extrabold text-foreground">{c.type === "a_la_main" && !c.adresse ? m.libelle : `${m.libelle} : ${m.page}`}</p>
-        {m.statut !== "a_valider" && <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", COULEUR_STATUT[m.statut])}>{c.type === "a_la_main" && m.statut === "validee" ? "À faire à la main" : LIBELLE_STATUT[m.statut]}</span>}
+        {m.statut !== "a_valider" && !(aLaMain && m.statut === "validee") && <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", COULEUR_STATUT[m.statut])}>{LIBELLE_STATUT[m.statut]}</span>}
       </div>
 
       {texte === null ? (
@@ -572,14 +575,14 @@ function LigneModif({ marqueId, canalId, modif: m, relie }: { marqueId: string; 
       <div className="flex flex-wrap items-center gap-1.5">
         {ouverte && texte === null && (
           <>
-            {m.statut === "a_valider" ? (
+            {m.statut === "a_valider" && !aLaMain ? (
               <Button type="button" size="sm" disabled={enCours} onClick={() => valider()}>
                 <Check aria-hidden="true" />
-                {relie && c.type !== "a_la_main" ? "Valider et mettre en ligne" : "Valider"}
+                {relie ? "Valider et mettre en ligne" : "Valider"}
               </Button>
             ) : (
               relie &&
-              c.type !== "a_la_main" && (
+              !aLaMain && (
                 <Button type="button" size="sm" disabled={enCours} onClick={() => valider()}>
                   <Check aria-hidden="true" />
                   Mettre en ligne
@@ -592,15 +595,15 @@ function LigneModif({ marqueId, canalId, modif: m, relie }: { marqueId: string; 
                 Corriger
               </Button>
             )}
-            {m.statut !== "a_valider" && (
+            {(aLaMain || m.statut !== "a_valider") && (
               <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => agir(() => marquerFaiteSite(ids), "Notée comme faite.")}>
                 <Check aria-hidden="true" />
-                Je l&apos;ai fait à la main
+                {aLaMain ? "C'est fait" : "Je l'ai fait à la main"}
               </Button>
             )}
-            <Button type="button" size="sm" variant="ghost" disabled={enCours} onClick={() => agir(() => deciderAmeliorationSite({ ...ids, decision: "refuser" }), "Refusée.")}>
+            <Button type="button" size="sm" variant="ghost" disabled={enCours} onClick={() => agir(() => deciderAmeliorationSite({ ...ids, decision: "refuser" }), aLaMain ? "Retirée de la liste." : "Refusée.")}>
               <X aria-hidden="true" />
-              Refuser
+              {aLaMain ? "Ignorer" : "Refuser"}
             </Button>
           </>
         )}

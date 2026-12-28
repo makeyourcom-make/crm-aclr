@@ -484,7 +484,7 @@ export const LIBELLE_AMELIORATION: Record<Amelioration["type"], string> = {
   texte: "Texte de la page",
   lien_interne: "Lien vers une autre page",
   nouvelle_page: "Nouvelle page",
-  a_la_main: "À faire à la main",
+  a_la_main: "À faire par une personne",
 };
 
 /** La phrase de « Ce qui a été fait », lue par le client. */

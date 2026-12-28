@@ -435,11 +435,24 @@ export function pageVisee(adresse: string, e: EtatReferencement, ref: Referencem
   return page;
 }
 
+/** Un geste que les outils savent faire ne se rend pas à une personne (Arthur, 28.12.2026). */
+export function faisableSeul(texte: string, e: EtatReferencement): boolean {
+  const dit = comparable(texte);
+  if (/^(poser|ajouter|mettre|placer|inserer|creer|faire) (un|le|des|les|\d+|deux|trois) liens?\b/.test(dit)) return true;
+  return e.modifs.some(({ statut, changement: x }) => {
+    if (statut !== "echec" || x.type === "a_la_main" || x.type === "nouvelle_page") return false;
+    return dit.includes(comparable(x.type === "lien_interne" ? x.phrase : x.type === "texte" ? x.apres : x.texte));
+  });
+}
+
 export async function controler(site: Site, c: Amelioration, e: EtatReferencement, ref: Referencement, parAgent: boolean, maintenant: Date, deps: DependancesReferencement): Promise<string | null> {
   const lire = deps.lire ?? lirePublique;
   if (e.modifs.some((m) => enAttente(m) && memeAmelioration(m.changement, c))) throw new ErreurMetier("La même modification attend déjà.");
   if (c.type === "a_la_main") {
     if (parAgent && e.modifs.some((m) => m.statut === "refusee" && memeAmelioration(m.changement, c))) throw new ErreurMetier("Déjà refusé par l'équipe.");
+    if (parAgent && faisableSeul(c.texte, e)) {
+      throw new ErreurMetier("Un lien, une phrase, un titre ou une description Google se propose avec sa propre sorte (`lien_interne`, `texte`, `titre_google`, `description_google`), jamais à la main. Si le site a refusé ces mots, choisis-en d'autres dans la page.");
+    }
     return null;
   }
   if (c.type === "nouvelle_page") {

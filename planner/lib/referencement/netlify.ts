@@ -13,7 +13,7 @@ import { echapper, motsEntiers, placesDe } from "@planner/lib/referencement/frag
 import { decoder, serrer } from "@planner/lib/referencement/page";
 import type { Amelioration, Retour } from "@planner/lib/referencement/regles";
 
-const ABSENTE = "Cette phrase n'est pas d'un seul tenant dans le contenu de la page (une mise en forme la coupe peut-être) : à faire à la main.";
+const ABSENTE = "Cette phrase n'est pas d'un seul tenant dans le contenu de la page (une mise en forme la coupe peut-être) : choisis d'autres mots de la page.";
 const PLUSIEURS = "Cette phrase apparaît plusieurs fois dans la page : choisis-en une plus longue.";
 const CHANGE = "Cet endroit a été changé depuis sur le site : l'ancien texte n'a pas été remis, pour ne rien écraser.";
 
@@ -80,7 +80,7 @@ export function changerPage(html: string, c: Exclude<Amelioration, { type: "a_la
   const places = zonesDeContenu(html).flatMap((z) => placesDe(html.slice(z.debut, z.fin), cherche).map((p) => ({ ...p, debut: p.debut + z.debut, fin: p.fin + z.debut })));
   if (c.type === "lien_interne") {
     const p = places.find((x) => !x.dansLien && motsEntiers(html, x));
-    if (!p) throw new ErreurMetier("Ces mots ne se trouvent pas dans un texte de la page où poser un lien : à faire à la main.");
+    if (!p) throw new ErreurMetier("Ces mots ne se trouvent pas dans un texte de la page où poser un lien : choisis d'autres mots de la page.");
     return poser(html, p.debut, p.fin, `<a href="${echapper(c.vers)}">${html.slice(p.debut, p.fin)}</a>`, "contenu");
   }
   if (places.length === 0) throw new ErreurMetier(ABSENTE);

@@ -85,10 +85,14 @@ export async function chargerAValider(acteur: Acteur, maintenant: Date = new Dat
 
     const site = siens.filter((c) => c.reseau === "SITE_WEB").flatMap((c) => lire(SchemaEtatReferencement, valeurs.get(cleReferencement(c.id)))?.modifs ?? []);
     const lienSite = `${fiche}?onglet=marque#referencement-mensuel`;
-    const siteAValider = site.filter((m) => m.statut === "a_valider").length;
+    // Un geste « à la main » ne se valide pas : il se fait.
+    const main = site.filter((m) => m.changement.type === "a_la_main");
+    const siteAValider = site.filter((m) => m.statut === "a_valider" && !main.includes(m)).length;
     ajouter("site", siteAValider, `${pluriel(siteAValider, "amélioration")} du site`, lienSite);
-    const siteAFaire = site.filter((m) => m.statut === "validee").length;
+    const siteAFaire = site.filter((m) => m.statut === "validee" && !main.includes(m)).length;
     ajouter("site", siteAFaire, `${pluriel(siteAFaire, "amélioration validée", "améliorations validées")}, pas encore en ligne`, lienSite);
+    const parUnePersonne = main.filter((m) => m.statut === "a_valider" || m.statut === "validee").length;
+    ajouter("site", parUnePersonne, `${pluriel(parUnePersonne, "point")} du site à faire par une personne`, lienSite);
 
     const google = siens.filter((c) => c.reseau === "GBP").flatMap((c) => lire(SchemaEtatFiche, valeurs.get(cleProfil(c.id)))?.modifs ?? []);
     const lienFiche = `${fiche}?onglet=marque#fiche-google`;

@@ -228,10 +228,12 @@ function LigneModif({ marqueId, canalId, modif: m }: { marqueId: string; canalId
       <div className="flex shrink-0 flex-wrap gap-1.5">
         {m.statut === "a_valider" && (
           <>
-            <Button type="button" size="sm" disabled={enCours} onClick={() => agir(() => deciderModificationFiche({ ...ids, decision: "valider" }), c.type === "a_la_main" ? "Validée : à faire à la main." : "Validée : Chrome l'appliquera à son prochain passage.")}>
-              <Check aria-hidden="true" />
-              Valider
-            </Button>
+            {c.type !== "a_la_main" && (
+              <Button type="button" size="sm" disabled={enCours} onClick={() => agir(() => deciderModificationFiche({ ...ids, decision: "valider" }), "Validée : Chrome l'appliquera à son prochain passage.")}>
+                <Check aria-hidden="true" />
+                Valider
+              </Button>
+            )}
             {c.type !== "a_la_main" && (
               <Button type="button" size="sm" variant="ghost" disabled={enCours} onClick={() => setEdition(true)}>
                 <Pencil aria-hidden="true" />
@@ -240,11 +242,11 @@ function LigneModif({ marqueId, canalId, modif: m }: { marqueId: string; canalId
             )}
             <Button type="button" size="sm" variant="outline" disabled={enCours} onClick={() => agir(() => deciderModificationFiche({ ...ids, decision: "refuser" }), "Refusée.")}>
               <X aria-hidden="true" />
-              Refuser
+              {c.type === "a_la_main" ? "Ignorer" : "Refuser"}
             </Button>
           </>
         )}
-        {((c.type === "a_la_main" && m.statut === "validee") || m.statut === "a_verifier" || m.statut === "echec") && (
+        {((c.type === "a_la_main" && (m.statut === "validee" || m.statut === "a_valider")) || m.statut === "a_verifier" || m.statut === "echec") && (
           <Button type="button" size="sm" variant={c.type === "a_la_main" ? "default" : "outline"} disabled={enCours} onClick={() => agir(() => marquerModificationFaite(ids), "Notée comme faite.")}>
             <Check aria-hidden="true" />
             C&apos;est fait
