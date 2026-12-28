@@ -340,6 +340,32 @@ export function BlocDossiers({
   );
 }
 
+/** Vue « Tous les clients » : l'entrée vers les dossiers, sinon rien ne dit qu'ils existent. */
+export function EntreesDossiers({ clients }: { clients: readonly { id: string; nom: string }[] }) {
+  if (clients.length === 0) return null;
+  return (
+    <ul aria-label="Clients rangés en dossiers" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {clients.map((c) => (
+        <li key={c.id} className="min-w-0">
+          <Link
+            href={adresseMedias({ marqueId: c.id })}
+            className="flex min-h-16 min-w-0 items-center gap-3 rounded-[16px] border border-border bg-card px-3 py-2 shadow-arena outline-none hover:border-border-strong focus-visible:ring-4 focus-visible:ring-navy-100"
+          >
+            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-gold-50 text-gold-700">
+              <Folder className="size-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-extrabold text-foreground">Dossiers de {c.nom}</span>
+              <span className="block text-xs font-medium text-muted-foreground">Ouvrir ses dossiers ou en créer un</span>
+            </span>
+            <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // ───────────────────────── Fichiers sélectionnés ─────────────────────────
 
 export function BarreSelection({ marqueId, dossiers, selection, surVider }: { marqueId: string; dossiers: readonly DossierMedias[]; selection: string[]; surVider(): void }) {

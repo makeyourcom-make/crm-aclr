@@ -33,7 +33,7 @@ import type { MediaBibliotheque, ModeStockage, PageMedias } from "@planner/lib/m
 import { cn } from "@planner/lib/utils";
 
 import { adresseMedias, resumeMedia } from "./details";
-import { BarreSelection, BlocDossiers, glisser, useRangement } from "./dossiers";
+import { BarreSelection, BlocDossiers, EntreesDossiers, glisser, useRangement } from "./dossiers";
 import { FicheMedia } from "./fiche-media";
 import { FileEnvois } from "./file-envois";
 import { useEnvois } from "./use-envois";
@@ -125,11 +125,14 @@ function TuileMedia({
 export function Mediatheque({
   page,
   clients,
+  avecDossiers = [],
   filtres,
   mode,
 }: {
   page: PageMedias;
   clients: ClientMediatheque[];
+  /** Clients rangés en dossiers (contrat, section 96) : proposés dans la vue « Tous les clients ». */
+  avecDossiers?: ClientMediatheque[];
   filtres: FiltresMediatheque;
   mode: ModeStockage;
 }) {
@@ -381,6 +384,7 @@ export function Mediatheque({
 
             <FileEnvois file={file} />
 
+            {!filtres.marqueId && <EntreesDossiers clients={avecDossiers} />}
             {rangement && clientAffiche && (
               <BlocDossiers
                 marque={clientAffiche}

@@ -40,15 +40,16 @@ interface Rangement {
 }
 
 /** Les dossiers sont ouverts client par client. */
-export async function aDesDossiers(marqueId: string): Promise<boolean> {
+export async function marquesAvecDossiers(): Promise<string[]> {
   const ligne = await prisma.reglage.findUnique({ where: { cle: CLE_MARQUES_DOSSIERS }, select: { valeur: true } });
   try {
     const lu: unknown = JSON.parse(ligne?.valeur ?? "[]");
-    return Array.isArray(lu) && lu.includes(marqueId);
+    return Array.isArray(lu) ? lu.filter((id): id is string => typeof id === "string") : [];
   } catch {
-    return false;
+    return [];
   }
 }
+const aDesDossiers = async (marqueId: string) => (await marquesAvecDossiers()).includes(marqueId);
 
 async function lire(base: Base, marqueId: string): Promise<Rangement> {
   const prefixe = prefixeDossiers(marqueId);

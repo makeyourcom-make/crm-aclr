@@ -5,6 +5,7 @@ import { adresseMedias, typeDepuisAdresse } from "@planner/components/medias/det
 import { Mediatheque } from "@planner/components/medias/mediatheque";
 import { ErreurAcces } from "@planner/lib/erreurs";
 import { listerMedias } from "@planner/lib/medias";
+import { marquesAvecDossiers } from "@planner/lib/medias/dossiers";
 import { listerMarques } from "@planner/lib/publications/requetes";
 import { exigerEquipe } from "@planner/lib/session";
 import { modeStockage } from "@planner/lib/stockage";
@@ -32,8 +33,9 @@ export default async function PageMedias({ searchParams }: { searchParams: Promi
   const recherche = premier(parametres.q).slice(0, 120);
   const numero = Number.parseInt(premier(parametres.page), 10);
 
-  const [marques, page] = await Promise.all([
+  const [marques, idsDossiers, page] = await Promise.all([
     listerMarques(acteur),
+    marquesAvecDossiers(),
     listerMedias(acteur, {
       marqueId,
       type,
@@ -59,6 +61,7 @@ export default async function PageMedias({ searchParams }: { searchParams: Promi
     <Mediatheque
       page={page}
       clients={clients}
+      avecDossiers={clients.filter((client) => idsDossiers.includes(client.id))}
       filtres={{ marqueId, type, recherche }}
       mode={modeStockage()}
     />
