@@ -197,7 +197,7 @@ export async function chargerStatsDuMois(
     },
     // Un mois sans rapport de Google n'a rien à montrer.
     fiches: fiches && fiches.fiches.length > 0 ? fiches : null,
-    fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-").replace(/ : autre\.$/, ".") })),
+    fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-").replace(/ : autre\.$/, ".").replace(/ : attributs\.$/, " : informations pratiques.") })),
     sites: sites.filter((s) => s.aDetailler),
   };
 }

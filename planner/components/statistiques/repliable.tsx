@@ -11,7 +11,8 @@ import { cn } from "@planner/lib/utils";
 
 export function Repliable({ total, visibles, children }: { total: number; visibles: number; children: ReactNode }) {
   const [ouvert, setOuvert] = useState(false);
-  if (total <= visibles) return children;
+  // Un clic pour une ou deux lignes de plus ne vaut pas la peine : tout est montré.
+  if (total <= visibles + 2) return children;
   return (
     <div data-replie={!ouvert} className="group/repli">
       {children}
