@@ -46,6 +46,11 @@ function exigerAllume(e: EtatReferencement): void {
 
 // ───────────────────────── Mission ─────────────────────────
 
+/** Dite à chaque passage : elle l'emporte sur la consigne écrite du robot, qui peut dater d'un autre réglage. */
+const REGLE_AUTONOME = "Autonomie : ce que tu décides part sur le site et la fiche Google, l'équipe surveille.";
+const REGLE_VALIDATION =
+  "Cette règle remplace toute consigne contraire : tu proposes, une personne valide, puis la mise en ligne se fait toute seule. Propose normalement (site, pages, fiche Google) et n'annonce rien comme fait. `enAttente` ne contient que ce qui est déjà validé et n'est pas passé : `valider` le relance ; ne refuse rien. Si les mots d'un texte ou d'un lien n'existent plus dans la page, propose une autre version.";
+
 /** Ce que l'agent d'un client a à faire aujourd'hui. `agentDuClient` : le robot dédié signale qu'il est là. */
 export async function missionReferencement(acteur: Acteur, marqueId: string, options: { agentDuClient?: boolean; maintenant?: Date } = {}) {
   const maintenant = options.maintenant ?? new Date();
@@ -65,6 +70,7 @@ export async function missionReferencement(acteur: Acteur, marqueId: string, opt
       site: site.adresse,
       siteConnecte: estRelie(site),
       autonome: e.mode === "auto" && estRelie(site),
+      regle: e.mode === "auto" ? REGLE_AUTONOME : REGLE_VALIDATION,
       aFaire: {
         ameliorerLeSite: du(e.revueLe, PASSAGE_JOURS, maintenant),
         controlerIndexation: etatRecherche(site.configChiffree).etat === "RELIE" && du(e.indexation?.le, MENSUEL_JOURS, maintenant),
