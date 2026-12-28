@@ -933,7 +933,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Prendre une création et lire la conversation",
       description:
-        "Réserve la création et rend tout : la conversation (`echanges`, dans l'ordre ; le dernier message de la personne est ce qu'il faut faire maintenant, `version` dit de quelle version elle parle), ses exemples (`liens`, à ouvrir avec voir_reference), les photos qu'elle a données, les versions précédentes avec leur plan, les comptes du client. Pour voir des photos ou des visuels déjà créés : voir_reference avec leurs adresses dans `images`. Refusée si un autre passage s'en occupe : passe à la suivante.",
+        "Réserve la création et rend tout : la conversation (`echanges`, dans l'ordre ; le dernier message de la personne est ce qu'il faut faire maintenant, `version` dit de quelle version elle parle), ses exemples (`liens`, à ouvrir avec voir_reference), les photos qu'elle a données, les versions précédentes avec leur plan, les comptes du client. Pour voir des photos ou des visuels déjà créés : voir_reference avec leurs adresses dans `images`. Pour une correction, repars du `montage` de la version visée et ne change que ce qui est demandé : même mise en page (`presentation`), mêmes couleurs, mêmes titres et mêmes planches ailleurs. Refusée si un autre passage s'en occupe : passe à la suivante.",
       inputSchema: z.object({ creationId: z.string() }),
       annotations: ECRITURE,
     },
@@ -961,7 +961,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
             planches: z
               .array(
                 z.object({
-                  mediaId: z.string().nullable().optional().describe("Une image de la médiathèque du client. Obligatoire sur la première planche ; absente ensuite : pas de photo sur cette planche. Format « lecture » : jamais après la première."),
+                  mediaId: z.string().nullable().optional().describe("Une image de la médiathèque du client. Obligatoire sur la première planche ; donnée sur une planche suivante : la photo s'y affiche, avec ou sans `presentation` ; absente : pas de photo sur cette planche. Format « lecture » : jamais après la première."),
                   titre: z.string().optional().describe("Avec une `presentation` : obligatoire après la première planche, 80 caractères au plus. Sur la dernière, *entre étoiles*, les mots en couleur."),
                   texte: z.string().describe("La phrase de la planche, sans émoji, 240 caractères au plus (livre : 90). Vide possible avec une `presentation`."),
                 }),
@@ -981,7 +981,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                 devise: z.string().optional().describe("Signature de la dernière planche, 40 caractères au plus."),
               })
               .optional()
-              .describe("Carrousel, visuel, story : mise en page « affiche » (panneau de couleur en biais, photo encadrée, grand titre, planches numérotées, fin foncée). Absente : photo en grand sur fond flouté, titre et phrase dessous."),
+              .describe("Carrousel, visuel, story : mise en page « affiche » (panneau de couleur en biais, photo encadrée, grand titre, planches numérotées, fin foncée). Sur les planches du milieu, la photo donnée s'affiche en cadre sous le texte : n'enlève jamais la `presentation` pour montrer une photo. Absente : photo en grand sur fond flouté, titre et phrase dessous."),
           })
           .optional(),
       }),
@@ -1088,7 +1088,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                       devise: z.string().optional().describe("La signature en italique de la dernière planche, 40 caractères au plus."),
                     })
                     .optional()
-                    .describe("Carrousel, visuel et story : la mise en page « affiche », pour un client qui a sa charte. Première planche : panneau de couleur en biais, photo encadrée et légèrement penchée, étiquette, surtitre, grand titre. Planches suivantes : un numéro dans un rond, un titre, une phrase (n'écris pas le numéro toi-même). Dernière planche d'un carrousel : fond foncé, photo ronde, question, invitation, devise. Donne une vraie photo sur la première planche, jamais un logo ni une image avec du texte. Reprends `presentationHabituelle` de lire_agent si elle existe (n'adapte que l'étiquette, sa couleur, le surtitre et la devise). Absente : la présentation simple, image floutée en fond."),
+                    .describe("Carrousel, visuel et story : la mise en page « affiche », pour un client qui a sa charte. Première planche : panneau de couleur en biais, photo encadrée et légèrement penchée, étiquette, surtitre, grand titre. Planches suivantes : un numéro dans un rond, un titre, une phrase (n'écris pas le numéro toi-même), et en cadre dessous la photo de la planche si tu en donnes une. Dernière planche d'un carrousel : fond foncé, photo ronde, question, invitation, devise. Donne une vraie photo sur la première planche, jamais un logo ni une image avec du texte. Reprends `presentationHabituelle` de lire_agent si elle existe (n'adapte que l'étiquette, sa couleur, le surtitre et la devise). Absente : la présentation simple, image floutée en fond."),
                   son: z.object({ videoId: z.string() }).optional().describe(`La vidéo virale dont on reprend la musique : une vidéo TikTok déjà regardée (\`releve.son\`), même hors du montage. Les plans se calent sur son rythme. Préfère un son de \`musiquesRepetees\` ; un son ne revient pas avant ${SON_REPOS} montages. Absent : musique fabriquée pour la vidéo.`),
                 })
                 .optional()
