@@ -186,7 +186,7 @@ export function comptesDuFormat(format: FormatMontage, reseaux: readonly Reseau[
 }
 
 /** Le travail attend si le poste est éteint : il se fera à son retour. */
-export async function demanderMontage(membre: ActeurUtilisateur, marqueId: string, p: PropositionAgent): Promise<string | null> {
+export async function demanderMontage(membre: ActeurUtilisateur, marqueId: string, p: Pick<PropositionAgent, "id" | "montage">): Promise<string | null> {
   if (!p.montage) return null;
   const cree = FORMATS_CREES.includes(p.montage.plan.format);
   const [canal, { videos }, deja] = await Promise.all([
@@ -241,7 +241,7 @@ export async function demanderMontage(membre: ActeurUtilisateur, marqueId: strin
 }
 
 /** Formats créés : le poste reçoit le lien de chaque image de la médiathèque et la phrase de chaque planche. */
-async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: PropositionAgent, sessionId: string, travailId: string, graine: number): Promise<string> {
+async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: Pick<PropositionAgent, "id" | "montage">, sessionId: string, travailId: string, graine: number): Promise<string> {
   const { plan } = p.montage!;
   const planches = plan.planches ?? [];
   const [medias, marque] = await Promise.all([
@@ -279,7 +279,7 @@ async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: 
 }
 
 /** Déduit du travail du poste : un poste coupé en plein montage se voit tout seul. */
-export async function etatsMontage(propositions: readonly PropositionAgent[]): Promise<Record<string, EtatMontage>> {
+export async function etatsMontage(propositions: readonly Pick<PropositionAgent, "id" | "montage" | "mediaIds">[]): Promise<Record<string, EtatMontage>> {
   const avec = propositions.filter((p) => p.montage);
   const travaux = new Map(
     (await prisma.travailPoste.findMany({

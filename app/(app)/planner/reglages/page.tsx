@@ -27,6 +27,7 @@ import {
 } from "@planner/lib/pilotage/reglages";
 import { urlApplication } from "@planner/lib/config";
 import { etatCleConnecteur } from "@planner/lib/connecteur/cle";
+import { etatReveil } from "@planner/lib/creation/reveil";
 import { etatReglages } from "@planner/lib/reglages";
 import type { ActeurConnecte } from "@planner/lib/session";
 import { exigerAdmin } from "@planner/lib/session";
@@ -35,6 +36,7 @@ import { ApercuEmail } from "./apercu-email";
 import { BoutonMoteur } from "./bouton-moteur";
 import { ChoixModeEmail, ChoixModePublication } from "./choix-modes";
 import { CleConnecteur } from "./cle-connecteur";
+import { CodeCreation } from "./code-creation";
 
 export const metadata: Metadata = { title: "Réglages" };
 
@@ -165,13 +167,16 @@ async function SectionActivite({
 }
 
 async function SectionConnecteur({ acteur }: { acteur: ActeurConnecte }) {
-  const etat = await etatCleConnecteur(acteur);
+  const [etat, reveil] = await Promise.all([etatCleConnecteur(acteur), etatReveil(acteur)]);
   const adresse = `${urlApplication()}/api/mcp`;
   return (
-    <CarteConnecteur
-      active={etat.existe}
-      cle={<CleConnecteur etat={etat} adresse={adresse} />}
-    />
+    <>
+      <CarteConnecteur
+        active={etat.existe}
+        cle={<CleConnecteur etat={etat} adresse={adresse} />}
+      />
+      {reveil.tache && <CodeCreation tache={reveil.tache} pret={reveil.pret} />}
+    </>
   );
 }
 

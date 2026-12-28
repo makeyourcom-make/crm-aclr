@@ -13,6 +13,7 @@ import {
   revoquerCleConnecteur,
   type EtatCleConnecteur,
 } from "@planner/lib/connecteur/cle";
+import { rangerJeton } from "@planner/lib/creation/reveil";
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
 import { formatDateHeure } from "@planner/lib/format";
 import { estAdmin } from "@planner/lib/permissions";
@@ -219,6 +220,20 @@ export async function supprimerCle(
     };
   } catch (erreur) {
     if (!(erreur instanceof ErreurMetier)) console.error("[supprimerCle]", erreur);
+    return { ok: false, erreur: messageErreur(erreur) };
+  }
+}
+
+/** « Créer avec Claude » (section 94) : le code d'accès de l'agent, essayé avant d'être gardé. */
+export async function enregistrerCodeCreation(saisie: { code: string }): Promise<ResultatAction<object>> {
+  const acteur = await acteurCourant();
+  if (!acteur) return { ok: false, erreur: await messageSansSession() };
+  try {
+    await rangerJeton(acteur, typeof saisie?.code === "string" ? saisie.code : "");
+    revalidatePath("/planner/reglages");
+    return { ok: true };
+  } catch (erreur) {
+    if (!(erreur instanceof ErreurMetier)) console.error("[creation] code d'accès");
     return { ok: false, erreur: messageErreur(erreur) };
   }
 }

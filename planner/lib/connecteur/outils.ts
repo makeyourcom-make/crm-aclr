@@ -23,7 +23,8 @@ import { z } from "zod";
 
 import { agentsEnMarche, contexteAgent, listerRetouches, proposerPublications, signalerRetoucheBloquee } from "@planner/lib/agent";
 import { voirReference } from "@planner/lib/agent/reference";
-import { FORMAT_REPOS, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as FORMATS_DE_MONTAGE, PROPOSITIONS_PAR_JOUR, SON_REPOS, TEXTE_PROPOSE_MAX } from "@planner/lib/agent/regles";
+import { creationsEnAttente, deposerCreation, prendreCreation, repondreCreation } from "@planner/lib/creation";
+import { FORMAT_REPOS, FORMATS_CREES, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as FORMATS_DE_MONTAGE, PROPOSITIONS_PAR_JOUR, SON_REPOS, TEXTE_PROPOSE_MAX } from "@planner/lib/agent/regles";
 import { ficheGooglePourAgent, fichesARevoir, proposerModifications } from "@planner/lib/fiches-google/profil";
 import { CHAMPS_A_LA_MAIN } from "@planner/lib/fiches-google/profil-regles";
 import { analyserSite, lireModelePourAgent, lirePagePourAgent, proposerAmeliorations, sitePourAgent, sitesAAmeliorer } from "@planner/lib/referencement";
@@ -913,6 +914,94 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
       executer("signaler_retouche_bloquee", async () => {
         await signalerRetoucheBloquee(acteur, saisie);
         return { note: "C'est noté sur la carte, dans « À décider »." };
+      }),
+  );
+
+  serveur.registerTool(
+    "lister_creations",
+    {
+      title: "Lister les créations qui attendent l'agent",
+      description: "« Créer avec Claude » : les demandes de création qui attendent une réponse, la plus ancienne d'abord. Liste vide : rien à faire, arrête-toi. Pour chacune : prendre_creation, puis deposer_creation ou repondre_creation.",
+      inputSchema: z.object({}),
+      annotations: LECTURE,
+    },
+    () => executer("lister_creations", () => creationsEnAttente(acteur)),
+  );
+
+  serveur.registerTool(
+    "prendre_creation",
+    {
+      title: "Prendre une création et lire la conversation",
+      description:
+        "Réserve la création et rend tout : la conversation (`echanges`, dans l'ordre ; le dernier message de la personne est ce qu'il faut faire maintenant, `version` dit de quelle version elle parle), ses exemples (`liens`, à ouvrir avec voir_reference), les photos qu'elle a données, les versions précédentes avec leur plan, les comptes du client. Pour voir des photos ou des visuels déjà créés : voir_reference avec leurs adresses dans `images`. Refusée si un autre passage s'en occupe : passe à la suivante.",
+      inputSchema: z.object({ creationId: z.string() }),
+      annotations: ECRITURE,
+    },
+    (saisie) => executer("prendre_creation", () => prendreCreation(acteur, saisie)),
+  );
+
+  serveur.registerTool(
+    "deposer_creation",
+    {
+      title: "Déposer une version de la création",
+      description:
+        "Dépose une version que la personne regarde, corrige ou garde. Une seule de ces trois choses : `montage` (visuels à créer par l'ordinateur de l'agence), `mediaIds` (fichiers de la médiathèque publiés tels quels), ou `memesVisuels` (seul le texte change). Rien n'est publié ni programmé. `encoreUnMessage` vrai dans la réponse : la personne a écrit entre-temps, reprends la création avec prendre_creation.",
+      inputSchema: z.object({
+        creationId: z.string(),
+        message: z.string().describe("Ce que tu dis à la personne, en la tutoyant : ce que tu as fait ou changé, 600 caractères au plus, sans terme technique ni grand tiret."),
+        texte: z.string().describe(`Le texte de la publication, prêt à publier, ${TEXTE_PROPOSE_MAX} caractères au plus.`),
+        textes: z.array(z.object({ canalId: z.string(), texte: z.string() })).optional().describe("Un texte propre à un compte quand il doit différer (fiche Google : sans hashtag ; Facebook : plus conversationnel)."),
+        memesVisuels: z.boolean().optional().describe("Vrai : garder les visuels de la dernière version, seul le texte change."),
+        mediaIds: z.array(z.string()).max(10).optional().describe("Des photos ou une vidéo de la médiathèque du client, dans l'ordre, publiées telles quelles : quand la personne le demande, ou pour sa propre vidéo."),
+        montage: z
+          .object({
+            format: z.enum(FORMATS_CREES as [string, ...string[]]).describe(`Un des \`formatsPermis\`. ${FORMATS_CREES.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f].description}`).join(" ")}`),
+            titre: z.string().describe("Le titre de la première planche, sans émoji : 40 caractères au plus, 80 avec une `presentation`."),
+            sousTitre: z.string().optional().describe("24 caractères au plus, sans `presentation`."),
+            planches: z
+              .array(
+                z.object({
+                  mediaId: z.string().nullable().optional().describe("Une image de la médiathèque du client. Obligatoire sur la première planche ; absente ensuite : pas de photo sur cette planche. Format « lecture » : jamais après la première."),
+                  titre: z.string().optional().describe("Avec une `presentation` : obligatoire après la première planche, 80 caractères au plus. Sur la dernière, *entre étoiles*, les mots en couleur."),
+                  texte: z.string().describe("La phrase de la planche, sans émoji, 240 caractères au plus (livre : 90). Vide possible avec une `presentation`."),
+                }),
+              )
+              .min(1)
+              .max(9),
+            presentation: z
+              .object({
+                couleurs: z.object({
+                  principale: z.string().describe("La couleur vive de la marque, #RRVVBB."),
+                  fond: z.string().describe("Fond clair, #RRVVBB."),
+                  encre: z.string().describe("Titres et dernière planche : foncé, bien lisible sur `fond`, #RRVVBB."),
+                  etiquette: z.string().describe("Point de l'étiquette et rond des numéros, #RRVVBB."),
+                }),
+                etiquette: z.string().optional().describe("Petite étiquette en haut à gauche, 24 caractères au plus."),
+                surtitre: z.string().optional().describe("Ligne en italique au-dessus du titre, 40 caractères au plus."),
+                devise: z.string().optional().describe("Signature de la dernière planche, 40 caractères au plus."),
+              })
+              .optional()
+              .describe("Carrousel, visuel, story : mise en page « affiche » (panneau de couleur en biais, photo encadrée, grand titre, planches numérotées, fin foncée). Absente : photo en grand sur fond flouté, titre et phrase dessous."),
+          })
+          .optional(),
+      }),
+      annotations: ECRITURE,
+    },
+    (saisie) => executer("deposer_creation", () => deposerCreation(acteur, saisie)),
+  );
+
+  serveur.registerTool(
+    "repondre_creation",
+    {
+      title: "Répondre sans nouvelle version",
+      description: "Pose une question courte ou dis ce qui manque (photo absente, lien illisible, information à ne pas inventer), sans déposer de version. Seulement quand tu ne peux vraiment pas avancer : une version à corriger vaut mieux qu'une question.",
+      inputSchema: z.object({ creationId: z.string(), message: z.string().describe("600 caractères au plus, en tutoyant, simple.") }),
+      annotations: ECRITURE,
+    },
+    (saisie) =>
+      executer("repondre_creation", async () => {
+        await repondreCreation(acteur, saisie);
+        return { note: "La personne voit ta réponse." };
       }),
   );
 

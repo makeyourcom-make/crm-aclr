@@ -1,4 +1,4 @@
-import { Building2, PenLine } from "lucide-react";
+import { Building2, PenLine, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -9,6 +9,7 @@ import { PageShell } from "@planner/components/commun/page-shell";
 import { EditeurPublication } from "@planner/components/publications/editeur-publication";
 import { heureDepuisAdresse } from "@planner/components/publications/formulaire";
 import { buttonVariants } from "@planner/components/ui/button";
+import { aAccesCreation } from "@planner/lib/creation";
 import { listerMarques } from "@planner/lib/publications/requetes";
 import { exigerEquipe } from "@planner/lib/session";
 
@@ -33,7 +34,7 @@ export default async function PageNouvellePublication({
 }) {
   const acteur = await exigerEquipe();
   const parametres = await searchParams;
-  const marques = await listerMarques(acteur);
+  const [marques, creation] = await Promise.all([listerMarques(acteur), aAccesCreation(acteur)]);
 
   // Le client de l'adresse n'est retenu que s'il fait partie de ceux de la personne.
   const marqueVoulue = premier(parametres.marque);
@@ -71,7 +72,21 @@ export default async function PageNouvellePublication({
           }
         />
       ) : (
-        <EditeurPublication publication={null} marques={marques} depart={{ marqueId, heureLocale }} />
+        <div className="flex min-w-0 flex-col gap-5">
+          {creation && (
+            <Link
+              href={`/planner/publications/creer?${new URLSearchParams({ ...(marqueId ? { marque: marqueId } : {}), ...(heureLocale ? { date: heureLocale.slice(0, 10), heure: heureLocale.slice(11, 16) } : {}) })}`}
+              className="flex min-w-0 items-center gap-4 rounded-[20px] bg-navy-700 p-5 text-white shadow-arena outline-none hover:bg-navy-600 focus-visible:ring-4 focus-visible:ring-navy-100"
+            >
+              <Sparkles aria-hidden="true" className="size-6 shrink-0" />
+              <span className="min-w-0">
+                <span className="block font-display text-lg font-extrabold">Créer avec Claude</span>
+                <span className="block text-sm text-white/80">Montre une inspiration, dis ce que tu veux : Claude prépare le carrousel, le Reel ou l&apos;image, et tu corriges.</span>
+              </span>
+            </Link>
+          )}
+          <EditeurPublication publication={null} marques={marques} depart={{ marqueId, heureLocale }} />
+        </div>
       )}
     </PageShell>
   );

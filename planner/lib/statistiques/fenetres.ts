@@ -31,6 +31,7 @@ import { etatPoste, rendreResultat, VERSION_POSTE_STATISTIQUES, type ChargeStati
 import { integrerRetrait } from "@planner/lib/poste/retrait";
 import { cleDuJour } from "@planner/lib/statistiques/calcul";
 import { integrerMontage } from "@planner/lib/agent";
+import { integrerCreation } from "@planner/lib/creation";
 import { integrerRegard } from "@planner/lib/tendances/regards";
 import { marquesSuivies, rangerPostsTikTok } from "@planner/lib/resultats/stockage";
 import { ranger, SANS_CHIFFRES } from "@planner/lib/statistiques/rangement";
@@ -181,6 +182,8 @@ export async function rendreResultatPoste(saisie: SaisieResultat, maintenant: Da
     await integrerRegard(saisie.travailId.trim(), maintenant);
     // Ou vidéo montée pour une proposition (section 47).
     await integrerMontage(saisie.travailId.trim());
+    // Ou visuels d'une création avec Claude (section 94).
+    await integrerCreation(saisie.travailId.trim());
     // Ou vidéo programmée supprimée chez TikTok avant une annulation (section 49).
     await integrerRetrait(saisie.travailId.trim(), maintenant);
     return true;
