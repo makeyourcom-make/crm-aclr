@@ -131,6 +131,30 @@ function LigneEntite({ entite, href }: { entite: EntiteDuGroupe; href: string })
   );
 }
 
+/** « Accueil » : les quatre chiffres qui parlent, sans explication longue. Un chiffre inconnu n'est pas montré. */
+export function ChiffresCles({ totaux: t, avecComptes }: { totaux: StatsDuMois["totaux"]; avecComptes: boolean }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+      {avecComptes && t.abonnes !== null && (
+        <Petit libelle="Abonnés" valeur={t.abonnes}>
+          {t.evolutionAbonnes !== null && <Ecart valeur={t.evolutionAbonnes} suffixe="sur le mois" />}
+        </Petit>
+      )}
+      {t.vues.actuel !== null && (
+        <Petit libelle="Vues de vos contenus" valeur={t.vues.actuel}>
+          <Face mesure={t.vues} />
+        </Petit>
+      )}
+      {avecComptes && (
+        <Petit libelle="Publications parues" valeur={t.publications.actuel ?? 0}>
+          <Face mesure={t.publications} />
+        </Petit>
+      )}
+      {t.clics !== null && <Petit libelle="Visites venues de la recherche" valeur={t.clics} />}
+    </dl>
+  );
+}
+
 export function StatistiquesMarque({ stats, mois, parEntite }: Affichage) {
   const { comptes, totaux, series, seriesAvant, fiches, fait, sites } = stats;
   const avecVues = totaux.vues.actuel !== null;

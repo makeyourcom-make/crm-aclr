@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Download,
   FileSignature,
+  House,
   LogOut,
   Menu,
   MessagesSquare,
@@ -32,6 +33,7 @@ import { FenetreInstallation, lancerInstallation, useDejaInstallee } from "@/com
 import { cn } from "@/lib/utils";
 
 const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
+  { href: "/espace-client", libelle: "Accueil", icone: House },
   { href: "/espace-client/coordonnees", libelle: "Mes coordonnées", icone: UserRound },
   { href: "/espace-client/demandes", libelle: "Mes demandes", icone: ClipboardList },
   { href: "/espace-client/publications", libelle: "Mes publications", icone: CalendarDays },
@@ -39,7 +41,7 @@ const RUBRIQUES: { href: string; libelle: string; icone: LucideIcon }[] = [
   { href: "/espace-client/activite", libelle: "Mon activité", icone: MessagesSquare },
   { href: "/espace-client/statistiques", libelle: "Mes statistiques", icone: BarChart3 },
   { href: "/espace-client/factures", libelle: "Mes factures", icone: Receipt },
-  { href: "/espace-client", libelle: "Mon contrat", icone: FileSignature },
+  { href: "/espace-client/contrat", libelle: "Mon contrat", icone: FileSignature },
   { href: "/espace-client/securite", libelle: "Ma sécurité", icone: ShieldCheck },
 ];
 

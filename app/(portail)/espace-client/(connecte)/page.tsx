@@ -1,171 +1,157 @@
-import { QuestionForm } from "@/components/portal/question-form";
-import { prisma } from "@/lib/db";
-import { fmtDateLong, pickReferenceInvoice, presentContract } from "@/lib/portal-contract";
+import { CalendarClock, ChartColumn, CircleCheck, Hourglass, ListChecks } from "lucide-react";
+import { Suspense } from "react";
+
+import { BlocEnLecture, LienBloc, LignesAccueil } from "@/components/portal/accueil";
+import { ChiffresCles } from "@/components/portal/statistiques-marque";
+import { chargerEspaces, type EspacePlanner } from "@/lib/planner-espace";
+import { aValider, aVenir } from "@/lib/portal-accueil";
+import { planningsBlog, type PlanningBlog } from "@/lib/portal-blog";
 import { requirePortalClient } from "@/lib/portal-session";
+import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
+import { libelleMois, moisParDefaut, periodeDuMois } from "@/lib/portal-stats";
+import { CarteSection } from "@planner/components/commun/carte-section";
+import { CeQuiAEteFait } from "@planner/components/statistiques/ce-qui-a-ete-fait";
+import { cleDuJour } from "@planner/lib/statistiques/calcul";
 
-const STATUT_LABEL: Record<string, string> = {
-  ACTIF: "Actif",
-  SUSPENDU: "Suspendu",
-  RESILIE: "Résilié",
-  EXPIRE: "Terminé",
-};
+/** Au-delà, la page de la rubrique prend le relais. */
+const LIGNES = 3;
+const FAIT = 4;
 
-export default async function PortalHome() {
+/**
+ * Espace client - « Accueil », la première page après la connexion : ce que le
+ * client doit valider, ce qui vient, ses chiffres du mois et le travail fait.
+ * Chaque bloc arrive à son rythme et mène à sa rubrique.
+ */
+export default async function PortalAccueil() {
   const client = await requirePortalClient();
-
-  const contracts = await prisma.contract.findMany({
-    where: {
-      prospectId: { in: client.regardees.map((e) => e.id) },
-      statut: { in: ["ACTIF", "SUSPENDU", "RESILIE", "EXPIRE"] },
-    },
-    select: {
-      id: true,
-      prospectId: true,
-      dateSignature: true,
-      dateDebut: true,
-      dureeMois: true,
-      statut: true,
-      reconductible: true,
-      reconductionAuto: true,
-      montantMensuel: true,
-      montantOneShot: true,
-      devise: true,
-      dateResiliation: true,
-      facturationPeriodiciteMois: true,
-      renouvellementAnnuelLe: true,
-      lignesMeta: true,
-      products: { select: { id: true, nom: true, type: true } },
-      clientInvoices: {
-        where: { total: { gt: 0 }, statut: { not: "ANNULEE" } },
-        orderBy: { dateEmission: "desc" },
-        take: 12,
-        select: {
-          dateEmission: true,
-          total: true,
-          lignes: { select: { designation: true }, orderBy: { ordre: "asc" } },
-        },
-      },
-    },
-    orderBy: [{ statut: "asc" }, { dateDebut: "desc" }],
+  const espace = chargerEspaces(client.regardees, null);
+  const plannings = planningsBlog(client.regardees).catch((erreur: unknown) => {
+    console.error("[espace client : accueil, blog]", erreur);
+    return [] as PlanningBlog[];
   });
 
-  // eslint-disable-next-line react-hooks/purity -- rendu serveur, horodatage de la requête
-  const now = Date.now();
-
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">
-        {contracts.length > 1 ? "Mes contrats" : "Mon contrat"}
-      </h1>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-bold">{client.nom ? `Bonjour ${client.nom}` : "Bienvenue"}</h1>
+          <p className="text-sm text-muted-foreground">L&apos;essentiel de votre communication, en un coup d&apos;œil.</p>
+        </div>
+        <LienBloc href="/espace-client/demandes">Demander une modification</LienBloc>
+      </div>
 
-      {client.regardees.map((e) => {
-        const siens = contracts.filter((c) => c.prospectId === e.id);
-        return (
-          <section key={e.id} aria-label={e.nom} className="flex flex-col gap-4">
-            {client.regardees.length > 1 && <h2 className="text-lg font-bold">{e.nom}</h2>}
-            {siens.length === 0 && (
-              <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
-                Aucun contrat actif pour le moment.
-              </p>
-            )}
-
-            {siens.map((c) => {
-              const mensuel = Number(c.montantMensuel);
-              // Dernière facture déjà émise (un brouillon daté dans le futur ne compte pas).
-              const last = c.clientInvoices.find((i) => i.dateEmission.getTime() <= now);
-              const ref = pickReferenceInvoice(
-                c.clientInvoices.map((i) => ({ ...i, total: Number(i.total) })),
-                mensuel > 0 ? mensuel * (c.facturationPeriodiciteMois ?? 1) : Number(c.montantOneShot),
-              );
-              const v = presentContract({
-                statut: c.statut,
-                dateDebut: c.dateDebut,
-                dureeMois: c.dureeMois,
-                reconductible: c.reconductible,
-                reconductionAuto: c.reconductionAuto,
-                dateResiliation: c.dateResiliation,
-                montantMensuel: mensuel,
-                montantOneShot: Number(c.montantOneShot),
-                devise: c.devise,
-                facturationPeriodiciteMois: c.facturationPeriodiciteMois,
-                renouvellementAnnuelLe: c.renouvellementAnnuelLe,
-                lignesMeta: c.lignesMeta,
-                products: c.products,
-                derniereFactureLe: last?.dateEmission ?? null,
-                derniereFactureLignes: ref?.lignes.map((l) => l.designation) ?? [],
-              });
-              return (
-                <article
-                  key={c.id}
-                  className="flex flex-col gap-4 rounded-[14px] border border-border p-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-semibold">
-                        {v.services[0] ?? "Prestations Make Your Com"}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        Contrat signé le {fmtDateLong(c.dateSignature)}
-                      </span>
-                    </div>
-                    <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-                      {STATUT_LABEL[c.statut] ?? c.statut}
-                    </span>
-                  </div>
-
-                  {v.services.length > 1 && (
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-sm text-muted-foreground">Services inclus</span>
-                      <ul className="flex flex-col gap-1 text-sm font-medium">
-                        {v.services.map((s) => (
-                          <li key={s} className="flex items-start gap-2">
-                            <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-coral-500" />
-                            {s}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                    <div>
-                      <dt className="text-muted-foreground">Début</dt>
-                      <dd className="font-medium">{fmtDateLong(c.dateDebut)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Tarif</dt>
-                      {v.tarif.map((t) => (
-                        <dd key={t} className="font-medium">
-                          {t}
-                        </dd>
-                      ))}
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">{v.renouvellement.label}</dt>
-                      <dd className="font-medium">{v.renouvellement.valeur}</dd>
-                    </div>
-                  </dl>
-
-                  <a
-                    href={`/api/portal/contrats/${c.id}/pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="self-start rounded-[10px] border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
-                  >
-                    Télécharger mon contrat (PDF)
-                  </a>
-                </article>
-              );
-            })}
-          </section>
-        );
-      })}
-
-      <QuestionForm
-        key={client.regardees.map((e) => e.id).join("-")}
-        entreprises={client.regardees}
-        readOnly={client.preview}
-      />
+      <Suspense fallback={<BlocEnLecture>Lecture de vos publications…</BlocEnLecture>}>
+        <Publications espace={espace} plannings={plannings} />
+      </Suspense>
+      <Suspense fallback={<BlocEnLecture>Lecture de vos chiffres…</BlocEnLecture>}>
+        <Mois entreprises={client.regardees} />
+      </Suspense>
     </div>
+  );
+}
+
+async function Publications({ espace, plannings }: { espace: Promise<EspacePlanner>; plannings: Promise<PlanningBlog[]> }) {
+  const [lu, blog, maintenant] = await Promise.all([espace, plannings, new Date()]);
+  if (lu.etat !== "ok") {
+    return (
+      <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
+        Vos publications ne peuvent pas être affichées pour le moment. Réessayez dans quelques minutes.
+      </p>
+    );
+  }
+  const marques = lu.marques.filter((m) => !m.accesCoupe);
+  if (marques.length === 0) {
+    return (
+      <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
+        Nous mettons votre espace en place. Vos publications, vos chiffres et notre travail apparaîtront ici.
+      </p>
+    );
+  }
+  const attente = aValider(marques);
+  const suite = aVenir(marques, blog, maintenant);
+  const toutEstArticle = suite.every((l) => l.detail.endsWith("Article de blog"));
+  return (
+    <>
+      {attente.length === 0 ? (
+        <p className="flex items-center gap-2.5 rounded-[14px] bg-win-50 px-4 py-3 text-sm font-semibold text-win-700">
+          <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
+          Rien à valider : tout est à jour.
+        </p>
+      ) : (
+        <CarteSection
+          titre="À valider"
+          icone={Hourglass}
+          teinte="coral"
+          description={attente.length > 1 ? `${attente.length} contenus attendent votre avis` : "Un contenu attend votre avis"}
+          classeContenu="flex flex-col gap-4"
+        >
+          <LignesAccueil lignes={attente.slice(0, LIGNES)} />
+          <LienBloc href="/espace-client/publications?onglet=a-valider" principal>
+            {attente.length > LIGNES ? `Voir les ${attente.length} contenus à valider` : "Voir et valider"}
+          </LienBloc>
+        </CarteSection>
+      )}
+
+      <CarteSection titre="À venir" icone={CalendarClock} teinte="bleu" classeContenu="flex flex-col gap-4">
+        {suite.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Rien de programmé pour le moment.</p>
+        ) : (
+          <>
+            <LignesAccueil lignes={suite.slice(0, LIGNES)} />
+            {suite.length > LIGNES && (
+              <LienBloc href={toutEstArticle ? "/espace-client/blog" : "/espace-client/publications?onglet=programmees"}>Voir tout le programme</LienBloc>
+            )}
+          </>
+        )}
+      </CarteSection>
+    </>
+  );
+}
+
+async function Mois({ entreprises }: { entreprises: { id: string }[] }) {
+  const maintenant = new Date();
+  const aujourdhui = cleDuJour(maintenant);
+  const mois = moisParDefaut(aujourdhui);
+  const stats = await marquesDuClient(entreprises)
+    .then((marques) =>
+      marques.length === 0
+        ? null
+        : marques.length === 1
+          ? chargerStatsDuMois(marques[0].id, mois, aujourdhui, maintenant)
+          : chargerStatsDuGroupe(marques, mois, aujourdhui, maintenant),
+    )
+    .catch((erreur: unknown) => {
+      console.error("[espace client : accueil, chiffres]", erreur);
+      return null;
+    });
+  if (!stats) return null;
+  const nom = libelleMois(mois);
+  const { enCours } = periodeDuMois(mois, aujourdhui);
+  const chiffres = stats.comptes.length > 0 || stats.totaux.clics !== null;
+  return (
+    <>
+      {chiffres && (
+        <CarteSection
+          titre="Vos chiffres"
+          icone={ChartColumn}
+          teinte="violet"
+          description={<span className="inline-block first-letter:uppercase">{`${nom}${enCours ? " (mois en cours)" : ""}`}</span>}
+          classeContenu="flex flex-col gap-4"
+        >
+          <ChiffresCles totaux={stats.totaux} avecComptes={stats.comptes.length > 0} />
+          <LienBloc href="/espace-client/statistiques">Voir toutes mes statistiques</LienBloc>
+        </CarteSection>
+      )}
+      {stats.fait.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          <CeQuiAEteFait lignes={stats.fait.slice(0, FAIT)} periode={nom} />
+          {stats.fait.length > FAIT && <LienBloc href="/espace-client/statistiques#fait">{`Voir les ${stats.fait.length} actions du mois`}</LienBloc>}
+        </div>
+      ) : (
+        <CarteSection titre="Ce qui a été fait" icone={ListChecks} teinte="vert">
+          <p className="text-sm text-muted-foreground">Notre travail du mois s&apos;affichera ici au fur et à mesure.</p>
+        </CarteSection>
+      )}
+    </>
   );
 }
