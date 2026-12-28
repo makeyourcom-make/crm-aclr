@@ -577,7 +577,7 @@ export async function rendreModification(saisie: z.infer<typeof SchemaModifRendu
         apres = m.accordLe
           ? { ...m, statut: "a_verifier", message: `${message ? `${message} ` : ""}${PEUT_ETRE_FAITE}`.slice(0, 600), prisLe: null }
           : m.prises < PRISES_MAX && RATE_DE_PAGE.test(message ?? "")
-            ? { ...m, statut: "validee", message: "La page de Google n'a pas répondu comme prévu : nouvel essai automatique.", prisLe: null }
+            ? { ...m, statut: "validee", message: `Nouvel essai automatique. Le dernier : ${message}`.slice(0, 600), prisLe: null }
           : { ...m, statut: "echec", message: `${message ?? "La modification n'a pas pu être écrite chez Google."} Rien n'a été enregistré.`.slice(0, 600), prisLe: null };
         break;
     }
