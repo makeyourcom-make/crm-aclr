@@ -53,6 +53,8 @@ const NOUVEL_ESSAI = 3 * 60 * MINUTE;
 /** Temps laissé à l'extension pour une modification. */
 const BAIL = 10 * MINUTE;
 const PRISES_MAX = 3;
+/** Un raté de la page, pas un refus de Google : ce qui est validé se retente tout seul (section 93). */
+const RATE_DE_PAGE = /forme attendue|répondu autrement|fermée ou rechargée/;
 /** Une fiche qui a une modification « à vérifier » est relue plus souvent. */
 const RELECTURE_A_VERIFIER = 6 * 60 * MINUTE;
 
@@ -574,6 +576,8 @@ export async function rendreModification(saisie: z.infer<typeof SchemaModifRendu
         // Après l'accord, rien ne permet d'affirmer que rien n'a été enregistré.
         apres = m.accordLe
           ? { ...m, statut: "a_verifier", message: `${message ? `${message} ` : ""}${PEUT_ETRE_FAITE}`.slice(0, 600), prisLe: null }
+          : m.prises < PRISES_MAX && RATE_DE_PAGE.test(message ?? "")
+            ? { ...m, statut: "validee", message: "La page de Google n'a pas répondu comme prévu : nouvel essai automatique.", prisLe: null }
           : { ...m, statut: "echec", message: `${message ?? "La modification n'a pas pu être écrite chez Google."} Rien n'a été enregistré.`.slice(0, 600), prisLe: null };
         break;
     }

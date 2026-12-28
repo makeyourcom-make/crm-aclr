@@ -13,6 +13,7 @@ import { moteurIci } from "@/lib/production/moteur";
 import { secretCronValide } from "@planner/lib/cron";
 import { executerPassage } from "@planner/lib/moteur";
 import { approuverSansReponse } from "@planner/lib/publications/workflow";
+import { reprendreValidees } from "@planner/lib/referencement/agent";
 import { prevenirRetours } from "@planner/lib/retours-client/prevenir";
 
 export const runtime = "nodejs";
@@ -34,6 +35,8 @@ export async function GET(requete: Request) {
     await planifierSuivis().catch((erreur) => console.error("[cron/tick] suivi des activités", erreur));
     // Retours des clients restés sans correction préparée (contrat, section 40).
     await prevenirRetours().catch((erreur) => console.error("[cron/tick] retours des clients", erreur));
+    // Modifications de site validées qu'une panne avait arrêtées (contrat, section 93) : deux fois par heure, une à la fois.
+    if (new Date().getUTCMinutes() % 30 === 10) await reprendreValidees().catch((erreur) => console.error("[cron/tick] référencement validé", erreur));
     return Response.json(
       { ok: true, ...resume, horodatage: new Date().toISOString() },
       { headers: { "Cache-Control": "no-store" } },

@@ -18,7 +18,7 @@ import { estEquipe, exigerAccesMarque, type Acteur } from "@planner/lib/permissi
 import { domaineDe, type InspectionPage } from "@planner/lib/recherche/api";
 import { etatRecherche } from "@planner/lib/recherche/connexion";
 import { inspecterPageDuSite, messageLectureRecherche } from "@planner/lib/recherche/lecture";
-import { appliquer, changer, controler, estRelie, lireEtat, partSeule, remplacer, siteDe, trouver, voulu, vueModif, type DependancesReferencement, type Site } from "@planner/lib/referencement";
+import { appliquer, applicable, changer, cleReferencement, controler, estRelie, lireEtat, remplacer, siteDe, trouver, voulu, vueModif, type DependancesReferencement, type Site } from "@planner/lib/referencement";
 import { memeAdresse } from "@planner/lib/referencement/page";
 import {
   CARNET_MAX,
@@ -70,7 +70,8 @@ export async function missionReferencement(acteur: Acteur, marqueId: string, opt
         controlerIndexation: etatRecherche(site.configChiffree).etat === "RELIE" && du(e.indexation?.le, MENSUEL_JOURS, maintenant),
         mesurerVitesse: (await lireClePageSpeed()) !== null && du(e.vitesse?.le, MENSUEL_JOURS, maintenant),
       },
-      enAttente: e.mode === "auto" ? attente.map((m) => vueModif(m, e)).map((m) => ({ id: m.id, statut: m.statut, changement: m.changement, actuel: m.actuel, motCle: m.motCle, pourquoi: m.pourquoi, creeLe: m.creeLe, message: m.message })) : [],
+      // Sans autonomie, il ne reste à l'agent que ce qu'une personne a déjà validé et qui n'est pas passé.
+      enAttente: attente.filter((m) => e.mode === "auto" || m.statut !== "a_valider").map((m) => vueModif(m, e)).map((m) => ({ id: m.id, statut: m.statut, changement: m.changement, actuel: m.actuel, motCle: m.motCle, pourquoi: m.pourquoi, creeLe: m.creeLe, message: m.message })),
       aLaMain: e.modifs.filter((m) => m.changement.type === "a_la_main" && ["a_valider", "validee"].includes(m.statut)).map((m) => ({ statut: m.statut, changement: m.changement })),
       carnet: e.carnet,
       dernierPassage: e.revueLe,
@@ -131,9 +132,10 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
       const e = await lireEtat(canalId);
       const m = trouver(e, d.id);
       if (m.auteur !== "l'agent" || !["a_valider", "validee", "echec"].includes(m.statut)) throw new ErreurMetier("Cette modification n'attend pas l'agent.");
-      if (!e.actif || e.mode !== "auto") throw new ErreurMetier("L'agent ne décide pas seul pour ce site.");
+      const relance = m.statut !== "a_valider" && d.decision === "valider";
+      if (!e.actif || (e.mode !== "auto" && !relance)) throw new ErreurMetier("L'agent ne décide pas seul pour ce site.");
       if (d.decision === "valider") {
-        if (!partSeule(m.changement, e, site)) throw new ErreurMetier("Cette modification attend une personne.");
+        if (!applicable(m.changement, e, site)) throw new ErreurMetier("Cette modification attend une personne.");
         // Le site a pu changer depuis la proposition : les mêmes contrôles qu'au premier jour.
         await controler(site, m.changement, { ...e, modifs: e.modifs.filter((x) => x.id !== m.id) }, ref, true, maintenant, deps);
       }
@@ -142,7 +144,7 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
         (x) => {
           const avant = trouver(x, d.id);
           if (!["a_valider", "validee", "echec"].includes(avant.statut)) throw new ErreurMetier("Cette modification vient d'être décidée.");
-          return { etat: remplacer(x, { ...avant, statut: d.decision === "valider" ? "validee" : "refusee", decideLe: maintenant.toISOString(), decidePar: "réglage automatique", message: null }), rendu: null };
+          return { etat: remplacer(x, { ...avant, statut: d.decision === "valider" ? "validee" : "refusee", ...(relance ? {} : { decideLe: maintenant.toISOString(), decidePar: "réglage automatique" }), message: null }), rendu: null };
         },
         site.membre.id,
       );
@@ -155,6 +157,33 @@ export async function trancherEnAttente(acteur: Acteur, canalId: string, decisio
   const apres = await lireEtat(canalId);
   await prevenirBing(site, apres.modifs.filter((m) => ids.includes(m.id)).map((m) => m.changement.adresse));
   return { rendus };
+}
+
+/** Une mise en ligne qui suit la validation a eu tout son temps : au-delà, c'est une panne. */
+const REPRISE_APRES = 30 * 60_000;
+
+/**
+ * Ce qui est validé finit en ligne (section 93) : la plus ancienne modification qu'une panne a
+ * arrêtée repart seule. Une par passage. Rend son identifiant, ou null s'il n'y a rien à reprendre.
+ */
+export async function reprendreValidees(maintenant: Date = new Date(), deps: DependancesReferencement = {}): Promise<string | null> {
+  const canaux = await prisma.canal.findMany({ where: { reseau: "SITE_WEB", actif: true, marque: { archive: false } }, select: { id: true } });
+  const lignes = await prisma.reglage.findMany({ where: { cle: { in: canaux.map((c) => cleReferencement(c.id)) }, valeur: { contains: '"validee"' } }, orderBy: { updatedAt: "asc" }, select: { cle: true } });
+  if (!lignes.length) return null;
+  const admin = await prisma.user.findFirst({ where: { role: "ADMIN", actif: true }, orderBy: { createdAt: "asc" }, select: { id: true, nom: true } });
+  if (!admin) return null;
+  for (const { id } of canaux.filter((c) => lignes.some((l) => l.cle === cleReferencement(c.id)))) {
+    const e = await lireEtat(id);
+    const site = await siteDe({ type: "utilisateur", id: admin.id, nom: admin.nom, role: "ADMIN", toutesLesMarques: true }, id, "ecriture");
+    const ancienne = (le: string | null) => !le || maintenant.getTime() - Date.parse(le) >= REPRISE_APRES;
+    const m = e.modifs.find((x) => x.statut === "validee" && ancienne(x.decideLe) && ancienne(x.prisLe) && applicable(x.changement, e, site));
+    if (!m) continue;
+    await appliquer(site, m.id, maintenant, deps);
+    const apres = trouver(await lireEtat(id), m.id);
+    if (["appliquee", "a_verifier"].includes(apres.statut)) await prevenirBing(site, [apres.changement.adresse]);
+    return m.id;
+  }
+  return null;
 }
 
 /** Bing accepte qu'on lui signale les pages changées. Google n'a pas d'équivalent pour des pages ordinaires. */

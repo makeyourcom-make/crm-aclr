@@ -1292,7 +1292,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Reprendre les propositions en attente",
       description:
-        "Seulement chez un client où l'agent est en autonomie. Pour chaque proposition jamais appliquée, ou en échec : `valider` (elle est encore juste, elle part ou repart sur le site) ou `refuser` (fausse, dépassée, ou en contradiction avec une autre). Trois au plus à la fois : chaque mise en ligne prend du temps. `canalId` : le site, ou la fiche Google (descriptions et services seulement ; les horaires attendent une personne).",
+        "Client en autonomie : tout ce que donne `enAttente`. Client sans autonomie : seulement relancer (`valider`) ce qu'une personne a déjà validé et qui n'est pas passé ; ne valide jamais une proposition à sa place. Pour chaque proposition jamais appliquée, ou en échec : `valider` (elle est encore juste, elle part ou repart sur le site) ou `refuser` (fausse, dépassée, ou en contradiction avec une autre). Trois au plus à la fois : chaque mise en ligne prend du temps. `canalId` : le site, ou la fiche Google (descriptions et services seulement ; les horaires attendent une personne).",
       inputSchema: z.object({ canalId: z.string(), decisions: z.array(z.object({ id: z.string(), decision: z.enum(["valider", "refuser"]) })).min(1).max(3) }),
       annotations: ECRITURE,
     },

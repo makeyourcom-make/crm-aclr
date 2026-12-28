@@ -503,7 +503,12 @@ export async function controler(site: Site, c: Amelioration, e: EtatReferencemen
 
 /** L'agent peut-il faire partir ce changement seul ? Réglage de l'équipe, connexion testée, champ ouvert. */
 export function partSeule(c: Amelioration, e: EtatReferencement, site: Site): boolean {
-  if (!e.actif || e.mode !== "auto" || !estRelie(site) || c.type === "a_la_main") return false;
+  return e.actif && e.mode === "auto" && applicable(c, e, site);
+}
+
+/** Les outils savent-ils écrire ce changement sur ce site ? */
+export function applicable(c: Amelioration, e: EtatReferencement, site: Site): boolean {
+  if (!estRelie(site) || c.type === "a_la_main") return false;
   if (site.netlify) return true;
   if (c.type === "nouvelle_page") return e.analyse?.champs?.pages === true;
   if (c.type === "texte" || c.type === "lien_interne") return true;
