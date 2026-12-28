@@ -109,8 +109,8 @@ export default async function PortalPublications({
                   aria-current={actif ? "page" : undefined}
                   className={
                     actif
-                      ? "flex items-center justify-center gap-1.5 rounded-[9px] bg-background px-2 py-2 font-semibold shadow-sm"
-                      : "flex items-center justify-center gap-1.5 rounded-[9px] px-2 py-2 text-muted-foreground hover:text-foreground"
+                      ? "flex items-center justify-center min-h-11 gap-1.5 rounded-[9px] bg-background px-2 font-semibold shadow-sm"
+                      : "flex items-center justify-center min-h-11 gap-1.5 rounded-[9px] px-2 text-muted-foreground hover:text-foreground"
                   }
                 >
                   {o.libelle}

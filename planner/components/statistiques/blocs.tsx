@@ -45,24 +45,27 @@ export function Comparaison({
   actuel,
   avant,
   note,
+  libelle = "Période comparée",
 }: {
   actuel: number | null;
   avant: number | null;
+  /** À quoi on compare ; « Mois d'avant » dans l'espace client. */
+  libelle?: string;
   /** Précision écrite à la suite, par exemple « sur 4 des 6 comptes ». */
   note?: string;
 }) {
   if (avant === null) {
-    return <span className="block text-muted-foreground">Période comparée : pas de chiffre</span>;
+    return <span className="block text-muted-foreground">{`${libelle} : pas de chiffre`}</span>;
   }
   if (actuel === null) {
-    return <span className="block text-muted-foreground">{`Période comparée : ${formatNombre(avant)}`}</span>;
+    return <span className="block text-muted-foreground">{`${libelle} : ${formatNombre(avant)}`}</span>;
   }
   const ecart = actuel - avant;
   const pourCent = variation(actuel, avant);
   const Icone = ecart > 0 ? TrendingUp : ecart < 0 ? TrendingDown : null;
   return (
     <span className="flex flex-wrap items-center gap-x-1.5">
-      <span className="tabular-nums">{`Période comparée : ${formatNombre(avant)}`}</span>
+      <span className="tabular-nums">{`${libelle} : ${formatNombre(avant)}`}</span>
       <span
         className={cn(
           "inline-flex items-center gap-1 font-bold tabular-nums",

@@ -7,6 +7,8 @@ import { ArrowUpRight, TrendingDown, TrendingUp } from "lucide-react";
 import Link from "next/link";
 
 import { PastilleReseau } from "@planner/components/commun/pastille-reseau";
+import { CLASSE_REPLI } from "@planner/components/statistiques/repli";
+import { Repliable } from "@planner/components/statistiques/repliable";
 import { formatNombre } from "@planner/lib/format";
 import type { LigneClassement } from "@planner/lib/recherche/api";
 import { cheminDePage, formatPosition, formatTaux, tauxDeClic } from "@planner/lib/recherche/calcul";
@@ -40,6 +42,7 @@ export function ComparaisonDecimale({
   ecrire,
   unite = "",
   mieuxSiBas = false,
+  libelle = "Période comparée",
 }: {
   actuel: number | null;
   avant: number | null;
@@ -47,16 +50,17 @@ export function ComparaisonDecimale({
   /** Écrit après l'écart : « point » pour un taux, rien pour une position. */
   unite?: string;
   mieuxSiBas?: boolean;
+  libelle?: string;
 }) {
-  if (avant === null) return <span className="block text-muted-foreground">Période comparée : pas de chiffre</span>;
-  if (actuel === null) return <span className="block text-muted-foreground">{`Période comparée : ${ecrire(avant)}`}</span>;
+  if (avant === null) return <span className="block text-muted-foreground">{`${libelle} : pas de chiffre`}</span>;
+  if (actuel === null) return <span className="block text-muted-foreground">{`${libelle} : ${ecrire(avant)}`}</span>;
   const ecart = Math.round((actuel - avant) * 10) / 10;
   const bon = mieuxSiBas ? ecart < 0 : ecart > 0;
   const Icone = ecart > 0 ? TrendingUp : ecart < 0 ? TrendingDown : null;
   const absolu = Math.abs(ecart).toFixed(1).replace(".", ",");
   return (
     <span className="flex flex-wrap items-center gap-x-1.5">
-      <span className="tabular-nums">{`Période comparée : ${ecrire(avant)}`}</span>
+      <span className="tabular-nums">{`${libelle} : ${ecrire(avant)}`}</span>
       <span
         className={cn(
           "inline-flex items-center gap-1 font-bold tabular-nums",
@@ -144,6 +148,8 @@ export function TableauSites({ sites, suffixeAdresse }: { sites: readonly SiteRe
   );
 }
 
+const LIGNES_CLIENT = 8;
+
 /**
  * Classement des requêtes (mots-clés) ou des pages d'un site. Pour les pages,
  * la clé est une adresse : on montre son chemin, avec un lien vers la page.
@@ -152,57 +158,61 @@ export function TableauClassement({
   lignes,
   entete,
   pages = false,
+  pourClient = false,
 }: {
   lignes: readonly LigneClassement[];
   /** Titre de la première colonne : « Mot-clé » ou « Page ». */
   entete: string;
   pages?: boolean;
+  /** Espace client : huit lignes d'abord et, sur téléphone, seulement les clics et la position, sans rien hors de l'écran. */
+  pourClient?: boolean;
 }) {
-  return (
+  const large = pourClient && "max-sm:hidden";
+  const tableau = (
     <div className="-mx-5 overflow-x-auto sm:-mx-6">
-      <table className="w-full min-w-[520px] text-left text-[13px]">
+      <table className={cn("w-full text-left text-[13px]", pourClient ? "max-sm:table-fixed sm:min-w-[520px]" : "min-w-[520px]")}>
         <thead className="text-xs font-bold text-muted-foreground">
           <tr className="border-b border-border">
             <th scope="col" className="py-2.5 pr-3 pl-5 sm:pl-6">
               {entete}
             </th>
-            <th scope="col" className="px-3 py-2.5 text-right">
+            <th scope="col" className={cn("px-3 py-2.5 text-right", pourClient && "max-sm:w-16")}>
               Clics
             </th>
-            <th scope="col" className="px-3 py-2.5 text-right">
+            <th scope="col" className={cn("px-3 py-2.5 text-right", large)}>
               Impressions
             </th>
-            <th scope="col" className="px-3 py-2.5 text-right">
+            <th scope="col" className={cn("px-3 py-2.5 text-right", large)}>
               Taux de clic
             </th>
-            <th scope="col" className="py-2.5 pr-5 pl-3 text-right sm:pr-6">
+            <th scope="col" className={cn("py-2.5 pr-5 pl-3 text-right sm:pr-6", pourClient && "max-sm:w-24")}>
               Position
             </th>
           </tr>
         </thead>
         <tbody>
-          {lignes.map((ligne) => (
-            <tr key={ligne.cle} className="border-b border-border last:border-b-0">
+          {lignes.map((ligne, i) => (
+            <tr key={ligne.cle} className={cn("border-b border-border last:border-b-0", pourClient && i >= LIGNES_CLIENT && CLASSE_REPLI)}>
               <th scope="row" className="max-w-[340px] py-2 pr-3 pl-5 font-bold text-foreground sm:pl-6">
                 {pages ? (
                   <a
                     href={ligne.cle}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block truncate hover:underline"
+                    className={cn("block hover:underline", pourClient ? "py-2 break-words sm:truncate" : "truncate")}
                     title={ligne.cle}
                   >
                     {cheminDePage(ligne.cle)}
                   </a>
                 ) : (
-                  <span className="block truncate" title={ligne.cle}>
+                  <span className={cn("block", pourClient ? "break-words sm:truncate" : "truncate")} title={ligne.cle}>
                     {ligne.cle}
                   </span>
                 )}
               </th>
               <td className="px-3 py-2 text-right font-extrabold text-foreground tabular-nums">{formatNombre(ligne.clics)}</td>
-              <td className="px-3 py-2 text-right font-semibold text-foreground tabular-nums">{formatNombre(ligne.impressions)}</td>
-              <td className="px-3 py-2 text-right font-semibold text-foreground tabular-nums">
+              <td className={cn("px-3 py-2 text-right font-semibold text-foreground tabular-nums", large)}>{formatNombre(ligne.impressions)}</td>
+              <td className={cn("px-3 py-2 text-right font-semibold text-foreground tabular-nums", large)}>
                 {formatTaux(tauxDeClic(ligne.clics, ligne.impressions))}
               </td>
               <td className="py-2 pr-5 pl-3 text-right font-semibold text-foreground tabular-nums sm:pr-6">
@@ -213,5 +223,12 @@ export function TableauClassement({
         </tbody>
       </table>
     </div>
+  );
+  return pourClient ? (
+    <Repliable total={lignes.length} visibles={LIGNES_CLIENT}>
+      {tableau}
+    </Repliable>
+  ) : (
+    tableau
   );
 }

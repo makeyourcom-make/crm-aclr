@@ -20,4 +20,6 @@ export interface LigneFait {
   /** Jour de l'action (ISO 8601) ; null pour un total sur la période. */
   le: string | null;
   lien: string | null;
+  /** L'entité concernée, quand la liste en réunit plusieurs (total du groupe d'un client). */
+  entite?: string;
 }

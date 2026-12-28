@@ -1,11 +1,13 @@
 "use client";
 
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
 import { CarrouselMedias } from "@/components/portal/carrousel-medias";
 import type { PublicationEspace } from "@/lib/planner-espace";
+import { cn } from "@/lib/utils";
 import { ChampExemples } from "@planner/components/exemples/champ-exemples";
 import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 
@@ -34,6 +36,22 @@ function quand(iso: string | null, fuseau: string): string {
     timeZone: fuseau || "Europe/Zurich",
   }).format(d);
   return `${jour.charAt(0).toUpperCase()}${jour.slice(1)} à ${heure.replace(":", "h")}`;
+}
+
+/** Un long texte se déplie ; à valider, il est toujours montré en entier. */
+function Texte({ texte, court }: { texte: string; court: boolean }) {
+  const [entier, setEntier] = useState(false);
+  const replie = court && !entier && (texte.length > 260 || texte.split("\n").length > 6);
+  return (
+    <div>
+      <p className={cn("text-sm leading-relaxed whitespace-pre-line", replie && "line-clamp-5")}>{texte}</p>
+      {replie && (
+        <button type="button" onClick={() => setEntier(true)} className="inline-flex min-h-11 items-center text-sm font-semibold text-info-700 underline-offset-4 hover:underline">
+          Lire la suite
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function PublicationCard({
@@ -86,7 +104,7 @@ export function PublicationCard({
 
       {!decisionSeule && <CarrouselMedias medias={p.medias} />}
 
-      {!decisionSeule && p.texte && <p className="whitespace-pre-line text-sm leading-relaxed">{p.texte}</p>}
+      {!decisionSeule && p.texte && <Texte texte={p.texte} court={mode !== "a-valider"} />}
       {!decisionSeule && p.reseaux.some((r) => r.format === "ARTICLE") && (
         <Link
           href={`/espace-client/blog/${p.id}`}
@@ -104,20 +122,24 @@ export function PublicationCard({
       {mode === "programmee" && p.validation === "APPROUVEE" && p.valideeParNom && (
         <p className="text-xs text-muted-foreground">Validée par {p.valideeParNom}</p>
       )}
-      {mode === "parue" &&
-        p.reseaux
-          .filter((r) => r.urlPublique)
-          .map((r) => (
-            <a
-              key={`${r.reseau}-${r.compte}`}
-              href={r.urlPublique ?? "#"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="self-start text-xs font-semibold text-[#2350c9] underline"
-            >
-              Voir sur {RESEAU[r.reseau] ?? r.reseau}
-            </a>
-          ))}
+      {mode === "parue" && p.reseaux.some((r) => r.urlPublique) && (
+        <div className="flex flex-wrap gap-2">
+          {p.reseaux
+            .filter((r) => r.urlPublique)
+            .map((r) => (
+              <a
+                key={`${r.reseau}-${r.compte}`}
+                href={r.urlPublique ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-[10px] border border-border px-3.5 text-sm font-semibold hover:bg-muted"
+              >
+                Voir sur {RESEAU[r.reseau] ?? r.reseau}
+                <ExternalLink aria-hidden="true" className="size-3.5" />
+              </a>
+            ))}
+        </div>
+      )}
 
       {mode === "a-valider" && fait === "approuve" && (
         <p className="rounded-[10px] bg-[#e3f7eb] px-3 py-2.5 text-sm font-medium text-[#0b7a3b]">

@@ -54,7 +54,34 @@ export default async function PortalFactures() {
           Aucune facture pour le moment.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[14px] border border-border">
+        <>
+        {/* Téléphone : une carte par facture, rien hors de l'écran. */}
+        <ul className="flex flex-col gap-3 sm:hidden">
+          {invoices.map((inv) => (
+            <li key={inv.id} className="flex flex-col gap-3 rounded-[14px] border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block text-lg font-bold tabular-nums">{montant(inv.total, inv.devise)}</span>
+                  <span className="block text-sm text-muted-foreground">Du {fmtDate(inv.dateEmission)}</span>
+                </span>
+                <Statut statut={inv.statut} />
+              </div>
+              <p className="text-xs break-words text-muted-foreground">
+                {inv.numero}
+                {plusieurs && ` · ${noms.get(inv.contract.prospectId)}`}
+              </p>
+              <a
+                href={`/api/portal/factures/${inv.id}/pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center justify-center rounded-[10px] border border-border text-sm font-semibold hover:bg-muted"
+              >
+                Télécharger la facture (PDF)
+              </a>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-hidden rounded-[14px] border border-border sm:block">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
               <tr>
@@ -78,20 +105,10 @@ export default async function PortalFactures() {
                   </td>
                   <td className="px-4 py-3">{fmtDate(inv.dateEmission)}</td>
                   <td className="px-4 py-3">
-                    {Number(inv.total).toLocaleString("fr-CH", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    {inv.devise}
+                    {montant(inv.total, inv.devise)}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        STATUT_STYLE[inv.statut] ?? "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {STATUT_LABEL[inv.statut] ?? inv.statut}
-                    </span>
+                    <Statut statut={inv.statut} />
                   </td>
                   <td className="px-4 py-3 text-right">
                     <a
@@ -108,7 +125,20 @@ export default async function PortalFactures() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
+  );
+}
+
+function montant(total: unknown, devise: string): string {
+  return `${Number(total).toLocaleString("fr-CH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${devise}`;
+}
+
+function Statut({ statut }: { statut: string }) {
+  return (
+    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${STATUT_STYLE[statut] ?? "bg-muted text-muted-foreground"}`}>
+      {STATUT_LABEL[statut] ?? statut}
+    </span>
   );
 }

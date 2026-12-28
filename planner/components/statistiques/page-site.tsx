@@ -49,6 +49,7 @@ export function SectionSite({
   const { totaux, series, comparaison } = recherche;
   const avant = comparaison?.totaux ?? null;
   const duree = libelleDuree(periode);
+  const avantLibelle = pourClient ? "Mois d'avant" : undefined;
   const pas = pasPour(periode.nombre);
   const fiche = `/planner/clients/${compte.marque.id}?onglet=canaux`;
   const relie = recherche.etat === "RELIE";
@@ -63,6 +64,7 @@ export function SectionSite({
         </h2>
         <span className="text-sm font-semibold text-muted-foreground">
           Site web
+          {pourClient && compte.marque.nom !== compte.libelle && ` · ${compte.marque.nom}`}
           {!pourClient && (
             <>
               {" · "}
@@ -116,7 +118,7 @@ export function SectionSite({
               detail={
                 <>
                   <span className="block">{`depuis la recherche Google, ${duree}`}</span>
-                  {avant && <Comparaison actuel={totaux.clics} avant={avant.clics} />}
+                  {avant && <Comparaison actuel={totaux.clics} avant={avant.clics} libelle={avantLibelle} />}
                 </>
               }
             />
@@ -128,7 +130,7 @@ export function SectionSite({
               detail={
                 <>
                   <span className="block">fois où le site est apparu dans Google</span>
-                  {avant && <Comparaison actuel={totaux.impressions} avant={avant.impressions} />}
+                  {avant && <Comparaison actuel={totaux.impressions} avant={avant.impressions} libelle={avantLibelle} />}
                 </>
               }
             />
@@ -141,7 +143,7 @@ export function SectionSite({
                 <>
                   <span className="block">clics pour 100 apparitions</span>
                   {avant && (
-                    <ComparaisonDecimale actuel={totaux.tauxDeClic} avant={avant.tauxDeClic} ecrire={formatTaux} unite="point" />
+                    <ComparaisonDecimale actuel={totaux.tauxDeClic} avant={avant.tauxDeClic} ecrire={formatTaux} unite="point" libelle={avantLibelle} />
                   )}
                 </>
               }
@@ -154,7 +156,7 @@ export function SectionSite({
               detail={
                 <>
                   <span className="block">dans les résultats (1 = tout en haut)</span>
-                  {avant && <ComparaisonDecimale actuel={totaux.position} avant={avant.position} ecrire={formatPosition} mieuxSiBas />}
+                  {avant && <ComparaisonDecimale actuel={totaux.position} avant={avant.position} ecrire={formatPosition} mieuxSiBas libelle={avantLibelle} />}
                 </>
               }
             />
@@ -220,14 +222,14 @@ export function SectionSite({
                   Aucun mot-clé pour cette période. Google garde pour lui les recherches trop rares.
                 </p>
               ) : (
-                <TableauClassement lignes={recherche.requetes} entete="Mot-clé" />
+                <TableauClassement lignes={recherche.requetes} entete="Mot-clé" pourClient={pourClient} />
               )}
             </CarteSection>
             <CarteSection titre="Pages" icone={Link2} teinte="navy" description={`Les pages du site qui ressortent le plus, ${duree}`}>
               {recherche.pages.length === 0 ? (
                 <p className="text-[13px] font-medium text-muted-foreground">Aucune page pour cette période.</p>
               ) : (
-                <TableauClassement lignes={recherche.pages} entete="Page" pages />
+                <TableauClassement lignes={recherche.pages} entete="Page" pages pourClient={pourClient} />
               )}
             </CarteSection>
           </div>
@@ -278,7 +280,7 @@ export function SectionSite({
               teinte="navy"
               description="Ce que les gens ont tapé dans Bing avant de voir le site, sur les derniers mois"
             >
-              <TableauClassement lignes={bing.mots} entete="Mot-clé" />
+              <TableauClassement lignes={bing.mots} entete="Mot-clé" pourClient={pourClient} />
             </CarteSection>
           )}
         </div>

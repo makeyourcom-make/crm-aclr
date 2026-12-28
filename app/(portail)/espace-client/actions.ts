@@ -231,7 +231,7 @@ export async function requestPortalResetAction(
       from: PORTAL_FROM,
       fromName: "MakeYourCom",
       to: acc.email,
-      subject: "Réinitialisation de votre mot de passe — Espace client",
+      subject: "Réinitialisation de votre mot de passe - Espace client",
       html: `<p>Bonjour,</p><p>Vous avez demandé à réinitialiser votre mot de passe de l'espace client MakeYourCom.</p><p><a href="${url}">Cliquez ici pour choisir un nouveau mot de passe</a> (lien valable 1 heure).</p><p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p>`,
       text: `Réinitialisez votre mot de passe (lien valable 1h) : ${url}`,
     });

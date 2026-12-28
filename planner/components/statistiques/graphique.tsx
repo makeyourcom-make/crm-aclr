@@ -141,7 +141,8 @@ export function Graphique({ points, forme, mesure, pas = "jour", comparaison, ha
   const x = (i: number) => MARGE.gauche + (i + 0.5) * bande;
   const y = (v: number) => MARGE.haut + zoneH - ((v - min) / (max - min)) * zoneH;
   const bas = MARGE.haut + zoneH;
-  const grandAxe = max >= 10_000;
+  // Deux graduations proches (16'700 et 16'750) donneraient deux fois « 16,7 k » : on les écrit alors en entier.
+  const grandAxe = max >= 10_000 && new Set(graduations.map((g) => compact.format(g))).size === graduations.length;
 
   // Étiquettes de l'axe du temps : six au plus, la première et la dernière comprises.
   const etiquettes = useMemo(() => {

@@ -197,7 +197,7 @@ export async function chargerStatsDuMois(
     },
     // Un mois sans rapport de Google n'a rien à montrer.
     fiches: fiches && fiches.fiches.length > 0 ? fiches : null,
-    fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-") })),
+    fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-").replace(/ : autre\.$/, ".") })),
     sites: sites.filter((s) => s.aDetailler),
   };
 }
@@ -249,7 +249,7 @@ export async function chargerStatsDuGroupe(
     },
     fiches: null,
     fichesParEntite: lues.flatMap(({ marque, stats }) => (stats.fiches ? [{ marque, fiches: stats.fiches }] : [])),
-    fait: lues.flatMap(({ marque, stats }) => stats.fait.map((l) => ({ ...l, texte: `${l.texte} - ${marque.nom}` }))),
+    fait: lues.flatMap(({ marque, stats }) => stats.fait.map((l) => ({ ...l, entite: marque.nom }))),
     sites: toutes.flatMap((s) => s.sites),
     entites: lues.map(({ marque, stats }) => ({ marque, totaux: stats.totaux })),
   };

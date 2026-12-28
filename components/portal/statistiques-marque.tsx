@@ -44,7 +44,7 @@ import {
 
 /** Rien n'est écrit quand la comparaison ne voudrait rien dire. */
 function Face({ mesure }: { mesure: Mesure }) {
-  return mesure.avant === null ? null : <Comparaison actuel={mesure.actuel} avant={mesure.avant} />;
+  return mesure.avant === null ? null : <Comparaison actuel={mesure.actuel} avant={mesure.avant} libelle="Mois d'avant" />;
 }
 
 const INTERACTIONS = `J'aime, commentaires et partages sur les contenus des ${FENETRE_INTERACTIONS_JOURS} derniers jours`;
@@ -233,11 +233,15 @@ export function StatistiquesMarque({ stats, mois, parEntite }: Affichage) {
 
       {parEntite}
 
-      <CeQuiAEteFait lignes={fait} periode={mois} />
+      {fait.length > 0 && (
+        <div id="fait" className="scroll-mt-20">
+          <CeQuiAEteFait lignes={fait} periode={mois} />
+        </div>
+      )}
 
       {comptes.length > 0 && (
         <>
-          <Titre icone={ChartColumn}>Vos réseaux sociaux</Titre>
+          <Titre icone={ChartColumn} id="reseaux">Vos réseaux sociaux</Titre>
           {totaux.abonnes !== null && (
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
               <CarteSection titre="Abonnés" icone={Users} teinte="bleu" description="Total de vos comptes, jour après jour">
@@ -309,9 +313,9 @@ export function StatistiquesMarque({ stats, mois, parEntite }: Affichage) {
   );
 }
 
-function Titre({ icone: Icone, children }: { icone: typeof ChartColumn; children: ReactNode }) {
+function Titre({ icone: Icone, id, children }: { icone: typeof ChartColumn; id: string; children: ReactNode }) {
   return (
-    <h2 className="flex items-center gap-2 border-t border-border pt-5 font-display text-lg leading-tight font-extrabold">
+    <h2 id={id} className="flex scroll-mt-20 items-center gap-2 border-t border-border pt-5 font-display text-lg leading-tight font-extrabold">
       <Icone aria-hidden="true" className="size-5 text-info-700" />
       {children}
     </h2>
@@ -444,6 +448,27 @@ function Indisponible({ children }: { children: ReactNode }) {
     <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
       {children}
     </p>
+  );
+}
+
+/** Téléphone : la page est longue, chaque partie s'atteint d'un doigt. */
+export function AllerA({ stats, groupe }: { stats: StatsDuMois; groupe: StatsDuGroupe | null }) {
+  const parties = [
+    ...(stats.fait.length > 0 ? [{ ancre: "fait", nom: "Ce qui a été fait" }] : []),
+    ...(stats.comptes.length > 0 ? [{ ancre: "reseaux", nom: "Réseaux sociaux" }] : []),
+    ...(stats.fiches || (groupe?.fichesParEntite.length ?? 0) > 0 ? [{ ancre: "fiches-google", nom: "Fiche Google" }] : []),
+    ...stats.sites.map((s) => ({ ancre: `site-${s.id}`, nom: stats.sites.length > 1 ? `Site ${s.marque.nom}` : "Site internet" })),
+  ];
+  if (parties.length < 2) return null;
+  return (
+    <nav aria-label="Aller à" className="flex flex-wrap items-center gap-x-4 text-sm md:hidden">
+      <span className="text-muted-foreground">Aller à :</span>
+      {parties.map((p) => (
+        <a key={p.ancre} href={`#${p.ancre}`} className="inline-flex min-h-11 items-center font-semibold text-info-700 underline underline-offset-4">
+          {p.nom}
+        </a>
+      ))}
+    </nav>
   );
 }
 

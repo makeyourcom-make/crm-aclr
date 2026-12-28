@@ -14,7 +14,7 @@ export default async function SecuritePage() {
       <div>
         <h1 className="text-2xl font-bold">Ma sécurité</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Double authentification (2FA) — optionnelle, pour protéger davantage
+          Double authentification (2FA), optionnelle, pour protéger davantage
           votre accès.
         </p>
       </div>

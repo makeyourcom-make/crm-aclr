@@ -74,7 +74,7 @@ function Ligne({ ligne }: { ligne: LigneBlog }) {
           <Link
             href={`/espace-client/blog/${ligne.articleId}`}
             aria-label={`Lire l'article : ${ligne.titre}`}
-            className="inline-flex min-h-9 items-center text-sm font-semibold text-info-700 underline-offset-2 hover:underline"
+            className="inline-flex min-h-11 items-center px-1 text-sm font-semibold text-info-700 underline-offset-2 hover:underline"
           >
             {ligne.etat === "a_valider" ? "Lire et valider" : "Lire"}
           </Link>

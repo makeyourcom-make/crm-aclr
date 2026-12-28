@@ -171,7 +171,7 @@ function Ligne({ a, plusieurs, lectureSeule }: { a: ActiviteClient; plusieurs: b
             {a.lien && (
               <>
                 {" · "}
-                <a href={a.lien} target="_blank" rel="noopener noreferrer" className="font-semibold underline hover:text-foreground">
+                <a href={a.lien} target="_blank" rel="noopener noreferrer" className="-my-3 inline-block py-3 font-semibold underline hover:text-foreground">
                   voir la publication
                 </a>
               </>

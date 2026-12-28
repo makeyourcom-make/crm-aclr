@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { AdsDuMois, EnLecture, SiteDuMois, StatistiquesGroupe, StatistiquesMarque } from "@/components/portal/statistiques-marque";
+import { AdsDuMois, AllerA, EnLecture, SiteDuMois, StatistiquesGroupe, StatistiquesMarque } from "@/components/portal/statistiques-marque";
 import { Pastille } from "@/components/portal/pastille";
 import { requirePortalClient } from "@/lib/portal-session";
 import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
@@ -96,6 +96,7 @@ export default async function PortalStatistiques({
         </Vide>
       ) : (
         <>
+          <AllerA stats={lu.stats} groupe={lu.groupe} />
           {lu.groupe ? (
             <StatistiquesGroupe stats={lu.groupe} mois={libelleMois(mois)} adresse={(id) => adresse(mois, id)} />
           ) : (

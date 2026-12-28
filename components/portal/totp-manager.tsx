@@ -83,7 +83,7 @@ export function TotpManager({
       {recovery && (
         <div className="flex flex-col gap-2 rounded-[12px] border border-amber-300 bg-amber-50 p-4">
           <p className="text-sm font-semibold text-amber-900">
-            Vos codes de secours — notez-les maintenant
+            Vos codes de secours : notez-les maintenant
           </p>
           <p className="text-xs text-amber-800">
             Chacun est utilisable une seule fois, si vous perdez votre téléphone.

@@ -180,7 +180,7 @@ export function phraseFait(c: Changement): string {
     case "horaire_exceptionnel":
       return `Horaires du ${dateGoogle(c.jour)}${c.occasion ? ` (${c.occasion})` : ""} indiqués sur la fiche Google : ${heures(c)}.`;
     case "a_la_main":
-      return `Fiche Google mise à jour : ${LIBELLE_CHAMP[c.champ].toLowerCase()}.`;
+      return c.champ === "autre" ? "Fiche Google mise à jour." : `Fiche Google mise à jour : ${LIBELLE_CHAMP[c.champ].toLowerCase()}.`;
   }
 }
 
