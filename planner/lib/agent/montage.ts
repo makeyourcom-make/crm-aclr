@@ -278,13 +278,16 @@ async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: 
   return travailId;
 }
 
+/** Le poste a fini, ses fichiers entrent dans la médiathèque : ce n'est un échec qu'au-delà. */
+const RANGEMENT_MAX = 3 * 60_000;
+
 /** Déduit du travail du poste : un poste coupé en plein montage se voit tout seul. */
 export async function etatsMontage(propositions: readonly Pick<PropositionAgent, "id" | "montage" | "mediaIds">[]): Promise<Record<string, EtatMontage>> {
   const avec = propositions.filter((p) => p.montage);
   const travaux = new Map(
     (await prisma.travailPoste.findMany({
       where: { id: { in: avec.flatMap((p) => p.montage?.travailId ?? []) } },
-      select: { id: true, statut: true, message: true },
+      select: { id: true, statut: true, message: true, termineLe: true },
     })).map((t) => [t.id, t]),
   );
   return Object.fromEntries(
@@ -292,6 +295,7 @@ export async function etatsMontage(propositions: readonly Pick<PropositionAgent,
       if (p.mediaIds.length > 0) return [p.id, { etat: "pret", message: null }];
       const t = p.montage?.travailId ? travaux.get(p.montage.travailId) : undefined;
       if (t?.statut === "EN_ATTENTE" || t?.statut === "EN_COURS") return [p.id, { etat: "en_cours", message: null }];
+      if (t?.statut === "FAIT" && t.termineLe && Date.now() - t.termineLe.getTime() < RANGEMENT_MAX) return [p.id, { etat: "en_cours", message: null }];
       const message = !t
         ? "Aucune fenêtre TikTok connectée pour ce client : la vidéo n'a pas pu être montée. Reconnecte-la, puis relance."
         : ((t.statut === "ECHEC" ? t.message : null) ?? "La vidéo a été montée mais n'a pas pu être rangée. Relance le montage.");
