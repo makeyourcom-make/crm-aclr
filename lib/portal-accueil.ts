@@ -40,7 +40,11 @@ function quandPublication(p: PublicationEspace): string {
 
 const estArticle = (p: PublicationEspace) => p.reseaux.some((r) => r.format === "ARTICLE");
 
-function ligne(p: PublicationEspace, nomMarque: string | null, onglet: "a-valider" | "programmees"): LigneAccueil {
+/** Le titre d'un article est dans le planning du blog ; la publication n'a que son texte. */
+const titresDesArticles = (plannings: readonly PlanningBlog[]) =>
+  new Map(plannings.flatMap((b) => b.lignes.flatMap((l) => (l.articleId ? [[l.articleId, l.titre] as const] : []))));
+
+function ligne(p: PublicationEspace, nomMarque: string | null, onglet: "a-valider" | "programmees", titres: Map<string, string>): LigneAccueil {
   const article = estArticle(p);
   const premier = p.medias[0];
   const reseaux = article ? "Article de blog" : [...new Set(p.reseaux.map((r) => RESEAU[r.reseau] ?? r.reseau))].join(", ");
@@ -48,7 +52,7 @@ function ligne(p: PublicationEspace, nomMarque: string | null, onglet: "a-valide
   return {
     id: p.id,
     quand: quandPublication(p),
-    titre: premiereLigne || (article ? "Article" : p.reseaux.some((r) => r.format === "STORY") ? "Story" : "Publication"),
+    titre: titres.get(p.id) || premiereLigne || (article ? "Article" : p.reseaux.some((r) => r.format === "STORY") ? "Story" : "Publication"),
     detail: [nomMarque, reseaux].filter(Boolean).join(" · "),
     vignette: premier ? (premier.vignetteUrl ?? (premier.type === "IMAGE" ? premier.url : null)) : null,
     href: article ? `/espace-client/blog/${p.id}` : `/espace-client/publications?onglet=${onglet}`,
@@ -59,21 +63,23 @@ function ligne(p: PublicationEspace, nomMarque: string | null, onglet: "a-valide
 const parDate = (a: PublicationEspace, b: PublicationEspace) => (a.dateProgrammee ?? "9").localeCompare(b.dateProgrammee ?? "9");
 
 /** Ce qui attend l'avis du client, le plus pressé d'abord. */
-export function aValider(marques: readonly MarqueEspace[]): LigneAccueil[] {
+export function aValider(marques: readonly MarqueEspace[], plannings: readonly PlanningBlog[]): LigneAccueil[] {
+  const titres = titresDesArticles(plannings);
   const nom = (m: MarqueEspace) => (marques.length > 1 ? m.nom : null);
   return marques
     .flatMap((m) => m.aValider.map((p) => ({ p, m })))
     .sort((a, b) => parDate(a.p, b.p))
-    .map(({ p, m }) => ligne(p, nom(m), "a-valider"));
+    .map(({ p, m }) => ligne(p, nom(m), "a-valider", titres));
 }
 
 /** Les publications programmées et les prochains articles du planning, dans l'ordre. Un article programmé ne compte qu'une fois. */
 export function aVenir(marques: readonly MarqueEspace[], plannings: readonly PlanningBlog[], maintenant: Date): LigneAccueil[] {
+  const titres = titresDesArticles(plannings);
   const plusieurs = new Set([...marques.map((m) => m.id), ...plannings.map((p) => p.marqueId)]).size > 1;
   const publications = marques.flatMap((m) =>
     m.programmees
       .filter((p) => p.dateProgrammee !== null && new Date(p.dateProgrammee) >= maintenant)
-      .map((p) => ({ le: p.dateProgrammee as string, ligne: ligne(p, plusieurs ? m.nom : null, "programmees") })),
+      .map((p) => ({ le: p.dateProgrammee as string, ligne: ligne(p, plusieurs ? m.nom : null, "programmees", titres) })),
   );
   const aujourdhui = maintenant.toISOString().slice(0, 10);
   const articles = plannings.flatMap((b) =>

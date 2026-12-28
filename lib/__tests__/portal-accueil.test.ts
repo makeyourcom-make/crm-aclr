@@ -28,12 +28,12 @@ describe("Accueil de l'espace client", () => {
     const article = pub("art", "2027-01-01T08:00:00.000Z", { reseaux: [{ reseau: "SITE_WEB", compte: "s", format: "ARTICLE", texte: null, urlPublique: null }] });
     const l = aVenir([marque("m", { programmees: [pub("b", "2027-01-09T16:00:00.000Z"), article, pub("vieux", "2026-12-20T16:00:00.000Z")] })], [planning], maintenant);
     expect(l.map((x) => x.id)).toEqual(["art", "l2", "b"]);
-    expect(l[0]).toMatchObject({ href: "/espace-client/blog/art", detail: "Article de blog", titre: "Texte art" });
+    expect(l[0]).toMatchObject({ href: "/espace-client/blog/art", detail: "Article de blog", titre: "Article programmé" });
     expect(l[1]).toMatchObject({ quand: "Mardi 5 janvier", href: "/espace-client/blog" });
     expect(l[2]).toMatchObject({ quand: "Samedi 9 janvier à 17h00", detail: "Instagram" });
   });
   it("nomme l'entité quand il y en a plusieurs, le plus pressé d'abord", () => {
-    const l = aValider([marque("m", { aValider: [pub("tard", "2027-01-09T16:00:00.000Z"), pub("sans", null)] }), marque("n", { aValider: [pub("tot", "2026-12-30T16:00:00.000Z", { texte: "", retour: "en_cours" })] })]);
+    const l = aValider([marque("m", { aValider: [pub("tard", "2027-01-09T16:00:00.000Z"), pub("sans", null)] }), marque("n", { aValider: [pub("tot", "2026-12-30T16:00:00.000Z", { texte: "", retour: "en_cours" })] })], []);
     expect(l.map((x) => x.id)).toEqual(["tot", "tard", "sans"]);
     expect(l[0]).toMatchObject({ titre: "Publication", detail: "Marque n · Instagram", note: "Correction en cours", href: "/espace-client/publications?onglet=a-valider" });
     expect(l[2].quand).toBe("Date à définir");

@@ -67,7 +67,7 @@ async function Publications({ espace, plannings }: { espace: Promise<EspacePlann
       </p>
     );
   }
-  const attente = aValider(marques);
+  const attente = aValider(marques, blog);
   const suite = aVenir(marques, blog, maintenant);
   const toutEstArticle = suite.every((l) => l.detail.endsWith("Article de blog"));
   return (
