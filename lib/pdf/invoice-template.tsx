@@ -11,7 +11,7 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 
 import { formatCHF } from "@/lib/format";
-import { computePayslip, payslipLineLabel } from "@/lib/salary-payslip";
+import { computePayslip, payslipLineLabel, tauxAccidentsNonPro } from "@/lib/salary-payslip";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -25,6 +25,8 @@ export interface InvoicePdfData {
   commerciale: {
     name: string;
     email: string;
+    /** Rôle dans le CRM : l'administrateur n'a pas de prime accidents déduite. */
+    role: string;
     iban?: string;
     adresse?: string;
     numeroAVS?: string;
@@ -225,6 +227,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
     baseCommission: data.montantCommissions + data.montantGarantieAbsorbee,
     frais: data.montantFrais,
     impotSourceRate: data.impotSourceTaux,
+    accidentsNonProRate: tauxAccidentsNonPro(data.mois, data.commerciale.role),
   });
 
   const moisDebut = new Date(

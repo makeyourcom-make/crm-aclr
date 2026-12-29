@@ -9,7 +9,7 @@ import { type SessionUser } from "@/lib/session";
 
 export type InvoiceListItem = Prisma.InvoiceGetPayload<{
   include: {
-    user: { select: { id: true; name: true } };
+    user: { select: { id: true; name: true; role: true } };
     _count: { select: { commissionPayments: true } };
   };
 }>;
@@ -20,6 +20,7 @@ export type InvoiceDetail = Prisma.InvoiceGetPayload<{
       select: {
         id: true;
         name: true;
+        role: true;
         email: true;
         iban: true;
         adresse: true;
@@ -93,7 +94,7 @@ export async function getInvoices(
     prisma.invoice.findMany({
       where,
       include: {
-        user: { select: { id: true, name: true } },
+        user: { select: { id: true, name: true, role: true } },
         _count: { select: { commissionPayments: true } },
       },
       orderBy: [{ mois: "desc" }],
@@ -157,6 +158,7 @@ export async function getInvoiceById(
         select: {
           id: true,
           name: true,
+          role: true,
           email: true,
           iban: true,
           adresse: true,

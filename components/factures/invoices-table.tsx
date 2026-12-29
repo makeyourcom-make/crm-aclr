@@ -13,7 +13,7 @@ import {
 } from "@/components/common/arena-table";
 import { InvoiceStatutBadge } from "@/components/factures/invoice-statut-badge";
 import { formatCHF } from "@/lib/format";
-import { computePayslip } from "@/lib/salary-payslip";
+import { computePayslip, tauxAccidentsNonPro } from "@/lib/salary-payslip";
 
 import type { InvoiceListItem } from "@/lib/queries/invoices";
 
@@ -57,6 +57,7 @@ export function InvoicesTable({ rows, showCommerciale }: InvoicesTableProps) {
                   baseCommission: Number(inv.montantCommissions),
                   frais: Number(inv.montantFrais),
                   impotSourceRate: Number(inv.impotSourceTaux),
+                  accidentsNonProRate: tauxAccidentsNonPro(inv.mois, inv.user.role),
                 });
             return (
             <Link
@@ -126,6 +127,7 @@ export function InvoicesTable({ rows, showCommerciale }: InvoicesTableProps) {
                   baseCommission: Number(inv.montantCommissions),
                   frais: Number(inv.montantFrais),
                   impotSourceRate: Number(inv.impotSourceTaux),
+                  accidentsNonProRate: tauxAccidentsNonPro(inv.mois, inv.user.role),
                 });
                 return (
                 <tr key={inv.id} className={TR_CLASS}>

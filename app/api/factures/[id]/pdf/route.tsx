@@ -32,6 +32,7 @@ export async function GET(
     commerciale: {
       name: invoice.user.name,
       email: invoice.user.email,
+      role: invoice.user.role,
       iban: invoice.user.iban ?? undefined,
       adresse: invoice.user.adresse ?? undefined,
       numeroAVS: invoice.user.numeroAVS ?? undefined,

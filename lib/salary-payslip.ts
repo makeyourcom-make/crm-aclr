@@ -13,6 +13,7 @@
  *   - Cotisation AVS/AI/APG (5.30 %)
  *   - Contribution CAF (0.131 %)
  *   - Cotisation AC (1.10 %)
+ *   - Prime accidents non professionnels (LAA, dès décembre 2026)
  *   - Retenue impôt à la source (5.00 %)
  *   = NET
  *   + Frais de déplacement (forfait, non soumis aux cotisations)
@@ -34,6 +35,27 @@ export const PAYSLIP_RATES = {
   impotSource: 0.05,
 } as const;
 
+/**
+ * Prime LAA des accidents NON professionnels, à la charge du collaborateur et
+ * déduite du brut (art. 6 du contrat de travail). Taux Baloise / Helvetia,
+ * contrat 25/3.061.755-0 : à compléter chaque année à réception du courrier.
+ */
+const TAUX_ANP: Record<number, number> = { 2026: 0.01213, 2027: 0.01211 };
+/** Premier mois salarié d'une commerciale : décembre 2026. */
+const PREMIER_MOIS_ANP = Date.UTC(2026, 11, 1);
+
+/**
+ * Taux ANP d'un bulletin. 0 avant décembre 2026 et pour l'administrateur : ces
+ * bulletins restent tels qu'ils ont été établis. Une année sans taux connu
+ * reprend le dernier.
+ */
+export function tauxAccidentsNonPro(mois: Date, role: string): number {
+  if (role === "ADMIN" || mois.getTime() < PREMIER_MOIS_ANP) return 0;
+  const connues = Object.keys(TAUX_ANP).map(Number);
+  const annee = Math.min(mois.getUTCFullYear(), Math.max(...connues));
+  return TAUX_ANP[annee] ?? 0;
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface PayslipInput {
@@ -46,6 +68,8 @@ export interface PayslipInput {
    * (aucune retenue à la source, ex. le patron). Défaut : 5 % (frontalier).
    */
   impotSourceRate?: number;
+  /** Taux de la prime accidents non professionnels (`tauxAccidentsNonPro`). */
+  accidentsNonProRate: number;
 }
 
 export interface PayslipLine {
@@ -67,6 +91,7 @@ export interface PayslipResult {
   cotisationAVS: number;
   contributionCAF: number;
   cotisationAC: number;
+  accidentsNonPro: number;
   impotSource: number;
   totalDeductions: number;
   net: number;
@@ -87,6 +112,7 @@ export function computePayslip({
   baseCommission,
   frais,
   impotSourceRate = PAYSLIP_RATES.impotSource,
+  accidentsNonProRate,
 }: PayslipInput): PayslipResult {
   const base = round2(baseCommission);
   const indemniteVacances = round2(base * PAYSLIP_RATES.vacances);
@@ -96,9 +122,10 @@ export function computePayslip({
   const cotisationAVS = round2(brut * PAYSLIP_RATES.avs);
   const contributionCAF = round2(brut * PAYSLIP_RATES.caf);
   const cotisationAC = round2(brut * PAYSLIP_RATES.ac);
+  const accidentsNonPro = round2(brut * accidentsNonProRate);
   const impotSource = round2(brut * impotSourceRate);
   const totalDeductions = round2(
-    cotisationAVS + contributionCAF + cotisationAC + impotSource,
+    cotisationAVS + contributionCAF + cotisationAC + accidentsNonPro + impotSource,
   );
 
   const net = round2(brut - totalDeductions);
@@ -144,6 +171,15 @@ export function computePayslip({
       montant: -cotisationAC,
     },
   ];
+  if (accidentsNonProRate > 0) {
+    deductions.push({
+      gs: "5040",
+      label: "Assurance accidents non professionnels (LAA)",
+      determinant: brut.toFixed(2),
+      taux: (accidentsNonProRate * 100).toFixed(3),
+      montant: -accidentsNonPro,
+    });
+  }
   // Impôt à la source : uniquement pour les frontaliers (taux > 0). Le patron
   // résident suisse (taux 0) n'a pas de retenue à la source.
   if (impotSourceRate > 0) {
@@ -164,6 +200,7 @@ export function computePayslip({
     cotisationAVS,
     contributionCAF,
     cotisationAC,
+    accidentsNonPro,
     impotSource,
     totalDeductions,
     net,

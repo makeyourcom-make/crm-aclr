@@ -19,7 +19,7 @@ import {
   computeMonthlyInvoice,
 } from "@/lib/commissions";
 import { prisma } from "@/lib/db";
-import { computePayslip } from "@/lib/salary-payslip";
+import { computePayslip, tauxAccidentsNonPro } from "@/lib/salary-payslip";
 
 /**
  * Préfixe de référence des bulletins de salaire : neutre (nom de l'entreprise),
@@ -69,6 +69,7 @@ export async function generateMonthlyInvoice(
     select: {
       id: true,
       name: true,
+      role: true,
       isActive: true,
       garantieMensuelle: true,
       forfaitFrais: true,
@@ -146,6 +147,7 @@ export async function generateMonthlyInvoice(
     baseCommission: centsToChf(commissionsCents + calc.garantieAbsorbeeCents),
     frais: centsToChf(calc.fraisCents),
     impotSourceRate: impotSourceTaux,
+    accidentsNonProRate: tauxAccidentsNonPro(moisDate, user.role),
   });
 
   // 9. Création de l'Invoice + liens vers les CommissionPayment couverts

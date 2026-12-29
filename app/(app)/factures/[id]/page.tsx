@@ -20,7 +20,7 @@ import { InvoiceStatutBadge } from "@/components/factures/invoice-statut-badge";
 import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { formatCHF, formatDateLong } from "@/lib/format";
-import { computePayslip } from "@/lib/salary-payslip";
+import { computePayslip, tauxAccidentsNonPro } from "@/lib/salary-payslip";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
       Number(invoice.montantCommissions) + Number(invoice.montantGarantieAbsorbee),
     frais: Number(invoice.montantFrais),
     impotSourceRate: Number(invoice.impotSourceTaux),
+    accidentsNonProRate: tauxAccidentsNonPro(invoice.mois, invoice.user.role),
   });
 
   return (

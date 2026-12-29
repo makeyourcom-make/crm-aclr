@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+
+import { computePayslip, tauxAccidentsNonPro } from "../salary-payslip";
+
+const mois = (a: number, m: number) => new Date(Date.UTC(a, m - 1, 1));
+
+describe("prime accidents non professionnels", () => {
+  it("s'applique aux commerciales dès décembre 2026, au taux de l'année", () => {
+    expect(tauxAccidentsNonPro(mois(2026, 11), "COMMERCIAL")).toBe(0);
+    expect(tauxAccidentsNonPro(mois(2026, 12), "COMMERCIAL")).toBe(0.01213);
+    expect(tauxAccidentsNonPro(mois(2027, 1), "COMMERCIAL")).toBe(0.01211);
+    expect(tauxAccidentsNonPro(mois(2028, 1), "COMMERCIAL")).toBe(0.01211);
+    expect(tauxAccidentsNonPro(mois(2026, 12), "ADMIN")).toBe(0);
+  });
+});
+
+describe("bulletin", () => {
+  it("laisse les bulletins déjà établis au même montant", () => {
+    const nov = computePayslip({ baseCommission: 606.31, frais: 250, impotSourceRate: 0.05, accidentsNonProRate: 0 });
+    expect(nov.montantVerse).toBe(847.17);
+    expect(nov.deductions).toHaveLength(4);
+    const oct = computePayslip({ baseCommission: 643.88, frais: 250, impotSourceRate: 0.05, accidentsNonProRate: 0 });
+    expect(oct.montantVerse).toBe(884.18);
+  });
+
+  it("calcule décembre 2026 avec la prime accidents", () => {
+    const p = computePayslip({ baseCommission: 351.32, frais: 250, impotSourceRate: 0.05, accidentsNonProRate: 0.01213 });
+    expect(p.brut).toBe(391.12);
+    expect(p.accidentsNonPro).toBe(4.74);
+    expect(p.totalDeductions).toBe(49.84);
+    expect(p.montantVerse).toBe(591.28);
+  });
+});
