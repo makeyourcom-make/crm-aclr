@@ -11,7 +11,7 @@ export const MATIERES = { noir: "noir complet", fete: "fête : lumières floues 
 export const TEINTES = ["naturel", "froid", "bleu", "rouge", "chaud", "vert", "gris"] as const;
 export const MOUVEMENTS = ["avant", "arriere", "gauche", "droite", "descendre", "fixe"] as const;
 export const AMBIANCES = ["angoisse", "mystere", "epique", "douceur"] as const;
-export const EFFETS = ["braises", "vacille", "chaleur", "secousse", "flou"] as const;
+export const EFFETS = ["braises", "vacille", "chaleur", "secousse", "flou", "fumee", "musique"] as const;
 export const PLANS_BANDE = [3, 14] as const;
 export const DUREE_BANDE = [10, 45] as const;
 /** Une lettre tapée à la machine (même valeur que `CADENCE`, poste/montage/bande.py). */
@@ -31,6 +31,7 @@ const SchemaPlan = z
     matiere: z.enum(Object.keys(MATIERES) as [keyof typeof MATIERES, ...(keyof typeof MATIERES)[]]).optional(),
     debut: z.number().min(0).max(3600).optional(),
     cadre: cadre.optional(),
+    cadreFin: cadre.optional(),
     mouvement: z.enum(MOUVEMENTS).default("avant"),
     teinte: z.enum(TEINTES).default("naturel"),
     lumiere: z.number().min(0.2).max(1.3).default(1),
@@ -43,6 +44,7 @@ const SchemaPlan = z
     duree: z.number().min(0.4, "Un plan dure 0,4 s au moins.").max(6, "Un plan dure 6 s au plus."),
   })
   .refine((p) => Boolean(p.mediaId) !== Boolean(p.matiere), "Chaque plan a un décor, et un seul : `mediaId` (image ou vidéo du client) ou `matiere`.")
+  .refine((p) => !p.cadreFin || Boolean(p.cadre && p.mediaId), "`cadreFin` demande un `cadre` de départ, sur une image ou une vidéo.")
   .refine((p) => !(p.suite && p.texte), "`suite` garde la phrase du plan d'avant : pas de nouvelle phrase sur ce plan.");
 
 export const SchemaBande = z
