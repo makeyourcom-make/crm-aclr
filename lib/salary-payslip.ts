@@ -229,13 +229,14 @@ export function grouperParMois<T extends { mois: Date }>(
   return [...groupes.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
 }
 
-/** « octobre 2026 ». */
-export function nomDuMois(d: Date): string {
-  return d.toLocaleDateString("fr-CH", {
+/** « de décembre 2026 », « d'octobre 2026 ». */
+export function duMois(d: Date): string {
+  const nom = d.toLocaleDateString("fr-CH", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
   });
+  return /^[aeiou]/.test(nom) ? `d'${nom}` : `de ${nom}`;
 }
 
 /**

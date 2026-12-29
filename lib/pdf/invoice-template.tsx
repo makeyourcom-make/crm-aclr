@@ -13,8 +13,8 @@ import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { formatCHF } from "@/lib/format";
 import {
   computePayslip,
+  duMois,
   grouperParMois,
-  nomDuMois,
   payslipLineLabel,
   tauxAccidentsNonPro,
 } from "@/lib/salary-payslip";
@@ -411,7 +411,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         </View>
 
         <Text style={styles.sectionTitle}>
-          Commissions versées ce mois ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
+          Commissions {duMois(data.mois)} ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
         </Text>
         <View style={styles.thead}>
           <Cell style={styles.cP2Ctr}>Contrat</Cell>
@@ -426,18 +426,9 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
             </Text>
           </View>
         ) : (
-          groupes.map((g) => (
-            <View key={g.mois.toISOString()}>
-              {plusieursMois && (
-                <View style={[styles.totalRow, { paddingVertical: 3.5 }]} minPresenceAhead={30}>
-                  <Text style={{ width: "85%" }}>
-                    {nomDuMois(g.mois).replace(/^(.)/, (m) => m.toUpperCase())}
-                  </Text>
-                  <Cell style={styles.cP2Mnt}>
-                    {formatCHF(g.lignes.reduce((s, l) => s + Math.round(l.montant * 100), 0) / 100)}
-                  </Cell>
-                </View>
-              )}
+          groupes.map((g, n) => (
+            // Un simple espace sépare les blocs : la fiche porte sur un seul mois.
+            <View key={g.mois.toISOString()} style={n > 0 ? { marginTop: 12 } : {}}>
               {g.lignes.map((l, i) => (
                 <View
                   key={i}

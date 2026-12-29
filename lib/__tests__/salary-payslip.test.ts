@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   computePayslip,
+  duMois,
   grouperParMois,
   natureVersement,
   payslipLineLabel,
@@ -44,6 +45,11 @@ describe("bulletin reprenant plusieurs mois", () => {
     expect(p.base).toBe(1601.51);
     expect(p.brut).toBe(1782.97);
     expect(p.montantVerse).toBe(p.net + 750);
+  });
+
+  it("nomme le mois de la fiche", () => {
+    expect(duMois(mois(2026, 12))).toBe("de décembre 2026");
+    expect(duMois(mois(2027, 4))).toBe("d'avril 2027");
   });
 
   it("range les versements par échéance", () => {
