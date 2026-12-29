@@ -11,7 +11,15 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 
 import { formatCHF } from "@/lib/format";
-import { computePayslip, payslipLineLabel, tauxAccidentsNonPro } from "@/lib/salary-payslip";
+import {
+  computePayslip,
+  grouperParMois,
+  libellePeriode,
+  nomDuMois,
+  nombreDeForfaits,
+  payslipLineLabel,
+  tauxAccidentsNonPro,
+} from "@/lib/salary-payslip";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -48,6 +56,8 @@ export interface InvoicePdfData {
     typePart: string;
     numeroMois: number | null;
     montant: number;
+    /** Échéance du versement : un bulletin peut reprendre des mois impayés. */
+    mois: Date;
   }>;
 
   /** Nombre de contrats distincts (déterminant du salaire de base). */
@@ -57,6 +67,8 @@ export interface InvoicePdfData {
   montantGarantieAbsorbee: number;
   montantFrais: number;
   montantTotal: number;
+  /** Forfait mensuel de frais, pour afficher « 3 mois × 250.00 ». */
+  forfaitFrais: number;
   garantieMensuelle: number;
   /** Taux d'impôt à la source (0 = résident suisse, pas de retenue). */
   impotSourceTaux: number;
@@ -230,6 +242,11 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
     accidentsNonProRate: tauxAccidentsNonPro(data.mois, data.commerciale.role),
   });
 
+  const groupes = grouperParMois(data.lignes);
+  const plusieursMois = groupes.length > 1;
+  const periodeCommissions = libellePeriode(data.lignes.map((l) => l.mois));
+  const nbForfaits = nombreDeForfaits(pay.frais, data.forfaitFrais);
+
   const moisDebut = new Date(
     Date.UTC(data.mois.getUTCFullYear(), data.mois.getUTCMonth(), 1),
   );
@@ -265,8 +282,12 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
             <Text style={styles.metaSmall}>{moisLabel}</Text>
             <Text style={styles.metaSmall}>N° {data.numero}</Text>
             <Text style={styles.metaSmall}>
-              Imprimé le {new Date().toLocaleDateString("fr-CH")} · Page 1 / 2
+              Imprimé le {new Date().toLocaleDateString("fr-CH")}
             </Text>
+            <Text
+              style={styles.metaSmall}
+              render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`}
+            />
           </View>
         </View>
 
@@ -290,7 +311,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         </View>
         <View style={styles.row}>
           <Cell style={styles.cGs}>1000</Cell>
-          <Cell style={styles.cTxt}>Salaire de base (commissions du mois)</Cell>
+          <Cell style={styles.cTxt}>Salaire de base (commissions {periodeCommissions})</Cell>
           <Cell style={styles.cDet}>{data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""}</Cell>
           <Cell style={styles.cTaux}>-</Cell>
           <Cell style={styles.cMnt}>{formatCHF(pay.base)}</Cell>
@@ -350,8 +371,8 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
             <View style={styles.row}>
               <Cell style={styles.cGs}>5900</Cell>
               <Cell style={styles.cTxt}>Frais de déplacement (forfait, non soumis aux cotisations)</Cell>
-              <Cell style={styles.cDet}>forfait</Cell>
-              <Cell style={styles.cTaux}>-</Cell>
+              <Cell style={styles.cDet}>{nbForfaits > 1 ? data.forfaitFrais.toFixed(2) : "forfait"}</Cell>
+              <Cell style={styles.cTaux}>{nbForfaits > 1 ? `${nbForfaits} mois` : "-"}</Cell>
               <Cell style={styles.cMnt}>+ {formatCHF(pay.frais)}</Cell>
             </View>
           </>
@@ -366,10 +387,10 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
           <Text style={styles.ibanNote}>Versement sur IBAN : {data.commerciale.iban}</Text>
         )}
 
-        <View style={styles.footer}>
+        <View style={styles.footer} fixed>
           <Text>
             {data.emetteur.raisonSociale} · Bulletin de salaire généré par le CRM Make Your Com ·
-            Salaire de base = commissions dues le mois (détail en page 2).
+            Salaire de base = commissions {plusieursMois ? periodeCommissions : "dues le mois"} (détail en page 2).
           </Text>
         </View>
       </Page>
@@ -387,12 +408,16 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
           <View style={styles.docMeta}>
             <Text style={styles.docTitle}>Détail du salaire de base</Text>
             <Text style={styles.metaSmall}>{data.commerciale.name} · {moisLabel}</Text>
-            <Text style={styles.metaSmall}>N° {data.numero} · Page 2 / 2</Text>
+            <Text style={styles.metaSmall}>N° {data.numero}</Text>
+            <Text
+              style={styles.metaSmall}
+              render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`}
+            />
           </View>
         </View>
 
         <Text style={styles.sectionTitle}>
-          Commissions du mois ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
+          Commissions {periodeCommissions} ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
         </Text>
         <View style={styles.thead}>
           <Cell style={styles.cP2Ctr}>Contrat</Cell>
@@ -407,12 +432,34 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
             </Text>
           </View>
         ) : (
-          data.lignes.map((l, i) => (
-            <View key={i} style={i % 2 === 1 ? [styles.row, styles.zebraRow] : styles.row}>
-              <Cell style={styles.cP2Ctr}>{l.contractNumero}</Cell>
-              <Cell style={styles.cP2Cli}>{l.raisonSociale}</Cell>
-              <Cell style={styles.cP2Nat}>{payslipLineLabel(l.typePart, l.numeroMois)}</Cell>
-              <Cell style={styles.cP2Mnt}>{formatCHF(l.montant)}</Cell>
+          groupes.map((g) => (
+            <View key={g.mois.toISOString()}>
+              {plusieursMois && (
+                <View style={[styles.totalRow, { paddingVertical: 3.5 }]} minPresenceAhead={30}>
+                  <Text style={{ width: "85%" }}>
+                    {nomDuMois(g.mois).replace(/^(.)/, (m) => m.toUpperCase())}
+                  </Text>
+                  <Cell style={styles.cP2Mnt}>
+                    {formatCHF(g.lignes.reduce((s, l) => s + Math.round(l.montant * 100), 0) / 100)}
+                  </Cell>
+                </View>
+              )}
+              {g.lignes.map((l, i) => (
+                <View
+                  key={i}
+                  wrap={false}
+                  style={[
+                    styles.row,
+                    plusieursMois ? { paddingVertical: 2.5, fontSize: 8 } : {},
+                    !plusieursMois && i % 2 === 1 ? styles.zebraRow : {},
+                  ]}
+                >
+                  <Cell style={styles.cP2Ctr}>{l.contractNumero}</Cell>
+                  <Cell style={styles.cP2Cli}>{l.raisonSociale}</Cell>
+                  <Cell style={styles.cP2Nat}>{payslipLineLabel(l.typePart, l.numeroMois)}</Cell>
+                  <Cell style={styles.cP2Mnt}>{formatCHF(l.montant)}</Cell>
+                </View>
+              ))}
             </View>
           ))
         )}
@@ -423,7 +470,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
           <Cell style={styles.cP2Mnt} bold>{formatCHF(pay.base)}</Cell>
         </View>
 
-        <View style={{ marginTop: 14, padding: 10, backgroundColor: c.zebra, borderRadius: 4 }}>
+        <View wrap={false} style={{ marginTop: 14, padding: 10, backgroundColor: c.zebra, borderRadius: 4 }}>
           <Text style={{ fontSize: 8, color: c.muted, lineHeight: 1.5 }}>
             Rappel des versements : la commission de signature (25 % de la valeur du contrat, budget
             publicitaire exclu) se verse pour moitié à la signature (« 1er versement »), l&apos;autre
@@ -432,7 +479,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
           </Text>
         </View>
 
-        <View style={styles.footer}>
+        <View style={styles.footer} fixed>
           <Text>
             {data.emetteur.raisonSociale} · Make Your Com · Détail des commissions du bulletin {data.numero}.
           </Text>

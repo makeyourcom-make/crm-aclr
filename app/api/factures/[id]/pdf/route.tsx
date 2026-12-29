@@ -52,6 +52,7 @@ export async function GET(
       typePart: p.typePart,
       numeroMois: p.numeroMois,
       montant: Number(p.montant),
+      mois: p.dateVersementPrevue,
     })),
     nbContrats: new Set(
       invoice.commissionPayments.map((p) => p.commission.contract.id),
@@ -60,6 +61,7 @@ export async function GET(
     montantGarantieAbsorbee: Number(invoice.montantGarantieAbsorbee),
     montantFrais: Number(invoice.montantFrais),
     montantTotal: Number(invoice.montantTotal),
+    forfaitFrais: Number(invoice.user.forfaitFrais),
     garantieMensuelle: Number(invoice.user.garantieMensuelle),
     impotSourceTaux: Number(invoice.impotSourceTaux),
   };

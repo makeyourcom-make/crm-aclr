@@ -211,6 +211,46 @@ export function computePayslip({
   };
 }
 
+const cleMois = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();
+
+/**
+ * Regroupe des versements par mois d'échéance, du plus ancien au plus récent.
+ * Un bulletin peut reprendre des mois antérieurs restés impayés.
+ */
+export function grouperParMois<T extends { mois: Date }>(
+  lignes: T[],
+): Array<{ mois: Date; lignes: T[] }> {
+  const groupes = new Map<number, { mois: Date; lignes: T[] }>();
+  for (const l of lignes) {
+    const g = groupes.get(cleMois(l.mois));
+    if (g) g.lignes.push(l);
+    else groupes.set(cleMois(l.mois), { mois: l.mois, lignes: [l] });
+  }
+  return [...groupes.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
+}
+
+/** « octobre 2026 ». */
+export function nomDuMois(d: Date): string {
+  return d.toLocaleDateString("fr-CH", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** « du mois » pour un bulletin ordinaire, sinon « octobre 2026 à décembre 2026 ». */
+export function libellePeriode(mois: Date[]): string {
+  const groupes = grouperParMois(mois.map((m) => ({ mois: m })));
+  if (groupes.length < 2) return "du mois";
+  return `${nomDuMois(groupes[0].mois)} à ${nomDuMois(groupes[groupes.length - 1].mois)}`;
+}
+
+/** Nombre de forfaits mensuels compris dans les frais (1 si ce n'est pas un multiple). */
+export function nombreDeForfaits(frais: number, forfait: number): number {
+  const n = forfait > 0 ? frais / forfait : 1;
+  return Number.isInteger(n) && n > 1 ? n : 1;
+}
+
 /** Libellé détaillé du type de versement d'une commission (page 2). */
 export function payslipLineLabel(
   typePart: string,
@@ -218,7 +258,7 @@ export function payslipLineLabel(
 ): string {
   switch (typePart) {
     case "SIGNATURE":
-      return "1er versement - 50 % de la commission (acompte signature)";
+      return "1er versement - 50 % à la signature";
     case "ETALEMENT":
       return numeroMois
         ? `Étalement - solde des 50 % (mois ${numeroMois})`
