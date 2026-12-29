@@ -15,6 +15,7 @@
  *  6. Si pas de prospect match, on enregistre quand même l'email avec
  *     prospectId = null pour qu'il apparaisse dans /emails (boîte unifiée).
  */
+import { adresseSansEtiquette } from "@/lib/adresse-interne";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { put } from "@vercel/blob";
@@ -333,10 +334,15 @@ export async function POST(req: Request) {
 
     // Cherche le user CRM destinataire : on prend le 1er to qui matche un user
     const destEmail = toEmails[0]!.toLowerCase();
-    const user = await prisma.user.findFirst({
-      where: { email: { equals: destEmail, mode: "insensitive" } },
-      select: { id: true, name: true, isActive: true },
-    });
+    const chercherUser = (adresse: string) =>
+      prisma.user.findFirst({
+        where: { email: { equals: adresse, mode: "insensitive" } },
+        select: { id: true, name: true, isActive: true },
+      });
+    let user = await chercherUser(destEmail);
+    // contact+mind@... arrive dans la boîte contact@... (codes TikTok, etc.).
+    const boite = user ? null : adresseSansEtiquette(destEmail);
+    if (boite) user = await chercherUser(boite);
     let userId = user?.id ?? prospect?.assigneAId ?? null;
 
     // Collaborateur parti (compte désactivé) : ses mails ne doivent plus être
