@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import type { Reseau } from "@myc/planner-prisma";
 
+import { planPourLePoste, SchemaBande } from "@planner/lib/agent/bande";
 import { contraste, estEcartee, FORMAT_REPOS, FORMATS_CREES, FORMATS_LIBRES, FORMATS_MONTAGE, FORMATS_PRESENTATION, LISTE_FORMATS, PLANCHES, SchemaPresentation, SON_REPOS, type EtatMontage, type FormatMontage, type PropositionAgent } from "@planner/lib/agent/regles";
 import { prisma } from "@planner/lib/db";
 import { ErreurMetier } from "@planner/lib/erreurs";
@@ -34,6 +35,7 @@ const phrase = z.string().trim().max(240, "Une phrase de planche : 240 caractèr
 
 /** Les comptes qu'un format créé peut viser (section 58). */
 export const RESEAUX_DU_FORMAT: Partial<Record<FormatMontage, readonly Reseau[]>> = {
+  bande_annonce: ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"],
   livre: ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"],
   lecture: ["INSTAGRAM", "FACEBOOK", "TIKTOK", "YOUTUBE"],
   carrousel: ["INSTAGRAM", "FACEBOOK"],
@@ -61,10 +63,17 @@ export const SchemaMontage = z
     /** Formats créés : la couverture est la première planche. */
     couverture: z.object({ videoId, instant }).optional(),
     planches: z.array(z.object({ mediaId: videoId.nullable().default(null), texte: phrase.default(""), titre: titre(80).optional() })).max(9).optional(),
+    bande: SchemaBande.optional(),
     presentation: SchemaPresentation.optional(),
     son: z.object({ videoId }).nullable().default(null),
   })
   .superRefine((m, ctx) => {
+    if (m.format === "bande_annonce") {
+      const autres = m.planches || m.presentation || m.voitures.length > 0 || m.son || m.question || m.accroche || m.zone;
+      if (!m.bande || autres) ctx.addIssue({ code: "custom", path: ["bande"], message: "Format « bande_annonce » : le titre et `bande` (les plans, la fin), rien d'autre." });
+      return;
+    }
+    if (m.bande) ctx.addIssue({ code: "custom", path: ["bande"], message: "`bande` va seulement avec le format « bande_annonce »." });
     if (m.presentation) {
       const { couleurs: c, ...mots } = m.presentation;
       const dire = (message: string) => ctx.addIssue({ code: "custom", path: ["presentation"], message });
@@ -164,6 +173,7 @@ export async function verifierMontage(
 
 /** Formats créés (section 58) : les images viennent de la médiathèque du client, rien n'est repris d'ailleurs. */
 async function verifierCreation(marqueId: string, plan: z.infer<typeof SchemaMontage>): Promise<Montage> {
+  if (plan.bande) return verifierBande(marqueId, plan, plan.bande);
   const planches = plan.planches ?? [];
   const ids = [...new Set(planches.flatMap((p) => (p.mediaId ? [p.mediaId] : [])))];
   const images = await prisma.media.count({ where: { id: { in: ids }, marqueId, type: "IMAGE" } });
@@ -175,6 +185,19 @@ async function verifierCreation(marqueId: string, plan: z.infer<typeof SchemaMon
     travailId: null,
     couvertureId: null,
   };
+}
+
+/** Bande-annonce (section 99) : images et vidéos du client seulement ; l'objet de la fin est une image. */
+async function verifierBande(marqueId: string, plan: z.infer<typeof SchemaMontage>, bande: NonNullable<z.infer<typeof SchemaMontage>["bande"]>): Promise<Montage> {
+  const ids = [...new Set([bande.fin.mediaId, ...bande.plans.flatMap((p) => p.mediaId ?? [])])];
+  const medias = new Map((await prisma.media.findMany({ where: { id: { in: ids }, marqueId, type: { in: ["IMAGE", "VIDEO"] } }, select: { id: true, type: true, dureeSecondes: true } })).map((m) => [m.id, m]));
+  if (medias.size !== ids.length) throw new ErreurMetier("Un décor n'est ni une image ni une vidéo de la médiathèque de ce client (lister_medias).");
+  if (medias.get(bande.fin.mediaId)?.type !== "IMAGE") throw new ErreurMetier("La fin montre l'objet en relief : donne une image (la couverture du livre, la photo du produit).");
+  for (const p of bande.plans) {
+    const m = p.mediaId ? medias.get(p.mediaId) : undefined;
+    if (m?.type === "VIDEO" && m.dureeSecondes && (p.debut ?? 0) + p.duree > m.dureeSecondes + 0.2) throw new ErreurMetier(`Un plan commence trop tard dans sa vidéo, qui dure ${Math.round(m.dureeSecondes)} s : avance \`debut\`.`);
+  }
+  return { plan: { ...plan, voitures: [], planches: undefined, couverture: { videoId: bande.fin.mediaId, instant: 0 } }, sonRepris: null, auteurs: [], travailId: null, couvertureId: null };
 }
 
 /** Le format créé peut-il viser ces comptes ? Sinon, la raison. */
@@ -245,7 +268,7 @@ async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: 
   const { plan } = p.montage!;
   const planches = plan.planches ?? [];
   const [medias, marque] = await Promise.all([
-    prisma.media.findMany({ where: { marqueId, id: { in: planches.flatMap((x) => (x.mediaId ? [x.mediaId] : [])) } }, select: { id: true, url: true } }),
+    prisma.media.findMany({ where: { marqueId, id: { in: plan.bande ? [plan.bande.fin.mediaId, ...plan.bande.plans.flatMap((x) => x.mediaId ?? [])] : planches.flatMap((x) => x.mediaId ?? []) } }, select: { id: true, url: true, type: true } }),
     prisma.marque.findUniqueOrThrow({ where: { id: marqueId }, select: { nom: true } }),
   ]);
   const url = new Map(medias.map((m) => [m.id, m.url]));
@@ -270,7 +293,9 @@ async function demanderCreation(membre: ActeurUtilisateur, marqueId: string, p: 
           signature: marque.nom,
           // Les titres passent par la présentation : c'est elle que le poste transmet telle quelle.
           ...(plan.presentation ? { presentation: { ...plan.presentation, titres: planches.map((x) => x.titre ?? "") } } : {}),
-          planches: planches.map((x) => ({ url: x.mediaId ? (url.get(x.mediaId) ?? null) : null, texte: x.texte })),
+          ...(plan.bande
+            ? planPourLePoste(plan.bande, new Map(medias.map((m) => [m.id, { url: m.url, video: m.type === "VIDEO" }])))
+            : { planches: planches.map((x) => ({ url: x.mediaId ? (url.get(x.mediaId) ?? null) : null, texte: x.texte })) }),
         },
       },
     },

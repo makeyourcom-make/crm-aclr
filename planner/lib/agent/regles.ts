@@ -5,6 +5,8 @@
 import type { FormatCible, Reseau } from "@myc/planner-prisma";
 import { z } from "zod";
 
+import { SchemaBande } from "@planner/lib/agent/bande";
+
 import { optionsParDefaut, RESEAUX, type OptionsCible } from "@planner/lib/reseaux";
 
 /** Propositions déposées par jour et par client, pas une de plus. */
@@ -30,6 +32,7 @@ export const FORMATS_MONTAGE = {
   details: { voitures: [1, 1], passages: [7, 9], parcours: 1, description: "1 seule voiture : des gros plans de détails, puis les trois derniers plans la révèlent entière (7 à 9 plans, deux temps chacun)." },
   clip: { voitures: [1, 1], passages: [2, 2], parcours: 0, description: "1 seule vidéo, un passage d'un seul tenant avec son son d'origine : passages = [début, fin], de 5 à 40 secondes, et une accroche en haut de l'écran (champ accroche). Sans son repris. Peut revenir à chaque montage." },
   livre: { voitures: [0, 0], passages: [0, 0], parcours: 0, description: "Reel « bande-annonce » créé à partir des images de la médiathèque du client (couvertures, photos) : 3 à 6 planches (champ planches), chacune avec sa phrase, musique douce créée ici, 12 à 20 secondes. Pour les clients qui créent leurs propres contenus. Peut revenir à chaque montage." },
+  bande_annonce: { voitures: [0, 0], passages: [0, 0], parcours: 0, description: "Reel monté plan par plan (champ bande) sur le modèle d'une vidéo donnée en exemple : 3 à 14 plans courts pris dans les images et les vidéos du client ou dans une matière dessinée, grandes phrases qui frappent, nom tapé à la machine, silence, puis l'objet (livre, produit) en relief ; bande-son créée ici (angoisse, mystère, épique ou douceur). 10 à 45 secondes." },
   lecture: { voitures: [0, 0], passages: [0, 0], parcours: 0, description: "Reel « lecture » : un extrait du livre qui s'écrit phrase après phrase sur sa couverture floutée, comme une page qu'on lit, musique douce, 20 à 60 secondes (champ planches : la couverture puis 3 à 8 phrases de l'extrait, sans image après la première). Peut revenir à chaque montage." },
   carrousel: { voitures: [0, 0], passages: [0, 0], parcours: 0, description: "Carrousel d'images créé ici (1080x1350) : 3 à 8 planches, la première accroche, la dernière invite à agir. Instagram et Facebook seulement." },
   visuel: { voitures: [0, 0], passages: [0, 0], parcours: 0, description: "Une seule image créée ici (1080x1350) : une planche. Instagram, Facebook et fiche Google." },
@@ -44,9 +47,9 @@ export const LISTE_FORMATS = Object.keys(FORMATS_MONTAGE) as [FormatMontage, ...
  */
 export const FORMAT_REPOS = 1;
 /** Formats qui échappent à la rotation : « clip » (comptes de séquences) et les créations à partir des images du client. */
-export const FORMATS_LIBRES: readonly FormatMontage[] = ["clip", "livre", "lecture", "carrousel", "visuel", "story"];
+export const FORMATS_LIBRES: readonly FormatMontage[] = ["clip", "bande_annonce", "livre", "lecture", "carrousel", "visuel", "story"];
 /** Créés à partir des images de la médiathèque du client (champ `planches`), sans vidéo reprise. */
-export const FORMATS_CREES: readonly FormatMontage[] = ["livre", "lecture", "carrousel", "visuel", "story"];
+export const FORMATS_CREES: readonly FormatMontage[] = ["bande_annonce", "livre", "lecture", "carrousel", "visuel", "story"];
 /** Ce que rend le poste : une vidéo et sa couverture, ou des images. */
 export const FORMATS_IMAGES: readonly FormatMontage[] = ["carrousel", "visuel", "story"];
 /** Nombre de planches par format créé. */
@@ -94,7 +97,7 @@ export { liensDe } from "@planner/lib/exemples/regles";
 
 export const SchemaPlanMontage = z.object({
   /** Absent dans les montages d'avant la section 54 : « rafale ». */
-  format: z.enum(["rafale", "duel", "trio", "solo", "details", "clip", "livre", "lecture", "carrousel", "visuel", "story"]).default("rafale"),
+  format: z.enum(["rafale", "duel", "trio", "solo", "details", "clip", "bande_annonce", "livre", "lecture", "carrousel", "visuel", "story"]).default("rafale"),
   titre: z.string(),
   sousTitre: z.string(),
   position: z.enum(["haut", "bas"]),
@@ -109,6 +112,8 @@ export const SchemaPlanMontage = z.object({
   couverture: z.object({ videoId: z.string(), instant: z.number() }),
   /** Formats créés (section 58) : les planches, chacune une image de la médiathèque (facultative après la première) et sa phrase. */
   planches: z.array(z.object({ mediaId: z.string().nullable(), texte: z.string(), titre: z.string().optional() })).optional(),
+  /** Bande-annonce (section 99) : les plans, la couleur des phrases, l'ambiance du son et l'objet de la fin. */
+  bande: SchemaBande.optional(),
   /** Carrousel, visuel, story : la mise en page « affiche » (section 79) ; absente : la présentation d'origine. */
   presentation: SchemaPresentation.optional(),
   /** La vidéo virale dont le son est repris (section 48) ; null : musique fabriquée pour la vidéo. */

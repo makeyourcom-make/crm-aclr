@@ -240,7 +240,7 @@ export async function prendreTravail(
           AND (t2.charge->>'heurePrevue' IS NULL OR t2.charge->>'format' = ${FORMAT_CONFIRMER}
                OR (t2.charge->>'heurePrevue')::timestamptz AT TIME ZONE 'UTC' > ${instantSql(new Date(maintenant.getTime() - RETARD_MAX_MINUTES * 60_000))})
           AND NOT EXISTS (SELECT 1 FROM travaux_poste e WHERE e.statut = 'EN_COURS' ${memesFenetres})
-        ORDER BY (CASE WHEN t2.type = 'PUBLIER' THEN 1 WHEN t2.charge->>'mode' = 'monter' THEN 2 WHEN t2.type = 'LIRE_STATISTIQUES' THEN 3 WHEN t2.type = 'SUIVRE_ACTIVITE' THEN 4 ELSE 0 END) ASC,
+        ORDER BY (CASE WHEN t2.type = 'PUBLIER' THEN 1 WHEN t2.charge->>'mode' IN ('monter', 'exemple') THEN 2 WHEN t2.type = 'LIRE_STATISTIQUES' THEN 3 WHEN t2.type = 'SUIVRE_ACTIVITE' THEN 4 ELSE 0 END) ASC,
                  (CASE WHEN t2.charge->>'format' IN (${FORMAT_PROGRAMMER}, ${FORMAT_CONFIRMER}) THEN 1 ELSE 0 END) ASC,
                  t2."pasAvant" ASC NULLS FIRST, t2."createdAt" ASC
         LIMIT 1

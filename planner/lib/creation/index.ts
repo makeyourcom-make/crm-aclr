@@ -381,7 +381,7 @@ export async function prendreCreation(acteur: Acteur, saisie: unknown, maintenan
     /** Dans l'ordre : le dernier message de la personne est ce qu'il faut faire maintenant. */
     echanges: c.echanges.map((e) => ({ ...e, liens: e.de === "personne" ? liensDe(e.texte) : [] })),
     photosDonnees: c.mediaIds.flatMap((m) => par.get(m) ?? []),
-    versions: c.versions.map((v) => ({ numero: v.numero, texte: v.texte, textes: v.textes, montage: v.montage?.plan ?? null, visuels: v.mediaIds.flatMap((m) => par.get(m) ?? []) })),
+    versions: c.versions.map((v) => ({ numero: v.numero, texte: v.texte, textes: v.textes, montage: v.montage?.plan ?? null, exemple: v.exemple, visuels: v.mediaIds.flatMap((m) => par.get(m) ?? []) })),
     comptes: canaux,
     ficheRelue: fiche?.relue ?? false,
     presentationHabituelle: habituelle,
@@ -405,7 +405,10 @@ const SchemaDepotVersion = z.object({
   montage: SchemaMontage.optional(),
   mediaIds: photos.default([]),
   memesVisuels: z.boolean().default(false),
+  exemple: z.string().trim().max(3000, "`exemple` : 3000 caractères au plus.").default(""),
 });
+/** Une construction décrite plan par plan ne tient pas en deux mots. */
+const EXEMPLE_MIN = 120;
 
 export async function deposerCreation(acteur: Acteur, saisie: unknown, maintenant: Date = new Date()): Promise<{ version: number; visuels: string; encoreUnMessage: boolean }> {
   const membre = exigerAgent(acteur);
@@ -418,6 +421,10 @@ export async function deposerCreation(acteur: Acteur, saisie: unknown, maintenan
   if (s.montage) {
     if (!FORMATS_CREES.includes(s.montage.format)) throw new ErreurMetier("Ici, seulement les formats créés à partir des images du client.");
     if (!(SOUHAITS[avant.souhait].formats as readonly string[]).includes(s.montage.format)) throw new ErreurMetier(`La personne a demandé « ${SOUHAITS[avant.souhait].libelle} » : ${SOUHAITS[avant.souhait].formats.join(" ou ")}.`);
+  }
+  const exemple = s.exemple || derniere?.exemple || "";
+  if (s.montage && avant.souhait === "reel" && exemple.length < EXEMPLE_MIN && avant.echanges.some((e) => e.de === "personne" && liensDe(e.texte).length > 0)) {
+    throw new ErreurMetier("La personne a donné un exemple : regarde sa vidéo (voir_reference avec `video`), décris sa construction plan par plan dans `exemple`, et refais la même avec la matière du client (format « bande_annonce »).");
   }
   await verifierMedias(avant.marqueId, s.mediaIds);
   const montage = s.montage ? await verifierMontage(acteur, avant.marqueId, s.montage, s.texte, []) : s.memesVisuels ? derniere!.montage : null;
@@ -432,6 +439,7 @@ export async function deposerCreation(acteur: Acteur, saisie: unknown, maintenan
     textes: Object.fromEntries(s.textes.map((t) => [t.canalId, t.texte])),
     mediaIds: s.memesVisuels ? derniere!.mediaIds : s.mediaIds,
     montage,
+    exemple,
   };
   const apres = await changer(membre.id, s.creationId, (c) => {
     exigerPrise(c);

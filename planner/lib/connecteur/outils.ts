@@ -24,7 +24,8 @@ import { z } from "zod";
 import { agentsEnMarche, contexteAgent, listerRetouches, proposerPublications, signalerRetoucheBloquee } from "@planner/lib/agent";
 import { voirReference } from "@planner/lib/agent/reference";
 import { creationsEnAttente, deposerCreation, prendreCreation, repondreCreation } from "@planner/lib/creation";
-import { FORMAT_REPOS, FORMATS_CREES, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as FORMATS_DE_MONTAGE, PROPOSITIONS_PAR_JOUR, SON_REPOS, TEXTE_PROPOSE_MAX } from "@planner/lib/agent/regles";
+import { AMBIANCES, EFFETS, MATIERES, MOUVEMENTS, PLANS_BANDE, TEINTES } from "@planner/lib/agent/bande";
+import { FORMAT_REPOS, FORMATS_CREES, FORMATS_MONTAGE, HORIZON_JOURS, LISTE_FORMATS as TOUS_LES_MONTAGES, PROPOSITIONS_PAR_JOUR, SON_REPOS, TEXTE_PROPOSE_MAX } from "@planner/lib/agent/regles";
 import { ficheGooglePourAgent, fichesARevoir, proposerModifications } from "@planner/lib/fiches-google/profil";
 import { CHAMPS_A_LA_MAIN } from "@planner/lib/fiches-google/profil-regles";
 import { analyserSite, lireModelePourAgent, lirePagePourAgent, proposerAmeliorations, sitePourAgent, sitesAAmeliorer } from "@planner/lib/referencement";
@@ -120,6 +121,9 @@ import {
 
 import { COMPARAISONS_STATS, jourValide, PERIODES_STATS, type PeriodeStats } from "@planner/lib/statistiques/criteres";
 import { statistiquesPourRobots } from "@planner/lib/statistiques/pour-robots";
+
+/** Formats offerts aux agents qui proposent ; la bande-annonce (section 99) se fait seulement avec « Créer avec Claude ». */
+const FORMATS_DE_MONTAGE = TOUS_LES_MONTAGES.filter((f) => f !== "bande_annonce") as [string, ...string[]];
 
 export const NOM_CONNECTEUR = "MYC Planner";
 export const VERSION_CONNECTEUR = "1.0.0";
@@ -887,6 +891,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
         marqueId: z.string(),
         url: z.string().describe("Le lien, tel qu'il est écrit dans la demande."),
         images: z.array(z.string()).max(10).optional().describe("Adresses https des images de la publication, dans l'ordre, quand le réseau ne laisse pas lire le lien."),
+        video: z.string().optional().describe("Vidéo donnée en exemple : l'adresse de son fichier (Instagram et TikTok : `video_url`, lue avec Firecrawl ; vidéo jointe : son adresse). L'ordinateur de l'agence la regarde en quelques secondes et rend 24 images datées, les changements de plan (`coupes`), les noirs, les coups de son et les silences. Sans cela, tu ne vois que sa couverture."),
       }),
       annotations: { ...LECTURE, openWorldHint: true },
     },
@@ -953,6 +958,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
         textes: z.array(z.object({ canalId: z.string(), texte: z.string() })).optional().describe("Un texte propre à un compte quand il doit différer (fiche Google : sans hashtag ; Facebook : plus conversationnel)."),
         memesVisuels: z.boolean().optional().describe("Vrai : garder les visuels de la dernière version, seul le texte change."),
         mediaIds: z.array(z.string()).max(10).optional().describe("Des photos ou une vidéo de la médiathèque du client, dans l'ordre, publiées telles quelles : quand la personne le demande, ou pour sa propre vidéo."),
+        exemple: z.string().optional().describe("Obligatoire pour un Reel quand la personne a donné un exemple : la construction de l'exemple, plan par plan (instant, décor, couleur, phrase, effet, son), puis ce que devient chaque plan pour ce client. 120 à 3000 caractères. Gardé avec la version pour les corrections ; la personne ne le voit pas."),
         montage: z
           .object({
             format: z.enum(FORMATS_CREES as [string, ...string[]]).describe(`Un des \`formatsPermis\`. ${FORMATS_CREES.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f].description}`).join(" ")}`),
@@ -967,7 +973,47 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                 }),
               )
               .min(1)
-              .max(9),
+              .max(9)
+              .optional()
+              .describe("Tous les formats sauf « bande_annonce »."),
+            bande: z
+              .object({
+                couleur: z.string().describe("Couleur vive des phrases, #RRVVBB : celle de l'exemple (jaune vif, par exemple #FFF200), ou celle de la couverture si elle se lit mieux."),
+                ambiance: z.enum(AMBIANCES).describe("La bande-son créée ici : nappe, coups sourds sur chaque phrase, cœur qui bat, montée, silence juste avant la fin, coup final."),
+                plans: z
+                  .array(
+                    z.object({
+                      mediaId: z.string().nullable().optional().describe("Décor : une image ou une vidéo de la médiathèque du client."),
+                      matiere: z.enum(Object.keys(MATIERES) as [string, ...string[]]).optional().describe(`Ou un décor dessiné : ${Object.entries(MATIERES).map(([k, v]) => `« ${k} » (${v})`).join(", ")}. L'un ou l'autre, jamais les deux.`),
+                      debut: z.number().optional().describe("Vidéo : l'instant de départ, en secondes. Choisis un passage sans texte."),
+                      cadre: z.array(z.number()).length(3).optional().describe("Ce qu'on voit : [gauche, haut, largeur], en parts de l'image (0 à 1) ; la hauteur suit, en 9:16 (hauteur = largeur x 1,78 x largeur de l'image / hauteur de l'image). Serre sur un détail (mains, cheveux, regard, objet) et évite les titres : varie d'un plan à l'autre pour qu'une même image donne plusieurs plans. Largeur de 0,3 au moins, sinon l'image devient floue."),
+                      mouvement: z.enum(MOUVEMENTS).optional().describe("Mouvement lent de caméra ; absent : avant."),
+                      teinte: z.enum(TEINTES).optional().describe("Couleur du plan, celle du plan de l'exemple. Des flammes restent en « naturel »."),
+                      lumiere: z.number().optional().describe("0,2 (très sombre) à 1,3 ; 1 par défaut."),
+                      effets: z.array(z.enum(EFFETS)).optional().describe("braises : étincelles ; vacille : lumière qui tremble ; chaleur : l'air ondule (flammes) ; secousse : caméra nerveuse ; flou : décor hors foyer."),
+                      entree: z.enum(["coupe", "eclairs", "noir"]).optional().describe("coupe franche (défaut), eclairs : alterne avec le plan d'avant, noir : sort du noir."),
+                      texte: z.string().optional().describe("La phrase, 90 caractères au plus, courte et forte. Elle apparaît floue puis nette, en capitales."),
+                      style: z.enum(["impact", "machine"]).optional().describe("machine : blanc, tapé lettre par lettre, pour un nom ou une date."),
+                      place: z.enum(["haut", "centre", "bas"]).optional(),
+                      suite: z.boolean().optional().describe("Vrai : la phrase du plan d'avant reste à l'écran et traverse la coupe."),
+                      duree: z.number().describe("En secondes, 0,4 à 6 : la durée du même plan dans l'exemple."),
+                    }),
+                  )
+                  .min(PLANS_BANDE[0])
+                  .max(PLANS_BANDE[1]),
+                fin: z
+                  .object({
+                    mediaId: z.string().describe("L'image de l'objet : la couverture entière du livre, bien droite. Elle devient un livre en relief."),
+                    haut: z.string().optional().describe("Le mot du haut, 20 caractères au plus : « Disponible »."),
+                    bas: z.string().optional().describe("Le mot du bas, 26 caractères au plus : « Éditions de Tavas ». N'affirme pas « en librairie » si la demande ne le dit pas."),
+                    cadre: z.array(z.number()).length(3).optional().describe("La partie de cette image qui sert de fond flouté."),
+                    teinte: z.enum(TEINTES).optional(),
+                    braises: z.boolean().optional(),
+                    duree: z.number().describe("3 à 9 secondes."),
+                  }),
+              })
+              .optional()
+              .describe("Format « bande_annonce » seulement, sans `planches` : la vidéo de l'exemple refaite plan par plan avec la matière du client."),
             presentation: z
               .object({
                 couleurs: z.object({
@@ -1041,7 +1087,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                   format: z
                     .enum(FORMATS_DE_MONTAGE)
                     .describe(
-                      `La façon de monter : ${FORMATS_DE_MONTAGE.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f].description}`).join(" ")} Jamais le format ${FORMAT_REPOS === 1 ? "du dernier montage" : `d'un des ${FORMAT_REPOS} derniers montages`} (sauf « clip » et les formats créés) : varie.`,
+                      `La façon de monter : ${FORMATS_DE_MONTAGE.map((f) => `« ${f} » : ${FORMATS_MONTAGE[f as keyof typeof FORMATS_MONTAGE].description}`).join(" ")} Jamais le format ${FORMAT_REPOS === 1 ? "du dernier montage" : `d'un des ${FORMAT_REPOS} derniers montages`} (sauf « clip » et les formats créés) : varie.`,
                     ),
                   titre: z.string().describe("Grand titre de la couverture (formats créés : le titre de la première planche), dans la langue de la fiche, 16 caractères au plus (40 pour les formats créés, 80 avec une `presentation`), sans émoji : court et fort."),
                   sousTitre: z.string().optional().describe("Deuxième ligne de la couverture, 24 caractères au plus."),

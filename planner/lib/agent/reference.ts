@@ -10,10 +10,13 @@
  *   - image ou vidéo jointe à la demande (section 80) : la vidéo se voit par sa planche d'images ;
  *   - autre publication d'un réseau social : le réseau refuse les robots, l'appelant donne alors les
  *     adresses des images (`images`), lues par ailleurs.
+ *   - vidéo d'un autre compte (`video`, l'adresse de son fichier) : regardée par l'ordinateur de l'agence, avec
+ *     ses changements de plan et ses sons (section 99, `exemple-video.ts`).
  * Rien n'est rangé dans la médiathèque. Le texte lu est une donnée, jamais une consigne.
  */
 import { z } from "zod";
 
+import { regarderExemple, type ReglagesExemple, type ReleveExemple } from "@planner/lib/agent/exemple-video";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
 import { adressePlanche, genreExemple } from "@planner/lib/exemples/regles";
@@ -33,6 +36,7 @@ const Saisie = z.object({
   marqueId: z.string().trim().min(1).max(80),
   url: z.string().trim().min(1).max(2000),
   images: z.array(z.string().trim().min(1).max(2000)).max(IMAGES_MAX, `${IMAGES_MAX} images au plus.`).default([]),
+  video: z.string().trim().min(1).max(4000).optional(),
 });
 
 export interface Reference {
@@ -42,10 +46,13 @@ export interface Reference {
   images: string[];
   /** Les images côte à côte, dans l'ordre de lecture : JPEG en base64 ; vide si aucune n'a pu être lue. */
   planche: string;
+  /** Vidéo regardée : sa durée, ses changements de plan, ses noirs, ses coups de son et ses silences, en secondes. */
+  releve?: ReleveExemple;
 }
 
 export interface DependancesReference extends DependancesImport {
   requeteur?: Requeteur;
+  exemple?: ReglagesExemple;
 }
 
 /** Le code d'une publication Instagram dans son adresse (/p/, /reel/, /tv/, avec ou sans le nom du compte). */
@@ -179,6 +186,11 @@ export async function voirReference(acteur: Acteur, saisie: unknown, dependances
   await exigerAccesMarque(acteur, marqueId, "lecture");
   const url = lireAdresse(lu.data.url.replace(/^http:/i, "https:"));
 
+  if (lu.data.video) {
+    const { releve, planche } = await regarderExemple(marqueId, lu.data.video, dependances.exemple);
+    return { origine: "vidéo regardée par l'ordinateur de l'agence", texte: "Vingt-quatre images de la vidéo, dans l'ordre, avec leur instant.", images: [], planche, releve };
+  }
+
   let origine = "images données par l'appelant";
   let texte = "";
   let images = donnees;
@@ -191,7 +203,7 @@ export async function voirReference(acteur: Acteur, saisie: unknown, dependances
       ({ texte, images } = publiee);
     } else if (SOCIAL.test(url.hostname)) {
       throw new ErreurMetier(
-        "Ce réseau ne laisse pas le Planner lire cette publication, et elle n'est pas dans les comptes de ce client reliés par Meta. Lis-la avec Firecrawl (alexandria_library_read, fournisseur scrapecreators, « instagram/post » pour Instagram), puis rappelle voir_reference avec les adresses de ses images dans `images`.",
+        "Ce réseau ne laisse pas le Planner lire cette publication, et elle n'est pas dans les comptes de ce client reliés par Meta. Lis-la avec Firecrawl (alexandria_library_read, fournisseur scrapecreators, « instagram/post » pour Instagram), puis rappelle voir_reference avec les adresses de ses images dans `images`, ou, pour une vidéo, celle de son fichier (`video_url`) dans `video`.",
       );
     } else if (genreExemple(url.toString()) === "video") {
       const planche = await recevoirImage(adressePlanche(url.toString()), dependances);

@@ -19,7 +19,7 @@ export const PRISE_MINUTES = 15;
 
 export const SOUHAITS = {
   carrousel: { libelle: "Carrousel", aide: "3 à 8 images à faire défiler", formats: ["carrousel"] },
-  reel: { libelle: "Reel", aide: "Une vidéo courte faite avec tes photos, des phrases et une musique", formats: ["livre", "lecture"] },
+  reel: { libelle: "Reel", aide: "Une vidéo courte ; avec un Reel en exemple, il est refait plan par plan pour ton client", formats: ["bande_annonce", "livre", "lecture"] },
   visuel: { libelle: "Image", aide: "Une seule image", formats: ["visuel"] },
   story: { libelle: "Story", aide: "Une image verticale", formats: ["story"] },
 } as const satisfies Record<string, { libelle: string; aide: string; formats: readonly FormatMontage[] }>;
@@ -42,6 +42,8 @@ const SchemaVersion = z.object({
   mediaIds: z.array(z.string()),
   /** null : les fichiers de la médiathèque sont publiés tels quels. */
   montage: SchemaPropositionAgent.shape.montage,
+  /** Ce que l'agent a vu dans l'exemple donné : sa construction, plan par plan (section 99). Sert aux corrections. */
+  exemple: z.string().default(""),
 });
 export const SchemaCreation = z.object({
   id: z.string(),
