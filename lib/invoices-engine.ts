@@ -113,6 +113,9 @@ export async function generateMonthlyInvoice(
         },
       },
       statut: { not: "ANNULE" },
+      // Déjà repris sur une fiche (la sienne ou celle d'un collègue à qui la
+      // commission a été accordée) : jamais compté deux fois.
+      invoiceId: null,
       dateVersementPrevue: { gte: startMonth, lte: endMonth },
     },
     select: { id: true, montant: true, typePart: true },

@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { InvoicePdf, type InvoicePdfData } from "@/lib/pdf/invoice-template";
 import { getInvoiceById } from "@/lib/queries/invoices";
+import { natureVersement } from "@/lib/salary-payslip";
 import { getSessionUser } from "@/lib/session";
 
 export async function GET(
@@ -49,7 +50,7 @@ export async function GET(
     lignes: invoice.commissionPayments.map((p) => ({
       contractNumero: p.commission.contract.numero,
       raisonSociale: p.commission.contract.prospect.raisonSociale,
-      typePart: p.typePart,
+      typePart: natureVersement(p.typePart, p.commission.userId, invoice.userId),
       numeroMois: p.numeroMois,
       montant: Number(p.montant),
       mois: p.dateVersementPrevue,

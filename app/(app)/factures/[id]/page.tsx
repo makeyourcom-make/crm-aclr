@@ -20,7 +20,11 @@ import { InvoiceStatutBadge } from "@/components/factures/invoice-statut-badge";
 import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { formatCHF, formatDateLong } from "@/lib/format";
-import { computePayslip, tauxAccidentsNonPro } from "@/lib/salary-payslip";
+import {
+  computePayslip,
+  natureVersement,
+  tauxAccidentsNonPro,
+} from "@/lib/salary-payslip";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -38,6 +42,7 @@ const TYPE_PART_LABEL: Record<string, string> = {
   SIGNATURE: "Signature",
   ETALEMENT: "Étalement",
   RENOUVELLEMENT: "Renouvellement",
+  ACCORDEE: "Commission sur contrat",
 };
 
 function monthLabel(d: Date): string {
@@ -183,7 +188,9 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
                       {p.commission.contract.prospect.raisonSociale}
                     </Td>
                     <Td className="text-xs whitespace-nowrap">
-                      {TYPE_PART_LABEL[p.typePart]}
+                      {TYPE_PART_LABEL[
+                        natureVersement(p.typePart, p.commission.userId, invoice.userId)
+                      ] ?? p.typePart}
                     </Td>
                     <Td className="text-xs tabular-nums">
                       {p.numeroMois ?? (

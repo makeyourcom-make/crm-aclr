@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   computePayslip,
   grouperParMois,
+  natureVersement,
+  payslipLineLabel,
   tauxAccidentsNonPro,
 } from "../salary-payslip";
 
@@ -46,5 +48,12 @@ describe("bulletin reprenant plusieurs mois", () => {
 
   it("range les versements par échéance", () => {
     expect(grouperParMois([{ mois: mois(2027, 1) }, { mois: mois(2026, 12) }]).map((g) => g.mois.getUTCFullYear())).toEqual([2026, 2027]);
+  });
+});
+
+describe("commission accordée sur le contrat d'un collègue", () => {
+  it("n'est pas présentée comme une signature du titulaire", () => {
+    expect(payslipLineLabel(natureVersement("SIGNATURE", "a", "b"), null)).toBe("Commission sur contrat");
+    expect(natureVersement("SIGNATURE", "a", "a")).toBe("SIGNATURE");
   });
 });

@@ -238,6 +238,18 @@ export function nomDuMois(d: Date): string {
   });
 }
 
+/**
+ * Nature d'un versement sur une fiche. « ACCORDEE » : versement pris sur le
+ * contrat d'un collègue, et non sur un contrat du titulaire de la fiche.
+ */
+export function natureVersement(
+  typePart: string,
+  titulaireCommissionId: string,
+  titulaireFicheId: string,
+): string {
+  return titulaireCommissionId === titulaireFicheId ? typePart : "ACCORDEE";
+}
+
 /** Libellé détaillé du type de versement d'une commission (page 2). */
 export function payslipLineLabel(
   typePart: string,
@@ -250,6 +262,8 @@ export function payslipLineLabel(
       return numeroMois
         ? `Étalement - solde des 50 % (mois ${numeroMois})`
         : "Étalement - solde des 50 %";
+    case "ACCORDEE":
+      return "Commission sur contrat";
     case "RENOUVELLEMENT":
       return "Renouvellement - 10 % du mensuel récurrent";
     default:
