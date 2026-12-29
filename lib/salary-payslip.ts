@@ -238,19 +238,6 @@ export function nomDuMois(d: Date): string {
   });
 }
 
-/** « du mois » pour un bulletin ordinaire, sinon « octobre 2026 à décembre 2026 ». */
-export function libellePeriode(mois: Date[]): string {
-  const groupes = grouperParMois(mois.map((m) => ({ mois: m })));
-  if (groupes.length < 2) return "du mois";
-  return `${nomDuMois(groupes[0].mois)} à ${nomDuMois(groupes[groupes.length - 1].mois)}`;
-}
-
-/** Nombre de forfaits mensuels compris dans les frais (1 si ce n'est pas un multiple). */
-export function nombreDeForfaits(frais: number, forfait: number): number {
-  const n = forfait > 0 ? frais / forfait : 1;
-  return Number.isInteger(n) && n > 1 ? n : 1;
-}
-
 /** Libellé détaillé du type de versement d'une commission (page 2). */
 export function payslipLineLabel(
   typePart: string,

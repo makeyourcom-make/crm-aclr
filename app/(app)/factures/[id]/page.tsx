@@ -20,12 +20,7 @@ import { InvoiceStatutBadge } from "@/components/factures/invoice-statut-badge";
 import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { formatCHF, formatDateLong } from "@/lib/format";
-import {
-  computePayslip,
-  libellePeriode,
-  nombreDeForfaits,
-  tauxAccidentsNonPro,
-} from "@/lib/salary-payslip";
+import { computePayslip, tauxAccidentsNonPro } from "@/lib/salary-payslip";
 import { getInvoiceById } from "@/lib/queries/invoices";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -65,14 +60,6 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
     impotSourceRate: Number(invoice.impotSourceTaux),
     accidentsNonProRate: tauxAccidentsNonPro(invoice.mois, invoice.user.role),
   });
-
-  const periode = libellePeriode(
-    invoice.commissionPayments.map((p) => p.dateVersementPrevue),
-  );
-  const nbForfaits = nombreDeForfaits(
-    Number(invoice.montantFrais),
-    Number(invoice.user.forfaitFrais),
-  );
 
   return (
     <PageShell width="form">
@@ -118,7 +105,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
       <SectionCard title="Récapitulatif de la fiche de paye" icon={ReceiptText} tone="navy">
         <dl className="space-y-2.5 text-sm">
           <Row
-            label={`Salaire de base · commissions ${periode} (${invoice.commissionPayments.length} versement·s)`}
+            label={`Salaire de base · commissions du mois (${invoice.commissionPayments.length} versement·s)`}
             value={formatCHF(pay.base)}
           />
           <Row label="Indemnité vacances (8.33 %)" value={`+ ${formatCHF(pay.indemniteVacances)}`} tone="muted" />
@@ -131,7 +118,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
           />
           {Number(invoice.montantFrais) > 0 && (
             <Row
-              label={`Frais de déplacement (forfait${nbForfaits > 1 ? `, ${nbForfaits} mois` : ""})`}
+              label="Frais de déplacement (forfait)"
               value={`+ ${formatCHF(Number(invoice.montantFrais))}`}
               tone="muted"
             />
@@ -156,7 +143,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
       {/* Détail des versements */}
       <SectionCard
         className="mt-6 overflow-hidden"
-        title={`Versements de commission ${periode}`}
+        title="Versements de commission du mois"
         description={`${invoice.commissionPayments.length} versement(s)`}
         icon={ListChecks}
         tone="green"

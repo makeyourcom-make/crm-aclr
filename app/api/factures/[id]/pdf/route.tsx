@@ -61,7 +61,6 @@ export async function GET(
     montantGarantieAbsorbee: Number(invoice.montantGarantieAbsorbee),
     montantFrais: Number(invoice.montantFrais),
     montantTotal: Number(invoice.montantTotal),
-    forfaitFrais: Number(invoice.user.forfaitFrais),
     garantieMensuelle: Number(invoice.user.garantieMensuelle),
     impotSourceTaux: Number(invoice.impotSourceTaux),
   };

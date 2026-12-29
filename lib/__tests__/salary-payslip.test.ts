@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   computePayslip,
   grouperParMois,
-  libellePeriode,
-  nombreDeForfaits,
   tauxAccidentsNonPro,
 } from "../salary-payslip";
 
@@ -46,12 +44,7 @@ describe("bulletin reprenant plusieurs mois", () => {
     expect(p.montantVerse).toBe(p.net + 750);
   });
 
-  it("nomme la période et compte les forfaits", () => {
-    expect(libellePeriode([mois(2026, 12), mois(2026, 12)])).toBe("du mois");
-    expect(libellePeriode([mois(2026, 12), mois(2026, 10), mois(2026, 11)])).toBe("octobre 2026 à décembre 2026");
+  it("range les versements par échéance", () => {
     expect(grouperParMois([{ mois: mois(2027, 1) }, { mois: mois(2026, 12) }]).map((g) => g.mois.getUTCFullYear())).toEqual([2026, 2027]);
-    expect(nombreDeForfaits(750, 250)).toBe(3);
-    expect(nombreDeForfaits(250, 250)).toBe(1);
-    expect(nombreDeForfaits(0, 0)).toBe(1);
   });
 });

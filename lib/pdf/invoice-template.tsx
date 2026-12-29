@@ -14,9 +14,7 @@ import { formatCHF } from "@/lib/format";
 import {
   computePayslip,
   grouperParMois,
-  libellePeriode,
   nomDuMois,
-  nombreDeForfaits,
   payslipLineLabel,
   tauxAccidentsNonPro,
 } from "@/lib/salary-payslip";
@@ -67,8 +65,6 @@ export interface InvoicePdfData {
   montantGarantieAbsorbee: number;
   montantFrais: number;
   montantTotal: number;
-  /** Forfait mensuel de frais, pour afficher « 3 mois × 250.00 ». */
-  forfaitFrais: number;
   garantieMensuelle: number;
   /** Taux d'impôt à la source (0 = résident suisse, pas de retenue). */
   impotSourceTaux: number;
@@ -244,8 +240,6 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
 
   const groupes = grouperParMois(data.lignes);
   const plusieursMois = groupes.length > 1;
-  const periodeCommissions = libellePeriode(data.lignes.map((l) => l.mois));
-  const nbForfaits = nombreDeForfaits(pay.frais, data.forfaitFrais);
 
   const moisDebut = new Date(
     Date.UTC(data.mois.getUTCFullYear(), data.mois.getUTCMonth(), 1),
@@ -311,7 +305,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         </View>
         <View style={styles.row}>
           <Cell style={styles.cGs}>1000</Cell>
-          <Cell style={styles.cTxt}>Salaire de base (commissions {periodeCommissions})</Cell>
+          <Cell style={styles.cTxt}>Salaire de base (commissions du mois)</Cell>
           <Cell style={styles.cDet}>{data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""}</Cell>
           <Cell style={styles.cTaux}>-</Cell>
           <Cell style={styles.cMnt}>{formatCHF(pay.base)}</Cell>
@@ -370,9 +364,9 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
             <Text style={styles.sectionTitle}>Remboursements et frais</Text>
             <View style={styles.row}>
               <Cell style={styles.cGs}>5900</Cell>
-              <Cell style={styles.cTxt}>Frais de déplacement (forfait, non soumis aux cotisations)</Cell>
-              <Cell style={styles.cDet}>{nbForfaits > 1 ? data.forfaitFrais.toFixed(2) : "forfait"}</Cell>
-              <Cell style={styles.cTaux}>{nbForfaits > 1 ? `${nbForfaits} mois` : "-"}</Cell>
+              <Cell style={styles.cTxt}>Frais de déplacement (forfait, hors cotisations)</Cell>
+              <Cell style={styles.cDet}>forfait</Cell>
+              <Cell style={styles.cTaux}>-</Cell>
               <Cell style={styles.cMnt}>+ {formatCHF(pay.frais)}</Cell>
             </View>
           </>
@@ -390,7 +384,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         <View style={styles.footer} fixed>
           <Text>
             {data.emetteur.raisonSociale} · Bulletin de salaire généré par le CRM Make Your Com ·
-            Salaire de base = commissions {plusieursMois ? periodeCommissions : "dues le mois"} (détail en page 2).
+            Salaire de base = commissions versées ce mois (détail en page 2).
           </Text>
         </View>
       </Page>
@@ -417,7 +411,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         </View>
 
         <Text style={styles.sectionTitle}>
-          Commissions {periodeCommissions} ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
+          Commissions versées ce mois ({data.lignes.length} versement{data.lignes.length > 1 ? "s" : ""} · {data.nbContrats} contrat{data.nbContrats > 1 ? "s" : ""})
         </Text>
         <View style={styles.thead}>
           <Cell style={styles.cP2Ctr}>Contrat</Cell>
