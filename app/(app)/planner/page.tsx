@@ -15,6 +15,7 @@ import {
   RienDUrgent,
   TuilesResume,
 } from "@planner/components/pilotage/blocs-tableau-de-bord";
+import { EncartCreations } from "@planner/components/creation/mes-creations";
 import { BlocAValider } from "@planner/components/pilotage/a-valider";
 import { LigneMoteur } from "@planner/components/pilotage/ligne-moteur";
 import { EtatDesClients, SemaineARemplir } from "@planner/components/pilotage/semaine-clients";
@@ -81,6 +82,8 @@ export default async function PageTableauDeBord() {
             restreint={acteur.role === "COLLABORATEUR" && !acteur.toutesLesMarques}
           />
         )}
+
+        <EncartCreations acteur={acteur} />
 
         <TuilesResume tableau={tableau} />
 

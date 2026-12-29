@@ -21,6 +21,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 
+import { noterRapportChatgpt } from "@/lib/chatgpt-rapports";
 import { prisma } from "@/lib/db";
 import { findBlockingRule } from "@/lib/email-block";
 import { sendPushToUser } from "@/lib/push";
@@ -440,6 +441,9 @@ export async function POST(req: Request) {
       );
       return NextResponse.json({ ok: true, blocked: blocked.id, emailId: email.id });
     }
+
+    // Rapport hebdomadaire de ChatGPT : ses chiffres vont dans les statistiques du client.
+    await noterRapportChatgpt({ expediteur: fromEmail, objet: subject, texte: text, entetes: headers });
 
     // ── Notification push (PWA iPhone/Samsung) ─────────────────────────
     // À chaque mail reçu non-spam : nom de l'expéditeur, objet, aperçu.

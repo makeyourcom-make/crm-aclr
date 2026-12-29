@@ -10,12 +10,15 @@ import { PageShell } from "@planner/components/commun/page-shell";
 import { TuileStat } from "@planner/components/commun/tuile-stat";
 import { LigneClicsAds, SectionAds } from "@planner/components/statistiques/ads";
 import { BarresReseaux, Comparaison, Ecart, TableauComptes } from "@planner/components/statistiques/blocs";
+import { SectionChatgpt } from "@planner/components/statistiques/chatgpt";
 import { BoutonRelever, FiltresStats } from "@planner/components/statistiques/commandes";
 import { SectionFichesGoogle } from "@planner/components/statistiques/fiches-google";
 import { Graphique } from "@planner/components/statistiques/graphique";
 import { ExplicationRecherche, SectionSite, SiteEnLecture } from "@planner/components/statistiques/page-site";
+import { RelierChatgpt } from "@planner/components/statistiques/relier-chatgpt";
 import { CommandesFichesGoogle } from "@planner/components/statistiques/rapport-fiches";
 import { buttonVariants } from "@planner/components/ui/button";
+import { chargerChatgpt, fichesChatgptARelier } from "@planner/lib/chatgpt";
 import { chargerFichesGoogle } from "@planner/lib/fiches-google/lecture";
 import { chargerReglagesFiches } from "@planner/lib/fiches-google/stockage";
 import { formatDateHeure, pluriel } from "@planner/lib/format";
@@ -66,9 +69,12 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
     chargerFichesGoogle(acteur, criteres, maintenant),
     criteres.reseau && criteres.reseau !== "GBP" ? null : chargerReglagesFiches(acteur),
   ]);
+  const marquesVues = stats.marques.filter((m) => !criteres.marqueId || m.id === criteres.marqueId).map((m) => m.id);
+  // ChatGPT (section 98) n'est pas un réseau : montré seulement sans filtre de réseau.
+  const [chatgpt, chatgptARelier] = criteres.reseau ? [[], []] : await Promise.all([chargerChatgpt(marquesVues, stats.periode), fichesChatgptARelier(acteur)]);
   const nbAds = criteres.reseau
     ? 0
-    : (await comptesRelies(stats.marques.filter((m) => !criteres.marqueId || m.id === criteres.marqueId).map((m) => m.id))).size;
+    : (await comptesRelies(marquesVues)).size;
   // Chiffres Google (Search Console) et Bing de chaque site, additionnés (sections 29 et 31).
   const detailsSites = sites
     .filter((s) => s.aDetailler)
@@ -107,6 +113,13 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
           <CommandesFichesGoogle reglages={reglagesFiches} debutPropose={decalerJour(aujourdhui, -9)} finProposee={decalerJour(aujourdhui, -3)} />
         )
       }
+    />
+  );
+  const blocChatgpt = (
+    <SectionChatgpt
+      clients={chatgpt}
+      avecNoms={criteres.marqueId === null}
+      aRelier={chatgptARelier.length > 0 && <RelierChatgpt fiches={chatgptARelier} marques={stats.marques.map(({ id, nom }) => ({ id, nom }))} />}
     />
   );
   const automatiques = stats.comptes.filter((c) => c.mode === "AUTOMATIQUE").length;
@@ -160,7 +173,7 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
 
         {stats.comptes.length === 0 ? (
           <>
-            {nbAds === 0 && !fiches && (
+            {nbAds === 0 && !fiches && chatgpt.length === 0 && (
               <EtatVide
                 icone={ChartColumn}
                 titre="Aucun compte à suivre ici"
@@ -168,6 +181,7 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
               />
             )}
             {blocFiches}
+            {blocChatgpt}
             {blocAds}
           </>
         ) : (
@@ -382,6 +396,7 @@ export default async function PageStatistiques({ searchParams }: { searchParams:
             </CarteSection>
 
             {blocFiches}
+            {blocChatgpt}
             {blocAds}
 
             {detailsSites.map(({ site, detail }) => (

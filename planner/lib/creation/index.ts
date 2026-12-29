@@ -5,6 +5,7 @@
  *   aAccesCreation(acteur)               la personne a-t-elle cet espace ? (Lucille seulement, par réglage)
  *   demarrerCreation / corriger / choisirVersion… la personne
  *   terminerCreation(acteur, saisie)     crée le brouillon ; ne programme rien
+ *   suivreCreations(acteur)              où en est chaque demande : les siennes, ou toutes pour l'administrateur
  *   creationsEnAttente / prendreCreation / deposerCreation / repondreCreation   l'agent, par le connecteur
  *   integrerCreation(travailId)          l'ordinateur a fini : les visuels entrent dans la version
  *
@@ -19,6 +20,7 @@ import { annulerMontage, demanderMontage, etatsMontage, rangerMontage, SchemaMon
 import { cleAgent } from "@planner/lib/agent";
 import { FORMATS_CREES, liensDe, SchemaAgent, type EtatMontage } from "@planner/lib/agent/regles";
 import { audit } from "@planner/lib/audit";
+import { annoncerReponse } from "@planner/lib/creation/avis";
 import { appelerAgent, reglageCreation } from "@planner/lib/creation/reveil";
 import {
   attendLAgent,
@@ -30,9 +32,11 @@ import {
   postDuCompte,
   SchemaCreation,
   SOUHAITS,
+  suiviCreation,
   TEXTE_MAX,
   VERSIONS_MAX,
   type Creation,
+  type SuiviCreation,
   type VersionCreation,
 } from "@planner/lib/creation/regles";
 import { estHeureLocaleValide, utcVersLocal } from "@planner/lib/dates";
@@ -260,14 +264,30 @@ async function etatsVersions(c: Creation): Promise<Record<number, EtatMontage>> 
 
 export interface VueCreation {
   creation: Creation;
+  /** L'administrateur qui suit la demande d'une autre personne. */
+  lectureSeule: boolean;
+  suivi: SuiviCreation;
   client: string;
   medias: Record<string, MediaVue>;
   etats: Record<number, EtatMontage>;
   comptes: { id: string; reseau: import("@myc/planner-prisma").Reseau; libelle: string; connecte: boolean }[];
 }
 
-export async function voirCreation(acteur: Acteur, creationId: string): Promise<VueCreation> {
-  const { c, marque } = await lireLaSienne(acteur, creationId, "lecture");
+/** L'administrateur lit la création d'une autre personne pour la suivre ; il n'y écrit pas. */
+async function lirePourVoir(acteur: Acteur, creationId: string) {
+  if (acteur.type !== "utilisateur" || !estAdmin(acteur)) return { ...(await lireLaSienne(acteur, creationId, "lecture")), lectureSeule: false };
+  const c = await lire(creationId);
+  const lectureSeule = c.parId !== acteur.id || !(await aAccesCreation(acteur));
+  return { c, marque: await exigerAccesMarque(acteur, c.marqueId, "lecture"), lectureSeule };
+}
+
+const etatVisuels = (c: Creation, etats: Record<number, EtatMontage>) => {
+  const v = c.versions.at(-1);
+  return v ? (v.mediaIds.length > 0 ? "pret" : (etats[v.numero]?.etat === "rate" ? "rate" : "en_cours")) : null;
+};
+
+export async function voirCreation(acteur: Acteur, creationId: string, maintenant: Date = new Date()): Promise<VueCreation> {
+  const { c, marque, lectureSeule } = await lirePourVoir(acteur, creationId);
   const ids = [...new Set([...c.mediaIds, ...c.versions.flatMap((v) => [...v.mediaIds, ...(v.montage?.couvertureId ? [v.montage.couvertureId] : [])])])];
   const [medias, etats, canaux] = await Promise.all([
     prisma.media.findMany({ where: { id: { in: ids }, marqueId: c.marqueId } }),
@@ -276,6 +296,8 @@ export async function voirCreation(acteur: Acteur, creationId: string): Promise<
   ]);
   return {
     creation: c,
+    lectureSeule,
+    suivi: suiviCreation(c, etatVisuels(c, etats), maintenant),
     client: marque.nom,
     medias: Object.fromEntries(medias.map((m) => [m.id, mediaVersVue(m)])),
     etats,
@@ -283,16 +305,44 @@ export async function voirCreation(acteur: Acteur, creationId: string): Promise<
   };
 }
 
-/** Ses créations pas encore finies, la dernière touchée en tête. */
-export async function mesCreations(acteur: Acteur): Promise<{ id: string; client: string; souhait: Creation["souhait"]; debut: string; etat: Creation["etat"]; majLe: string }[]> {
-  const membre = await exigerPersonne(acteur);
-  const lignes = await prisma.reglage.findMany({ where: { cle: { startsWith: PREFIXE }, valeur: { contains: membre.id } }, orderBy: { updatedAt: "desc" }, take: 60, select: { valeur: true } });
-  const miennes = lignes.map((l) => lireValeur(l.valeur)).filter((c) => c.parId === membre.id && c.etat !== "terminee" && c.etat !== "abandonnee");
-  const noms = new Map((await prisma.marque.findMany({ where: { id: { in: miennes.map((c) => c.marqueId) }, archive: false }, select: { id: true, nom: true } })).map((m) => [m.id, m.nom]));
-  return miennes.flatMap((c) => {
-    const client = noms.get(c.marqueId);
-    return client ? [{ id: c.id, client, souhait: c.souhait, debut: separerExemples(c.echanges[0].texte).texte.slice(0, 120), etat: c.etat, majLe: c.majLe }] : [];
+export interface LigneCreation {
+  id: string;
+  client: string;
+  par: string;
+  souhait: Creation["souhait"];
+  debut: string;
+  demandeLe: string;
+  suivi: SuiviCreation;
+}
+
+/** Où en est chaque création pas finie, la dernière touchée en tête : les siennes ; toutes pour l'administrateur. Vide pour les autres. */
+export async function suivreCreations(acteur: Acteur, maintenant: Date = new Date()): Promise<LigneCreation[]> {
+  if (acteur.type !== "utilisateur") return [];
+  const toutes = estAdmin(acteur);
+  if (!toutes && !(await aAccesCreation(acteur))) return [];
+  const ouverte = { OR: ["demande", "en_cours", "a_relire"].map((e) => ({ valeur: { contains: `"etat":"${e}"` } })) };
+  const lignes = await prisma.reglage.findMany({
+    where: { AND: [{ cle: { startsWith: PREFIXE } }, ouverte, ...(toutes ? [] : [{ valeur: { contains: acteur.id } }])] },
+    orderBy: { updatedAt: "desc" },
+    take: 60,
+    select: { valeur: true },
   });
+  const creations = lignes.map((l) => lireValeur(l.valeur)).filter((c) => (toutes || c.parId === acteur.id) && c.etat !== "terminee" && c.etat !== "abandonnee");
+  const marques = await prisma.marque.findMany({ where: { id: { in: creations.map((c) => c.marqueId) }, archive: false }, select: { id: true, nom: true } });
+  const noms = new Map(marques.map((m) => [m.id, m.nom]));
+  return Promise.all(
+    creations
+      .filter((c) => noms.has(c.marqueId))
+      .map(async (c) => ({
+        id: c.id,
+        client: noms.get(c.marqueId)!,
+        par: c.parNom,
+        souhait: c.souhait,
+        debut: separerExemples(c.echanges[0].texte).texte.slice(0, 120),
+        demandeLe: c.echanges.findLast((e) => e.de === "personne")?.le ?? c.creeLe,
+        suivi: suiviCreation(c, etatVisuels(c, await etatsVersions(c)), maintenant),
+      })),
+  );
 }
 
 // ───────────────────────── L'agent ─────────────────────────
@@ -389,6 +439,7 @@ export async function deposerCreation(acteur: Acteur, saisie: unknown, maintenan
   }, maintenant);
   // Mêmes visuels encore en fabrication : ils sont refaits pour cette version-ci.
   if (montage && version.mediaIds.length === 0) await fabriquer(membre, apres, version);
+  else if (apres.etat === "a_relire") await annoncerReponse(apres, s.message);
   await audit("creation.version", { userId: membre.id, entite: "Marque", entiteId: apres.marqueId });
   return { version: version.numero, visuels: montage ? "L'ordinateur de l'agence les fabrique (une à trois minutes)." : "Déjà prêts.", encoreUnMessage: apres.etat === "demande" };
 }
@@ -397,10 +448,11 @@ export async function deposerCreation(acteur: Acteur, saisie: unknown, maintenan
 export async function repondreCreation(acteur: Acteur, saisie: unknown, maintenant: Date = new Date()): Promise<void> {
   const membre = exigerAgent(acteur);
   const s = valider(z.object({ creationId: id, message: message("Ton message", 600) }), saisie);
-  await changer(membre.id, s.creationId, (c) => {
+  const apres = await changer(membre.id, s.creationId, (c) => {
     exigerPrise(c);
     return rendre({ ...c, echanges: [...c.echanges, { de: "agent", texte: s.message, le: maintenant.toISOString(), version: null }] });
   }, maintenant);
+  if (apres.etat === "a_relire") await annoncerReponse(apres, s.message);
 }
 
 async function fabriquer(membre: ActeurUtilisateur, c: Creation, v: VersionCreation): Promise<void> {
@@ -418,8 +470,9 @@ export async function integrerCreation(travailId: string): Promise<void> {
   });
   if (!rendu) return;
   const [creationId, numero] = rendu.propositionId.split("#");
-  await changer(rendu.membre.id, creationId, (c) => ({
+  const apres = await changer(rendu.membre.id, creationId, (c) => ({
     ...c,
     versions: c.versions.map((v) => (v.numero === Number(numero) ? { ...v, mediaIds: rendu.mediaIds, montage: v.montage && { ...v.montage, couvertureId: rendu.couvertureId } } : v)),
   }));
+  if (apres.etat === "a_relire" && apres.versions.at(-1)?.numero === Number(numero)) await annoncerReponse(apres, `La version ${numero} est prête : regarde-la.`);
 }

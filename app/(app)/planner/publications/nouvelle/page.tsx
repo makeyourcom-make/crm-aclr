@@ -6,6 +6,7 @@ import { EntetePage } from "@planner/components/commun/entete-page";
 import { EtatVide } from "@planner/components/commun/etat-vide";
 import { LienRetour } from "@planner/components/commun/lien-retour";
 import { PageShell } from "@planner/components/commun/page-shell";
+import { EncartCreations } from "@planner/components/creation/mes-creations";
 import { EditeurPublication } from "@planner/components/publications/editeur-publication";
 import { heureDepuisAdresse } from "@planner/components/publications/formulaire";
 import { buttonVariants } from "@planner/components/ui/button";
@@ -77,6 +78,7 @@ export default async function PageNouvellePublication({
         />
       ) : (
         <div className="flex min-w-0 flex-col gap-5">
+          {creation && <EncartCreations acteur={acteur} />}
           {creation && (
             <Link
               href={`/planner/publications/creer?${new URLSearchParams({ ...(marqueId ? { marque: marqueId } : {}), ...(heureLocale ? { date: heureLocale.slice(0, 10), heure: heureLocale.slice(11, 16) } : {}) })}`}

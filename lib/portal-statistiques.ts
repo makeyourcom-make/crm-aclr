@@ -8,6 +8,7 @@
  */
 import "server-only";
 
+import { chargerChatgpt, type ChatgptClient } from "@planner/lib/chatgpt";
 import { localVersUtc } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
 import { chargerFait, type LigneFait } from "@planner/lib/fait";
@@ -102,6 +103,8 @@ export interface StatsDuMois {
   series: Record<"abonnes" | "vues" | "portee" | "publications", Point[]>;
   seriesAvant: Record<"vues" | "portee" | "publications", Point[] | undefined>;
   fiches: StatistiquesFiches | null;
+  /** Rapports de ChatGPT du mois, une entrée par fiche. */
+  chatgpt: ChatgptClient[];
   fait: LigneFait[];
   sites: SiteListe[];
 }
@@ -150,11 +153,12 @@ export async function chargerStatsDuMois(
   const acteur = await acteurSysteme();
   const periode = periodeDuMois(mois, aujourdhui);
   const choix = criteres(marqueId, periode);
-  const [stats, fiches, sites, fait] = await Promise.all([
+  const [stats, fiches, sites, fait, chatgpt] = await Promise.all([
     chargerStatistiques(acteur, choix, maintenant),
     chargerFichesGoogle(acteur, choix, maintenant),
     listerSites(acteur, choix, maintenant),
     chargerFait(acteur, marqueId, localVersUtc(`${periode.du}T00:00`, FUSEAU), localVersUtc(`${periode.au}T23:59`, FUSEAU)),
+    chargerChatgpt([marqueId], { debut: periode.du, fin: periode.au }),
   ]);
 
   const details = await Promise.all(
@@ -197,6 +201,7 @@ export async function chargerStatsDuMois(
     },
     // Un mois sans rapport de Google n'a rien à montrer.
     fiches: fiches && fiches.fiches.length > 0 ? fiches : null,
+    chatgpt,
     fait: fait.map((l) => ({ ...l, texte: l.texte.replace(/[\u2014\u2013]/g, "-").replace(/ : autre\.$/, ".").replace(/ : attributs\.$/, " : informations pratiques.") })),
     sites: sites.filter((s) => s.aDetailler),
   };
@@ -248,6 +253,7 @@ export async function chargerStatsDuGroupe(
       publications: compareeSi("publications"),
     },
     fiches: null,
+    chatgpt: lues.flatMap(({ stats }) => stats.chatgpt),
     fichesParEntite: lues.flatMap(({ marque, stats }) => (stats.fiches ? [{ marque, fiches: stats.fiches }] : [])),
     fait: lues.flatMap(({ marque, stats }) => stats.fait.map((l) => ({ ...l, entite: marque.nom }))),
     sites: toutes.flatMap((s) => s.sites),

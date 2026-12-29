@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { EntetePage } from "@planner/components/commun/entete-page";
 import { EtatVide } from "@planner/components/commun/etat-vide";
 import { PageShell } from "@planner/components/commun/page-shell";
+import { EncartCreations } from "@planner/components/creation/mes-creations";
 import { FiltresListe } from "@planner/components/publications/filtres-liste";
 import { ListePublications } from "@planner/components/publications/liste-publications";
 import {
@@ -78,6 +79,10 @@ export default async function PagePublications({ searchParams }: { searchParams:
             : `${pluriel(page.total, "publication")}${filtres ? " avec ces filtres" : ""}`
         }
       />
+
+      <div className="mb-4 empty:hidden">
+        <EncartCreations acteur={acteur} />
+      </div>
 
       {rienDuTout ? (
         <EtatVide

@@ -219,6 +219,9 @@ const PATCHS = [
   ["lib/mailer.ts", "        de: expediteurEmail(),", '        de: `MakeYourCom <${resolveFromAddress({ email: "" }).from}>`,'],
   ["lib/mailer.ts", 'const cle = (process.env.PLANNER_RESEND_API_KEY ?? "").trim();', 'const cle = (process.env.RESEND_API_KEY ?? "").trim();'],
   ["lib/reglages.ts", 'return (process.env.PLANNER_RESEND_API_KEY ?? "").trim() !== "";', 'return (process.env.RESEND_API_KEY ?? "").trim() !== "";'],
+  // « Claude t'a répondu » : par les notifications du CRM.
+  ["lib/creation/avis.ts", 'import { prisma } from "@planner/lib/db";', 'import { envoyerAvisProduction } from "@/lib/avis-production";\nimport { prisma } from "@planner/lib/db";'],
+  ["lib/creation/avis.ts", "const envoyerAvis = async (avis: Avis): Promise<void> => void avis;", "const envoyerAvis = (avis: Avis): Promise<void> => envoyerAvisProduction(avis);"],
   // Les tâches planifiées du CRM portent son secret, pas celui de l'ancien projet.
   ["lib/cron.ts", "= process.env.PLANNER_CRON_SECRET,", "= process.env.CRON_SECRET,"],
   // Le CRM a déjà son client Prisma dans globalThis.prisma.

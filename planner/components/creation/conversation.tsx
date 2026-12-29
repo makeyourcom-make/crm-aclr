@@ -27,7 +27,7 @@ import { cn } from "@planner/lib/utils";
 const RELECTURE_MS = 8_000;
 
 export function ConversationCreation({ vue }: { vue: VueCreation }) {
-  const { creation: c, medias, etats, comptes } = vue;
+  const { creation: c, medias, etats, comptes, suivi, lectureSeule } = vue;
   const id = useId();
   const router = useRouter();
   const derniere = c.versions.at(-1) ?? null;
@@ -44,6 +44,7 @@ export function ConversationCreation({ vue }: { vue: VueCreation }) {
   const auTravail = c.etat === "demande" || c.etat === "en_cours";
   const enFabrication = c.versions.some((v) => etats[v.numero]?.etat === "en_cours");
   const finie = c.etat === "terminee" || c.etat === "abandonnee";
+  const question = c.etat === "a_relire" && c.echanges.at(-1)?.version === null;
   useEffect(() => {
     if (finie || (!auTravail && !enFabrication)) return;
     const minuterie = setInterval(() => {
@@ -119,20 +120,27 @@ export function ConversationCreation({ vue }: { vue: VueCreation }) {
             })}
           </ol>
           {auTravail && (
-            <Encart teinte="bleu" icone={Loader2} vivant titre={c.etat === "en_cours" ? "Claude y travaille" : c.appele ? "Claude a été appelé" : "Ta demande est enregistrée"}>
+            <Encart teinte="bleu" icone={Loader2} vivant titre={suivi.titre}>
               {c.etat === "demande" && !c.appele
-                ? "Claude répond une fois par heure, vers la demie, de 8h30 à 21h30. Écris toutes tes corrections d'ici là : il les traite ensemble. Tu peux quitter cette page, tout est gardé."
+                ? "Claude passe une fois par heure, à la demie, de 8h30 à 21h30. Écris toutes tes corrections d'ici là : il les traite ensemble. Tu peux quitter cette page, tout est gardé."
                 : "Compte quelques minutes. Tu peux quitter cette page, tout est gardé."}
+            </Encart>
+          )}
+          {question && (
+            <Encart teinte="vert" icone={MessageCircle} vivant titre={lectureSeule ? `Claude attend la réponse de ${c.parNom}` : "Claude attend ta réponse"}>
+              {lectureSeule ? "La demande n'avance pas tant que cette réponse n'est pas envoyée." : "Réponds-lui juste en dessous, ou ajoute des photos : il reprend au passage suivant."}
             </Encart>
           )}
           {finie ? (
             <Encart teinte="vert" icone={Check}>
               {c.etat === "abandonnee" ? "Cette création a été abandonnée." : c.publicationId ? <a href={`/planner/publications/${c.publicationId}`} className="font-bold underline underline-offset-2">Ouvrir la publication</a> : "La publication se prépare. Recharge la page."}
             </Encart>
+          ) : lectureSeule ? (
+            <p className="text-[13px] text-muted-foreground">{`Tu suis la demande de ${c.parNom} : seule cette personne peut répondre et garder une version.`}</p>
           ) : (
             <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
               <label htmlFor={`${id}-texte`} className={cn(CLASSE_LIBELLE, "mb-0")}>
-                {version ? `Ta correction sur la version ${version.numero}` : "Ajouter une précision"}
+                {version ? `Ta correction sur la version ${version.numero}` : question ? "Ta réponse" : "Ajouter une précision"}
               </label>
               <textarea id={`${id}-texte`} className={CLASSE_ZONE_TEXTE} maxLength={MESSAGE_MAX} value={texte} disabled={enCours} onChange={(e) => setTexte(e.target.value)} placeholder="Ex. : image 3, une phrase plus courte. Et change la photo de la première." />
               <ChampExemples valeur={exemples} changer={setExemples} preparer={(f) => preparerInspiration({ marqueId: c.marqueId, ...f })} disabled={enCours} />
@@ -200,7 +208,7 @@ export function ConversationCreation({ vue }: { vue: VueCreation }) {
             ) : etat?.etat === "rate" ? (
               <Encart teinte="rouge" icone={TriangleAlert} titre="Les visuels n'ont pas pu être fabriqués">
                 <p>{etat.message}</p>
-                {!finie && version === derniere && (
+                {!finie && !lectureSeule && version === derniere && (
                   <Button type="button" variant="outline" disabled={enCours} onClick={() => executer(() => relancer(c.id), () => undefined)}>
                     <RotateCcw aria-hidden="true" className="size-4" />
                     Relancer
@@ -216,7 +224,7 @@ export function ConversationCreation({ vue }: { vue: VueCreation }) {
               <p className={CLASSE_LIBELLE}>Texte de la publication</p>
               <p className="rounded-[12px] bg-muted px-3.5 py-3 text-sm leading-relaxed break-words whitespace-pre-line text-foreground">{version.texte}</p>
             </div>
-            {!finie && possibles.length > 0 && (
+            {!finie && !lectureSeule && possibles.length > 0 && (
               <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-4">
                 <p className={cn(CLASSE_LIBELLE, "mb-0")}>Où la publier</p>
                 <div className="flex flex-wrap gap-2">

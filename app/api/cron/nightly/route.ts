@@ -21,6 +21,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
+import { rattraperRapportsChatgpt } from "@/lib/chatgpt-rapports";
 import { runInCronContext } from "@/lib/cron-context";
 import {
   generateAnticipatedInvoices,
@@ -288,6 +289,12 @@ async function handler(req: Request) {
       results.invoicesGenerated = batch.generated.length;
       results.invoicesSkipped = batch.skipped.length;
     }
+
+    // Rapports ChatGPT des derniers jours : filet si l'un n'a pas été lu à son arrivée.
+    results.rapportsChatgpt = await rattraperRapportsChatgpt().catch((err: unknown) => {
+      console.error("[cron nightly] rapports ChatGPT", err);
+      return null;
+    });
 
     results.durationMs = Date.now() - startedAt;
     return NextResponse.json({ ok: true, ...results });

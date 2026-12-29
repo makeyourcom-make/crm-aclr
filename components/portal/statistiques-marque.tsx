@@ -23,6 +23,7 @@ import { PastilleReseau } from "@planner/components/commun/pastille-reseau";
 import { TuileStat } from "@planner/components/commun/tuile-stat";
 import { SectionAds } from "@planner/components/statistiques/ads";
 import { BarresReseaux, Comparaison, Ecart } from "@planner/components/statistiques/blocs";
+import { SectionChatgpt } from "@planner/components/statistiques/chatgpt";
 import { CeQuiAEteFait } from "@planner/components/statistiques/ce-qui-a-ete-fait";
 import { SectionFichesGoogle } from "@planner/components/statistiques/fiches-google";
 import { Graphique } from "@planner/components/statistiques/graphique";
@@ -92,6 +93,7 @@ export function StatistiquesGroupe({
           <SectionFichesGoogle stats={fiches} seul pourClient />
         </Fragment>
       ))}
+      <SectionChatgpt clients={stats.chatgpt} avecNoms />
     </>
   );
 }
@@ -327,8 +329,9 @@ export function StatistiquesMarque({ stats, mois, parEntite }: Affichage) {
       )}
 
       <SectionFichesGoogle stats={fiches} seul pourClient />
+      {!parEntite && <SectionChatgpt clients={stats.chatgpt} avecNoms={false} />}
 
-      {comptes.length === 0 && !fiches && !parEntite && sites.length === 0 && fait.length === 0 && (
+      {comptes.length === 0 && !fiches && stats.chatgpt.length === 0 && !parEntite && sites.length === 0 && fait.length === 0 && (
         <p className="rounded-[12px] border border-border p-4 text-sm text-muted-foreground">
           Pas de chiffres pour ce mois. Le suivi commence dès que vos comptes sont reliés par notre équipe.
         </p>
@@ -481,6 +484,7 @@ export function AllerA({ stats, groupe }: { stats: StatsDuMois; groupe: StatsDuG
     ...(stats.fait.length > 0 ? [{ ancre: "fait", nom: "Ce qui a été fait" }] : []),
     ...(stats.comptes.length > 0 ? [{ ancre: "reseaux", nom: "Réseaux sociaux" }] : []),
     ...(stats.fiches || (groupe?.fichesParEntite.length ?? 0) > 0 ? [{ ancre: "fiches-google", nom: "Fiche Google" }] : []),
+    ...(stats.chatgpt.length > 0 ? [{ ancre: "chatgpt", nom: "ChatGPT" }] : []),
     ...stats.sites.map((s) => ({ ancre: `site-${s.id}`, nom: stats.sites.length > 1 ? `Site ${s.marque.nom}` : "Site internet" })),
   ];
   if (parties.length < 2) return null;
