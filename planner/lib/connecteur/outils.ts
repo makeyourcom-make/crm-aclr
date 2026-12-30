@@ -1831,6 +1831,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
                   .filter((c) => !c.interne)
                   .map((c) => ({ de: c.auteurNom, quand: c.creeLe, texte: c.texte })),
                 dejaPropose: r.proposition !== null,
+                ...(r.proposition === "attend_client" ? { attendLeClient: true } : {}),
                 publication: publication && vuePublication(publication, true),
               };
             }),
@@ -1844,7 +1845,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Proposer une correction après un retour",
       description:
-        "Dépose une correction pour un retour client, sans rien changer à la publication. L'équipe reçoit un e-mail avec la demande, l'avant et l'après, puis valide (la correction s'applique) ou refuse. N'indique que ce qui change, en entier (le texte complet corrigé, pas seulement le mot remplacé). Attention : un compte qui a son propre texte ne suit pas le texte commun, corrige-le avec textesParCompte. Pour un visuel, choisis dans lister_medias de ce client, ou importe le fichier avec importer_media. Un visuel créé ou retouché se range d'abord avec importer_media. Si tu ne peux pas le faire (visuel impossible, demande ambiguë, publication déjà partie), mets aLaMain à oui et explique dans resume.",
+        "Dépose une correction pour un retour client, sans rien changer à la publication. L'équipe reçoit un e-mail avec la demande, l'avant et l'après, puis valide (la correction s'applique) ou refuse. N'indique que ce qui change, en entier (le texte complet corrigé, pas seulement le mot remplacé). Attention : un compte qui a son propre texte ne suit pas le texte commun, corrige-le avec textesParCompte. Pour un visuel, choisis dans lister_medias de ce client, ou importe le fichier avec importer_media. Un visuel créé ou retouché se range d'abord avec importer_media. Si tu ne peux pas le faire (visuel impossible, publication déjà partie), mets aLaMain à oui et explique dans resume. S'il manque une précision ou un fichier du client, ne devine pas : écris `question`, qu'une personne lui enverra.",
       inputSchema: z.object({
         publicationId: z.string(),
         resume: z.string().describe("Ce que tu as compris et ce que tu changes, en une ou deux phrases simples (600 caractères au plus)."),
@@ -1854,6 +1855,15 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
           .array(z.object({ canalId: z.string(), texte: z.string() }))
           .optional()
           .describe("Nouveau texte complet des comptes qui ont leur propre texte."),
+        titresParCompte: z
+          .array(z.object({ canalId: z.string(), titre: z.string() }))
+          .optional()
+          .describe("Nouveau titre complet, pour les comptes qui en ont un (YouTube, TikTok)."),
+        heureLocale: z.string().optional().describe("Nouvelle date et heure, locales : 2027-01-14T18:00. Seulement si le client la demande."),
+        question: z
+          .string()
+          .optional()
+          .describe("Il manque une précision ou un fichier : la question complète au client, prête à envoyer (vouvoiement, précise, courte, avec les choix possibles). N'indique alors aucune modification, et dis dans resume ce qui manque."),
         premierCommentaire: z.string().optional().describe("Nouveau premier commentaire. Absent : inchangé."),
         mediaIds: z.array(z.string()).optional().describe("Liste complète des médias après correction, dans l'ordre. Absent : inchangés."),
       }),

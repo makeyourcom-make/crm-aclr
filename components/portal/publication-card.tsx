@@ -6,8 +6,11 @@ import { useState, useTransition } from "react";
 
 import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
 import { CarrouselMedias } from "@/components/portal/carrousel-medias";
+import { Choix } from "@/components/portal/choix";
+import { ChoixUsage, FormulaireRetour, Zone } from "@/components/portal/formulaire-retour";
 import type { PublicationEspace } from "@/lib/planner-espace";
-import { composerRetour, POINTS_RETOUR, RETOUR_VIDE } from "@/lib/portal-retour";
+import { composerReponse, composerRetour, demandeUnFichier, formeDuVisuel, RETOUR_VIDE, type ContexteRetour } from "@/lib/portal-retour";
+import { textesParReseau, type TexteReseau } from "@/lib/portal-textes";
 import { cn } from "@/lib/utils";
 import { ChampExemples } from "@planner/components/exemples/champ-exemples";
 import { FilCommentaires } from "@planner/components/validation/fil-commentaires";
@@ -56,22 +59,25 @@ function Texte({ texte, court }: { texte: string; court: boolean }) {
   );
 }
 
-const basculer = <T,>(liste: readonly T[], x: T): T[] => (liste.includes(x) ? liste.filter((y) => y !== x) : [...liste, x]);
-
-/** Une réponse à toucher ; plusieurs peuvent rester allumées. */
-function Choix({ actif, onClick, children }: { actif: boolean; onClick: () => void; children: React.ReactNode }) {
+/** Le texte de chaque réseau, un à la fois : le client voit exactement ce qui paraîtra. */
+function Textes({ textes, court }: { textes: TexteReseau[]; court: boolean }) {
+  const [choisi, setChoisi] = useState(0);
+  const t = textes[choisi] ?? textes[0];
+  if (!t) return null;
   return (
-    <button
-      type="button"
-      aria-pressed={actif}
-      onClick={onClick}
-      className={cn(
-        "min-h-11 rounded-full border px-4 text-sm font-semibold",
-        actif ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:bg-muted",
+    <div className="flex flex-col gap-2">
+      {textes.length > 1 && (
+        <div role="group" aria-label="Texte par réseau" className="flex flex-wrap gap-2">
+          {textes.map((x, i) => (
+            <Choix key={x.reseaux.join()} actif={i === choisi} onClick={() => setChoisi(i)}>
+              {x.reseaux.join(" et ")}
+            </Choix>
+          ))}
+        </div>
       )}
-    >
-      {children}
-    </button>
+      {t.titre && <p className="text-sm font-semibold break-words">{t.titre}</p>}
+      {t.texte && <Texte key={choisi} texte={t.texte} court={court} />}
+    </div>
   );
 }
 
@@ -80,12 +86,15 @@ export function PublicationCard({
   mode,
   readOnly,
   decisionSeule = false,
+  compte = null,
 }: {
   p: PublicationEspace;
   mode: "a-valider" | "programmee" | "parue";
   readOnly: boolean;
   /** Sous un article déjà affiché en entier : la date et les boutons suffisent. */
   decisionSeule?: boolean;
+  /** Le compte, quand la personne en voit plusieurs : elle sait toujours lequel elle corrige. */
+  compte?: string | null;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [saisie, setSaisie] = useState(RETOUR_VIDE);
@@ -97,8 +106,12 @@ export function PublicationCard({
   const reseaux = Array.from(new Set(p.reseaux.map((r) => RESEAU[r.reseau] ?? r.reseau)));
   const date = mode === "parue" ? quand(p.publieLe ?? p.dateProgrammee, p.fuseau) : quand(p.dateProgrammee, p.fuseau);
 
+  const textes = textesParReseau(p, (r) => RESEAU[r] ?? r);
+
+  const contexte: ContexteRetour = { compte, quand: date, reseaux, forme: formeDuVisuel(p.medias), nbMedias: p.medias.length };
+
   const agir = (geste: "approuver" | "modifier" | "commenter") => {
-    const retour = geste === "approuver" ? { texte: "" } : composerRetour(date, reseaux, saisie);
+    const retour = geste === "approuver" ? { texte: "" } : p.attendReponse ? composerReponse(saisie, exemples.fichiers.length > 0) : composerRetour(contexte, saisie, exemples.fichiers.length > 0);
     if ("erreur" in retour) return setErreur(retour.erreur);
     const message = geste === "approuver" ? retour : messageComplet(retour.texte, exemples, true);
     if ("erreur" in message) return setErreur(message.erreur);
@@ -117,51 +130,15 @@ export function PublicationCard({
 
   const formulaire = (geste: "modifier" | "commenter") => (
     <div className="flex flex-col gap-4">
-      {reseaux.length > 1 && (
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-sm font-medium">Sur quel réseau ?</legend>
-          <div className="flex flex-wrap gap-2">
-            <Choix actif={saisie.reseaux.length === 0} onClick={() => setSaisie({ ...saisie, reseaux: [] })}>
-              Tous les réseaux
-            </Choix>
-            {reseaux.map((r) => (
-              <Choix key={r} actif={saisie.reseaux.includes(r)} onClick={() => setSaisie({ ...saisie, reseaux: basculer(saisie.reseaux, r) })}>
-                {r}
-              </Choix>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium">Que faut-il changer ?</legend>
-        <div className="flex flex-wrap gap-2">
-          {POINTS_RETOUR.map((q) => (
-            <Choix key={q.cle} actif={saisie.points.includes(q.cle)} onClick={() => setSaisie({ ...saisie, points: basculer(saisie.points, q.cle) })}>
-              {q.bouton}
-            </Choix>
-          ))}
-        </div>
-      </fieldset>
-      {POINTS_RETOUR.filter((q) => saisie.points.includes(q.cle)).map((q) => (
-        <div key={q.cle} className="flex flex-col gap-1.5">
-          <label htmlFor={`corr-${p.id}-${q.cle}`} className="text-sm font-medium">
-            {q.titre} : <span className="font-normal">{q.question}</span>
-          </label>
-          <textarea
-            id={`corr-${p.id}-${q.cle}`}
-            value={saisie.reponses[q.cle] ?? ""}
-            onChange={(e) => setSaisie({ ...saisie, reponses: { ...saisie.reponses, [q.cle]: e.target.value } })}
-            rows={2}
-            maxLength={1000}
-            placeholder={q.exemple}
-            className="w-full rounded-[10px] border border-border bg-background px-3 py-2 text-base outline-none focus:border-foreground/40"
-          />
-        </div>
-      ))}
-      {geste === "commenter" && (
-        <p className="text-xs text-muted-foreground">
-          Dès votre envoi, la publication est mise en attente. Elle paraît une fois votre retour traité par notre équipe.
+      {compte && (
+        <p className="text-sm">
+          Votre retour porte sur le compte <strong>{compte}</strong>.
         </p>
+      )}
+      {p.attendReponse ? (
+        <Zone point="autre" libelle="Votre réponse" exemple="Répondez à notre question, ou joignez le fichier demandé." saisie={saisie} changer={setSaisie} />
+      ) : (
+        <FormulaireRetour contexte={contexte} medias={p.medias} saisie={saisie} changer={setSaisie} />
       )}
       <ChampExemples
         vous
@@ -170,6 +147,21 @@ export function PublicationCard({
         preparer={(f) => preparerExempleAction(p.id, f.type, f.taille)}
         disabled={pending}
       />
+      {exemples.fichiers.length > 0 && !(demandeUnFichier(contexte, saisie) && saisie.points.includes("visuel") && saisie.source === "joint") && (
+        <ChoixUsage saisie={saisie} changer={setSaisie} />
+      )}
+      {geste === "commenter" && !p.attendReponse && (
+        <p className="text-xs text-muted-foreground">
+          {p.deposee
+            ? "Cette publication est déjà enregistrée chez le réseau : elle n'est pas mise en attente. Votre retour nous parvient tout de suite, et nous la corrigeons à la main."
+            : "Dès votre envoi, la publication est mise en attente. Elle paraît une fois votre retour traité par notre équipe."}
+        </p>
+      )}
+      {erreur && (
+        <p role="alert" className="text-sm font-medium text-red-600">
+          {erreur}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -177,7 +169,7 @@ export function PublicationCard({
           onClick={() => agir(geste)}
           className="min-h-11 rounded-[10px] bg-foreground px-4 py-2.5 text-sm font-semibold text-background disabled:opacity-60"
         >
-          {pending ? "Envoi…" : geste === "modifier" ? "Envoyer la correction" : "Envoyer le retour"}
+          {pending ? "Envoi…" : p.attendReponse ? "Envoyer ma réponse" : geste === "modifier" ? "Envoyer la correction" : "Envoyer le retour"}
         </button>
         <button
           type="button"
@@ -206,7 +198,7 @@ export function PublicationCard({
 
       {!decisionSeule && <CarrouselMedias medias={p.medias} />}
 
-      {!decisionSeule && p.texte && <Texte texte={p.texte} court={mode !== "a-valider"} />}
+      {!decisionSeule && <Textes textes={textes} court={mode !== "a-valider"} />}
       {!decisionSeule && p.reseaux.some((r) => r.format === "ARTICLE") && (
         <Link
           href={`/espace-client/blog/${p.id}`}
@@ -219,7 +211,12 @@ export function PublicationCard({
       {mode === "programmee" && p.commentaires.length > 0 && (
         <FilCommentaires commentaires={p.commentaires.map((c, i) => ({ ...c, id: `${p.id}-${i}`, interne: false }))} />
       )}
-      {mode === "programmee" && p.retour === "en_cours" && (
+      {mode === "programmee" && p.attendReponse && fait !== "retour" && (
+        <p className="rounded-[10px] bg-[#e8eeff] px-3 py-2.5 text-sm font-semibold text-[#2350c9]">
+          Il nous manque une précision : répondez à notre message ci-dessus pour que nous terminions la correction.
+        </p>
+      )}
+      {mode === "programmee" && p.retour === "en_cours" && !p.attendReponse && (
         <p className="rounded-[10px] bg-[#fff4dc] px-3 py-2 text-xs font-medium text-[#8a5300]">
           Votre retour est en cours de traitement. La publication est en attente jusque-là.
         </p>
@@ -253,24 +250,24 @@ export function PublicationCard({
         (readOnly ? (
           <p className="text-xs text-muted-foreground">Aperçu admin : le bouton « Faire un retour » est désactivé.</p>
         ) : ouvert ? (
-          <>
-            {formulaire("commenter")}
-            {erreur && <p className="text-sm text-red-600">{erreur}</p>}
-          </>
+          formulaire("commenter")
         ) : (
           <>
             {fait === "retour" && (
               <p role="status" className="rounded-[10px] bg-[#e8eeff] px-3 py-2.5 text-sm font-medium text-[#2350c9]">
-                Bien reçu, merci. Nous nous en occupons, et la publication attend notre correction.
+                {p.deposee ? "Bien reçu, merci. Nous nous en occupons." : "Bien reçu, merci. Nous nous en occupons, et la publication attend notre correction."}
               </p>
             )}
             <button
               type="button"
               onClick={() => setOuvert(true)}
-              className="inline-flex min-h-11 items-center gap-2 self-start rounded-[10px] border border-border px-4 text-sm font-semibold hover:bg-muted"
+              className={cn(
+                "inline-flex min-h-11 items-center gap-2 self-start rounded-[10px] border px-4 text-sm font-semibold",
+                p.attendReponse ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted",
+              )}
             >
               <MessageSquarePlus aria-hidden="true" className="size-4" />
-              {p.commentaires.length > 0 ? "Écrire un autre message" : "Faire un retour"}
+              {p.attendReponse ? "Répondre" : p.commentaires.length > 0 ? "Écrire un autre message" : "Faire un retour"}
             </button>
           </>
         ))}
@@ -317,7 +314,7 @@ export function PublicationCard({
               </button>
             </div>
           )}
-          {erreur && <p className="text-sm text-red-600">{erreur}</p>}
+          {erreur && !ouvert && <p className="text-sm text-red-600">{erreur}</p>}
         </>
       )}
     </article>

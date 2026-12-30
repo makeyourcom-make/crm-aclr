@@ -13,6 +13,7 @@
  * jamais échouer l'action. Chacune renvoie le nombre d'e-mails remis au
  * service d'envoi (ou journalisés en mode essai).
  */
+import { prevenirEspaceClient } from "@/lib/portal-avis-reponse";
 import { lienEspacePortail } from "@/lib/portal-lien";
 import { urlApplication } from "@planner/lib/config";
 import { formatLongDansFuseau, utcVersLocal } from "@planner/lib/dates";
@@ -292,6 +293,9 @@ export async function notifierProposition(
   }
 }
 
+/** Contacts qui ont leur espace client : le CRM les prévient (retouche de scripts/sync-planner.mjs). */
+// Le CRM prévient la personne : lib/portal-avis-reponse.ts.
+
 /** L'équipe a répondu : e-mail aux contacts du client qui ont écrit sur cette publication et y ont toujours accès. */
 export async function notifierReponseAuClient(publicationId: string, message: string): Promise<number> {
   try {
@@ -306,7 +310,8 @@ export async function notifierReponseAuClient(publicationId: string, message: st
       },
       select: { nom: true, email: true },
     });
-    let envoyes = 0;
+    const auteurs = await prisma.commentaire.findMany({ where: { publicationId, interne: false, auteurId: null }, distinct: ["auteurNom"], select: { auteurNom: true } });
+    let envoyes = await prevenirEspaceClient(publicationId, publication.marqueId, auteurs.map((c) => c.auteurNom), message);
     for (const { nom, email: a } of contacts) {
       const email = emailReponseAuClient({
         nom,

@@ -39,6 +39,8 @@ export interface PublicationLue extends PublicationVue {
   commentaires: CommentaireVue[];
   /** null : le client n'a rien demandé. */
   retour: "en_cours" | "traite" | null;
+  /** L'équipe lui a posé une question : sa réponse est attendue. */
+  attendReponse: boolean;
 }
 
 export interface DonneesCalendrier {

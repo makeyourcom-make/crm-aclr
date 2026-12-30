@@ -27,6 +27,8 @@ import { ajouterCommentaire, approuver, demanderModifications } from "@planner/l
 export const LIBELLE_LIEN_CRM = "Espace client (CRM)";
 const NOM_PAR_DEFAUT = "Le client";
 const DELAI_MINIMUM_TACITE_MS = 24 * 3_600_000;
+/** Un mois bien rempli tient en entier (une personne de Clémo en a déjà 37). */
+const PROGRAMMEES_MAX = 150;
 
 export interface PublicationEspaceCrm {
   id: string;
@@ -43,11 +45,16 @@ export interface PublicationEspaceCrm {
   accordAutoLe: string | null;
   /** null : rien demandé ; « en_cours » : une modification demandée est en cours ; « traite » : faite. */
   retour: "en_cours" | "traite" | null;
+  /** Déjà remise au réseau, qui la sortira tout seul : un retour ne l'arrête plus. */
+  deposee: boolean;
+  /** L'équipe lui a posé une question : sa réponse est attendue. */
+  attendReponse: boolean;
   reseaux: {
     reseau: string;
     compte: string;
     format: string;
     texte: string | null;
+    titre: string | null;
     urlPublique: string | null;
   }[];
   medias: { url: string; vignetteUrl: string | null; type: string; largeur: number | null; hauteur: number | null }[];
@@ -123,7 +130,7 @@ function accordAuto(p: PublicationVue, heures: number | null): string | null {
 function versCrm(
   p: PublicationVue,
   heures: number | null,
-  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null } = {},
+  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null; attendReponse?: boolean } = {},
 ): PublicationEspaceCrm {
   return {
     id: p.id,
@@ -137,11 +144,14 @@ function versCrm(
     publieLe: p.publieLe,
     accordAutoLe: accordAuto(p, heures),
     retour: extra.retour ?? null,
+    deposee: p.verrouillee,
+    attendReponse: extra.attendReponse ?? false,
     reseaux: p.cibles.map((c) => ({
       reseau: c.reseau,
       compte: c.canalLibelle,
       format: c.format,
       texte: c.texte,
+      titre: c.titre,
       urlPublique: c.urlPublique,
     })),
     medias: p.medias.map((m) => ({
@@ -190,8 +200,10 @@ export async function espaceCrm(
     }
     const acteur = acteurPour(lien.id, marque.id, nomPropre(nom));
     const heures = marque.validationTaciteHeures;
-    const [espace, programmees, publiees] = await Promise.all([
+    const [espace, enRetard, programmees, publiees] = await Promise.all([
       chargerEspace(acteur, marque.id, { onglet: "a-valider" }, maintenant),
+      // Arrêtée par son retour, l'heure passée : il doit encore la voir, et pouvoir répondre.
+      listerPublications(acteur, { marqueIds: [marque.id], au: maintenant, statuts: ["PROGRAMME"], validations: ["MODIFS_DEMANDEES"], ordre: "chronologique", parPage: 20 }, maintenant),
       listerPublications(
         acteur,
         {
@@ -200,7 +212,7 @@ export async function espaceCrm(
           statuts: ["PROGRAMME"],
           validations: ["APPROUVEE", "NON_REQUISE", "MODIFS_DEMANDEES"],
           ordre: "chronologique",
-          parPage: 30,
+          parPage: PROGRAMMEES_MAX,
         },
         maintenant,
       ),
@@ -210,7 +222,7 @@ export async function espaceCrm(
         maintenant,
       ),
     ]);
-    const avenir = await avecRetours(acteur, programmees.publications, maintenant);
+    const avenir = await avecRetours(acteur, [...enRetard.publications, ...programmees.publications], maintenant);
     resultat.push({
       ...base,
       accesCoupe: false,
@@ -219,6 +231,7 @@ export async function espaceCrm(
         versCrm(p, heures, {
           commentaires: p.commentaires,
           retour: p.validation === "MODIFS_DEMANDEES" ? "en_cours" : p.retour,
+          attendReponse: p.attendReponse,
         }),
       ),
       publiees: publiees.publications.map((p) => versCrm(p, heures)),

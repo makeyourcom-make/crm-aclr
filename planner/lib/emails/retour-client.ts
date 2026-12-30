@@ -56,6 +56,8 @@ export interface DonneesPropositionRetour extends Commun {
   aLaMain: boolean;
   changements: readonly { libelle: string; avant: string; apres: string }[];
   nouveauxMedias: boolean;
+  /** Il manque une précision : la question prête à envoyer. */
+  question?: string | null;
 }
 
 export function emailPropositionRetour(d: DonneesPropositionRetour): Email {
@@ -68,6 +70,26 @@ export function emailPropositionRetour(d: DonneesPropositionRetour): Email {
         citation(c.apres || "(vide)"),
     )
     .join("");
+  if (d.question) {
+    return {
+      sujet: `Retour client, il manque une précision : ${d.marque}, ${d.publication.nom}`,
+      html: gabaritEmail({
+        titre: "Il manque une précision au client",
+        apercu: d.resume,
+        tutoiement: true,
+        corps:
+          salutation(d.nom) +
+          paragraphe(`<strong>${echapper(d.demandeur)} a fait un retour sur ce post :</strong>`) +
+          citation(d.demande) +
+          paragraphe(`<strong>Ce qui manque :</strong> ${echapper(d.resume)}`) +
+          paragraphe("<strong>La question que j'ai préparée :</strong>") +
+          citation(d.question) +
+          fichePublication(d.marque, d.publication) +
+          paragraphe("Rien ne part sans toi : ouvre la publication, modifie la question si tu veux, puis envoie-la. Dès sa réponse, je prépare la correction."),
+        bouton: { libelle: "Lire et envoyer la question", url: d.lien },
+      }),
+    };
+  }
   return {
     sujet: `${d.aLaMain ? "À corriger à la main" : "Retour client, correction prête"} : ${d.marque}, ${d.publication.nom}`,
     html: gabaritEmail({

@@ -7,6 +7,7 @@
  *   proposerCorrection(acteur, saisie)          Claude, par le connecteur : ne change RIEN à la publication
  *   accepterProposition(acteur, saisie)         une personne : applique la correction, retouchée ou non, et clôt le retour
  *   repondreEtTraiter(acteur, saisie)           une personne écrit au client, en son nom, et clôt le retour
+ *   poserQuestion(acteur, saisie)               une personne envoie la question préparée ; le retour reste ouvert
  *   refuserProposition(acteur, saisie)          une personne : le retour reste à traiter à la main
  *
  * Une proposition ne s'applique que par le geste d'une personne de l'équipe,
@@ -19,6 +20,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { audit } from "@planner/lib/audit";
+import { formatLongDansFuseau, localVersUtc } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
 import { notifierProposition } from "@planner/lib/notifications";
@@ -31,7 +33,7 @@ import {
 } from "@planner/lib/permissions";
 import { nomPublication } from "@planner/lib/publications/nom";
 import { mediaVersVue, publicationParId } from "@planner/lib/publications/requetes";
-import { COMMENTAIRE_MAX, messageDeValidation } from "@planner/lib/publications/schemas";
+import { COMMENTAIRE_MAX, messageDeValidation, SchemaHeureLocale } from "@planner/lib/publications/schemas";
 import type { MediaVue, PublicationVue } from "@planner/lib/publications/vues";
 import { ajouterCommentaire, modifierPublication } from "@planner/lib/publications/workflow";
 import { changerRetour, lireRetours, type PropositionRangee } from "@planner/lib/retours-client/etat";
@@ -47,6 +49,9 @@ export const SchemaProposition = z.object({
   premierCommentaire: z.string().max(2200, "Le premier commentaire dépasse 2 200 caractères.").nullable().default(null),
   textesParCompte: z.array(z.object({ canalId: id, texte: z.string().max(70_000, "Le texte est trop long.") })).max(40).default([]),
   mediaIds: z.array(id).min(1, "Garde au moins un média, ou n'indique pas de médias.").max(40).nullable().default(null),
+  titresParCompte: z.array(z.object({ canalId: id, titre: z.string().trim().min(1).max(300) })).max(40).default([]),
+  heureLocale: SchemaHeureLocale.nullable().default(null),
+  question: z.string().trim().min(1).max(1500, "La question : 1 500 caractères au plus.").nullable().default(null),
 });
 export const SchemaDecision = z.object({ publicationId: id, propositionId: id });
 export const SchemaAcceptation = SchemaDecision.extend({
@@ -57,6 +62,8 @@ export const SchemaReponse = z.object({
   publicationId: id,
   texte: z.string().trim().min(1, "Écris ta réponse au client.").max(COMMENTAIRE_MAX, "La réponse dépasse 5 000 caractères."),
 });
+
+export const SchemaQuestion = SchemaReponse.extend({ propositionId: id });
 
 function valider<T>(schema: z.ZodType<T>, saisie: unknown): T {
   const lu = schema.safeParse(saisie);
@@ -76,7 +83,7 @@ function empreinte(p: PublicationVue): string {
     p.texte,
     p.premierCommentaire,
     p.medias.map((m) => m.id),
-    p.cibles.map((c) => [c.canalId, c.texte]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    p.cibles.map((c) => [c.canalId, c.texte, c.titre]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   ];
   return createHash("sha256").update(JSON.stringify(contenu)).digest("hex");
 }
@@ -92,7 +99,13 @@ export interface LigneRetour {
   depuis: string;
   auteurNom: string;
   texte: string;
-  proposition: "a_valider" | "a_la_main" | null;
+  proposition: "a_valider" | "a_la_main" | "question" | "attend_client" | null;
+}
+
+function suiteDe(p: PropositionRangee | null): LigneRetour["proposition"] {
+  if (p?.statut === "posee") return "attend_client";
+  if (p?.statut !== "a_valider") return null;
+  return p.question !== null ? "question" : p.aLaMain ? "a_la_main" : "a_valider";
 }
 
 /** Retours à traiter, pour les clients de la personne : ceux dont la publication sort bientôt d'abord. */
@@ -115,7 +128,6 @@ export async function listerRetours(acteur: Acteur, maintenant: Date = new Date(
   });
   const lignes = publications.map((p): LigneRetour => {
     const retour = ouverts.get(p.id)!;
-    const proposition = retour.proposition?.statut === "a_valider" ? retour.proposition : null;
     return {
       publicationId: p.id,
       nom: nomPublication(p),
@@ -125,7 +137,7 @@ export async function listerRetours(acteur: Acteur, maintenant: Date = new Date(
       depuis: retour.depuis,
       auteurNom: retour.dernier.auteurNom,
       texte: retour.dernier.texte,
-      proposition: proposition ? (proposition.aLaMain ? "a_la_main" : "a_valider") : null,
+      proposition: suiteDe(retour.proposition),
     };
   });
   const aVenir = (l: LigneRetour) => l.dateProgrammee !== null && l.dateProgrammee > maintenant.toISOString();
@@ -136,11 +148,13 @@ export async function listerRetours(acteur: Acteur, maintenant: Date = new Date(
 }
 
 export interface Changement {
-  /** `texte`, `premierCommentaire` ou l'identifiant du compte. */
+  /** `texte`, `premierCommentaire`, `heureLocale`, `titre:<compte>` ou l'identifiant du compte. */
   cle: string;
   libelle: string;
   avant: string;
   apres: string;
+  /** À valider ou à refuser, sans retouche (la date). */
+  fixe?: boolean;
 }
 export interface PropositionVue {
   id: string;
@@ -149,6 +163,8 @@ export interface PropositionVue {
   changements: Changement[];
   /** Nouveaux médias, dans l'ordre ; null : inchangés. */
   medias: MediaVue[] | null;
+  /** Il manque une précision : la question à envoyer au client. */
+  question: string | null;
 }
 export interface RetourVue {
   depuis: string;
@@ -158,6 +174,8 @@ export interface RetourVue {
   modifiable: boolean;
   /** Le retour a arrêté la publication : elle ne part pas sans la validation d'un administrateur. */
   suspendue: boolean;
+  /** La question est partie : on attend la réponse du client. */
+  attendClient: boolean;
   proposition: PropositionVue | null;
 }
 
@@ -167,6 +185,20 @@ function changementsDe(p: PublicationVue, proposition: PropositionRangee): Chang
   for (const { canalId, texte } of proposition.textesParCompte) {
     const cible = p.cibles.find((c) => c.canalId === canalId);
     if (cible) changements.push({ cle: canalId, libelle: `Texte pour ${cible.canalLibelle}`, avant: cible.texte ?? p.texte, apres: texte });
+  }
+  for (const { canalId, titre } of proposition.titresParCompte) {
+    const cible = p.cibles.find((c) => c.canalId === canalId);
+    if (cible) changements.push({ cle: `titre:${canalId}`, libelle: `Titre pour ${cible.canalLibelle}`, avant: cible.titre ?? "", apres: titre });
+  }
+  if (proposition.heureLocale !== null) {
+    const lisible = (d: Date) => formatLongDansFuseau(d, p.fuseau);
+    changements.push({
+      cle: "heureLocale",
+      libelle: "Date et heure",
+      avant: p.dateProgrammee ? lisible(new Date(p.dateProgrammee)) : "",
+      apres: lisible(localVersUtc(proposition.heureLocale, p.fuseau)),
+      fixe: true,
+    });
   }
   if (proposition.premierCommentaire !== null) {
     changements.push({ cle: "premierCommentaire", libelle: "Premier commentaire", avant: p.premierCommentaire ?? "", apres: proposition.premierCommentaire });
@@ -192,25 +224,27 @@ export async function retourDe(acteur: Acteur, publication: PublicationVue): Pro
     texte: retour.dernier.texte,
     modifiable: modifiable(publication),
     suspendue: await estSuspendue({ ...publication, marqueId: publication.marque.id }),
+    attendClient: p?.statut === "posee",
     proposition: valable && {
       id: valable.id,
       resume: valable.resume,
       aLaMain: valable.aLaMain,
       changements: changementsDe(publication, valable),
       medias,
+      question: valable.question,
     },
   };
 }
 
 /** La publication est-elle arrêtée par un retour ? Si oui, vérifie que cette personne peut la remettre en route, à une heure à venir. */
-async function aRemettreEnRoute(acteur: Acteur, publicationId: string): Promise<boolean> {
+async function aRemettreEnRoute(acteur: Acteur, publicationId: string, nouvelleDate = false): Promise<boolean> {
   const p = await prisma.publication.findUnique({
     where: { id: publicationId },
     select: { id: true, statut: true, validation: true, marqueId: true, dateProgrammee: true },
   });
   if (!p || !(await estSuspendue(p))) return false;
   await exigerDroitDeRemettre(acteur, p);
-  if (!p.dateProgrammee || p.dateProgrammee <= new Date()) {
+  if (!nouvelleDate && (!p.dateProgrammee || p.dateProgrammee <= new Date())) {
     throw new ErreurMetier("L'heure prévue est passée pendant l'attente : choisis une nouvelle date, puis valide.");
   }
   return true;
@@ -240,13 +274,17 @@ export async function proposerCorrection(acteur: Acteur, saisie: unknown, mainte
   const membre = await exigerEquipeSur(acteur, s.publicationId);
   const publication = await lirePublication(acteur, s.publicationId);
 
-  const change = s.texte !== null || s.premierCommentaire !== null || s.mediaIds !== null || s.textesParCompte.length > 0;
+  const change = s.texte !== null || s.premierCommentaire !== null || s.mediaIds !== null || s.heureLocale !== null || s.textesParCompte.length > 0 || s.titresParCompte.length > 0;
+  if (s.question !== null && change) throw new ErreurMetier("Avec une question au client, n'indique aucune modification : tu proposeras la correction après sa réponse.");
   if (s.aLaMain && change) throw new ErreurMetier("Avec « aLaMain », n'indique aucune modification : explique seulement ce qu'il faut faire.");
-  if (!s.aLaMain && !change) throw new ErreurMetier("Indique au moins une modification, ou mets « aLaMain » à oui si tu ne peux pas la faire.");
+  if (!s.aLaMain && s.question === null && !change) throw new ErreurMetier("Indique au moins une modification, ou mets « aLaMain » à oui si tu ne peux pas la faire.");
   if (change && !modifiable(publication)) {
     throw new ErreurMetier("Cette publication ne se modifie plus dans le Planner : mets « aLaMain » à oui et explique ce qu'il faut faire.");
   }
-  if (s.textesParCompte.some((t) => !publication.cibles.some((c) => c.canalId === t.canalId))) {
+  if (s.heureLocale !== null && localVersUtc(s.heureLocale, publication.fuseau) <= maintenant) {
+    throw new ErreurMetier("Cette heure est déjà passée : pose la question au client, ou propose une heure à venir.");
+  }
+  if ([...s.textesParCompte, ...s.titresParCompte].some((t) => !publication.cibles.some((c) => c.canalId === t.canalId))) {
     throw new ErreurMetier("Un des comptes indiqués n'est pas visé par cette publication.");
   }
   if (s.mediaIds) {
@@ -260,11 +298,14 @@ export async function proposerCorrection(acteur: Acteur, saisie: unknown, mainte
     id: randomUUID(),
     statut: "a_valider",
     resume: s.resume,
-    aLaMain: s.aLaMain,
+    aLaMain: s.aLaMain || s.question !== null,
     texte: s.texte,
     premierCommentaire: s.premierCommentaire,
     textesParCompte: s.textesParCompte,
     mediaIds: s.mediaIds,
+    titresParCompte: s.titresParCompte,
+    heureLocale: s.heureLocale,
+    question: s.question,
     empreinte: empreinte(publication),
     creeLe: maintenant.toISOString(),
     decideParNom: null,
@@ -285,6 +326,7 @@ export async function proposerCorrection(acteur: Acteur, saisie: unknown, mainte
     aLaMain: proposition.aLaMain,
     changements: changementsDe(publication, proposition),
     nouveauxMedias: proposition.mediaIds !== null,
+    question: proposition.question,
   });
   return { propositionId: proposition.id };
 }
@@ -315,7 +357,8 @@ async function decider(
 export async function accepterProposition(acteur: Acteur, saisie: unknown): Promise<{ aRenvoyer: boolean }> {
   const s = valider(SchemaAcceptation, saisie);
   const membre = await exigerEquipeSur(acteur, s.publicationId);
-  const suspendue = await aRemettreEnRoute(acteur, s.publicationId);
+  const attendue = (await lireRetours([s.publicationId])).get(s.publicationId)?.proposition;
+  const suspendue = await aRemettreEnRoute(acteur, s.publicationId, attendue?.id === s.propositionId && attendue.heureLocale !== null);
   const publication = await lirePublication(acteur, s.publicationId);
 
   // Réservée d'abord : deux clics ou deux personnes ne l'appliquent pas deux fois.
@@ -327,18 +370,20 @@ export async function accepterProposition(acteur: Acteur, saisie: unknown): Prom
       throw new ErreurMetier("La publication a changé depuis cette proposition : corrige-la à la main.");
     }
     const textes = new Map(p.textesParCompte.map((t) => [t.canalId, s.retouches[t.canalId] ?? t.texte]));
+    const titres = new Map(p.titresParCompte.map((t) => [t.canalId, s.retouches[`titre:${t.canalId}`] ?? t.titre]));
     ({ validation } = await modifierPublication(acteur, s.publicationId, {
       ...(suspendue ? { validationRequise: false } : {}),
       ...(p.texte !== null ? { texte: s.retouches.texte ?? p.texte } : {}),
       ...(p.premierCommentaire !== null ? { premierCommentaire: s.retouches.premierCommentaire ?? p.premierCommentaire } : {}),
       ...(p.mediaIds ? { mediaIds: p.mediaIds } : {}),
-      ...(textes.size > 0
+      ...(p.heureLocale !== null ? { heureLocale: p.heureLocale } : {}),
+      ...(textes.size > 0 || titres.size > 0
         ? {
             cibles: publication.cibles.map((c) => ({
               canalId: c.canalId,
               format: c.format,
               texte: textes.get(c.canalId) ?? c.texte,
-              titre: c.titre,
+              titre: titres.get(c.canalId) ?? c.titre,
               options: c.options,
             })),
           }
@@ -361,6 +406,21 @@ export async function repondreEtTraiter(acteur: Acteur, saisie: unknown): Promis
   await aRemettreEnRoute(acteur, s.publicationId);
   await ajouterCommentaire(acteur, s.publicationId, s.texte, false);
   await marquerTraite(acteur, s.publicationId);
+}
+
+/** La question préparée part au client, signée de la personne. Le retour reste ouvert et la publication arrêtée jusqu'à sa réponse. */
+export async function poserQuestion(acteur: Acteur, saisie: unknown): Promise<void> {
+  const s = valider(SchemaQuestion, saisie);
+  const membre = await exigerEquipeSur(acteur, s.publicationId);
+  // Réservée d'abord : deux clics ne l'envoient pas deux fois.
+  await decider(s.publicationId, s.propositionId, membre.nom, "posee");
+  try {
+    await ajouterCommentaire(acteur, s.publicationId, s.texte, false);
+  } catch (erreur) {
+    await decider(s.publicationId, s.propositionId, membre.nom, "a_valider", "posee");
+    throw erreur;
+  }
+  await audit("retour.question", { userId: membre.id, entite: "Publication", entiteId: s.publicationId });
 }
 
 export async function refuserProposition(acteur: Acteur, saisie: unknown): Promise<void> {

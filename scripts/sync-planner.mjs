@@ -213,6 +213,8 @@ const PATCHS = [
   // Mail « à valider » : le client qui a son espace client y est mené directement.
   ["lib/notifications.ts", 'import { urlApplication } from "@planner/lib/config";', 'import { lienEspacePortail } from "@/lib/portal-lien";\nimport { urlApplication } from "@planner/lib/config";'],
   ["lib/notifications.ts", "        lien: lienEspaceClient(marqueId),", "        lien: (await lienEspacePortail(marqueId, user.email, chargees.map((p) => p.id))) ?? lienEspaceClient(marqueId),"],
+  ["lib/notifications.ts", 'import { lienEspacePortail } from "@/lib/portal-lien";', 'import { prevenirEspaceClient } from "@/lib/portal-avis-reponse";\nimport { lienEspacePortail } from "@/lib/portal-lien";'],
+  ["lib/notifications.ts", "const prevenirEspaceClient = async (publicationId: string, marqueId: string, auteurs: string[], message: string): Promise<number> => {\n  void [publicationId, marqueId, auteurs, message];\n  return 0;\n};", "// Le CRM prévient la personne : lib/portal-avis-reponse.ts."],
   // Les mails de la Production partent avec le service et l'adresse du CRM : l'ancien
   // réglage recopié (PLANNER_EMAIL_EXPEDITEUR) était une adresse d'essai, tout était refusé.
   ["lib/mailer.ts", 'import { expediteurEmail, type ModeEmailActif } from "@planner/lib/config";', 'import { resolveFromAddress } from "@/lib/mailer";\nimport type { ModeEmailActif } from "@planner/lib/config";'],

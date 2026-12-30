@@ -142,7 +142,7 @@ function puce(ligne: string): string {
   return `<tr><td style="padding:0 10px 10px 0;vertical-align:top;font-size:15px;line-height:1.55;color:${CORAIL};">&#9679;</td><td style="padding:0 0 10px;font-size:15px;line-height:1.55;">${titre ? `<strong>${enHtml(titre)}</strong> : ${enHtml(suite)}` : enHtml(texte)}</td></tr>`;
 }
 
-function rendre(subject: string, contenu: string, vars: Record<string, string>, bouton: { libelle: string; url: string }): MailPret {
+function rendre(subject: string, contenu: string, vars: Record<string, string>, bouton: { libelle: string; url: string }, sousBouton = SOUS_BOUTON): MailPret {
   const remplir = (t: string) => t.replace(/\{\{(\w+)\}\}/g, (tout, nom: string) => (nom === "bouton" ? tout : (vars[nom] ?? "")));
   const estVide = (partie: string) => [...partie.matchAll(/\{\{(\w+)\}\}/g)].some(([, nom]) => nom !== "bouton" && vars[nom] === "");
   // Une partie sans contenu disparaît avec son titre ; avant le premier titre, seulement le paragraphe.
@@ -155,7 +155,7 @@ function rendre(subject: string, contenu: string, vars: Record<string, string>, 
   const corps = blocs
     .map((b) => {
       if (b === "{{bouton}}") {
-        return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 10px;"><tr><td style="border-radius:12px;background:${CORAIL};"><a href="${enHtml(bouton.url)}" style="display:inline-block;padding:14px 24px;font-size:16px;font-weight:700;color:#070F33;text-decoration:none;">${enHtml(bouton.libelle)}</a></td></tr></table><p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#5B6478;">${enHtml(SOUS_BOUTON)}</p>`;
+        return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 10px;"><tr><td style="border-radius:12px;background:${CORAIL};"><a href="${enHtml(bouton.url)}" style="display:inline-block;padding:14px 24px;font-size:16px;font-weight:700;color:#070F33;text-decoration:none;">${enHtml(bouton.libelle)}</a></td></tr></table><p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#5B6478;">${enHtml(sousBouton)}</p>`;
       }
       if (b.startsWith("## ")) return `<h2 style="margin:26px 0 10px;font-size:17px;line-height:1.35;">${enHtml(b.slice(3))}</h2>`;
       const lignes = b.split("\n");
@@ -166,7 +166,7 @@ function rendre(subject: string, contenu: string, vars: Record<string, string>, 
 
   return {
     subject,
-    text: blocs.map((b) => b.replace(/^## /, "").replaceAll("{{bouton}}", `${bouton.libelle} : ${bouton.url}\n${SOUS_BOUTON}`)).join("\n\n"),
+    text: blocs.map((b) => b.replace(/^## /, "").replaceAll("{{bouton}}", `${bouton.libelle} : ${bouton.url}\n${sousBouton}`)).join("\n\n"),
     html: `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${enHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:#F4F6FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#070F33;">
@@ -189,6 +189,17 @@ export function mailInvitation(d: DonneesInvitation, modele: ModeleMail = MODELE
 }
 
 /** Client déjà inscrit qui a besoin d'un nouveau lien : un mail court. */
+/** L'équipe a répondu sur une publication, ou il lui manque une précision. */
+export function mailReponse(compte: string, message: string, url: string): MailPret {
+  return rendre(
+    `Votre publication : un message de MakeYourCom (${compte})`,
+    "Bonjour,\n\nNous vous avons écrit au sujet de votre retour sur une publication du compte {{compte}} :\n\n{{message}}\n\nRépondez directement sous la publication : vous pouvez y joindre une photo ou une vidéo.\n\n{{bouton}}\n\nMerci et à bientôt,\nL'équipe MakeYourCom",
+    { compte, message },
+    { libelle: "Ouvrir la publication et répondre", url },
+    "Connectez-vous avec votre adresse e-mail et votre mot de passe habituels.",
+  );
+}
+
 export function mailNouveauLien(url: string): MailPret {
   return rendre(
     "Votre accès à l'espace client MakeYourCom",

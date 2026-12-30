@@ -352,6 +352,8 @@ export function BlocEchecs({
 const SUITES_RETOUR = {
   a_valider: "Correction proposée, à valider",
   a_la_main: "À corriger à la main",
+  question: "Question au client, à envoyer",
+  attend_client: "En attente de sa réponse",
 } as const;
 
 export function BlocRetours({ retours, maintenant }: { retours: LigneRetour[]; maintenant: Date }) {
@@ -372,7 +374,7 @@ export function BlocRetours({ retours, maintenant }: { retours: LigneRetour[]; m
             ligne={r}
             quand={r.dateProgrammee ? quandCourt(r.dateProgrammee, r.fuseau, maintenant) : "sans date"}
             info={r.proposition ? SUITES_RETOUR[r.proposition] : `Reçu ${formatRelatif(r.depuis)}`}
-            teinteInfo={r.proposition === "a_valider" ? "or" : "neutre"}
+            teinteInfo={r.proposition === "a_valider" || r.proposition === "question" ? "or" : "neutre"}
           >
             <span className="line-clamp-2 text-[13px] leading-snug break-words text-foreground">
               {r.auteurNom} : {separerExemples(r.texte).texte}

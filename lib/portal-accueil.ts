@@ -55,8 +55,8 @@ function ligne(p: PublicationEspace, nomMarque: string | null, onglet: "a-valide
     titre: titres.get(p.id) || premiereLigne || (article ? "Article" : p.reseaux.some((r) => r.format === "STORY") ? "Story" : "Publication"),
     detail: [nomMarque, reseaux].filter(Boolean).join(" · "),
     vignette: premier ? (premier.vignetteUrl ?? (premier.type === "IMAGE" ? premier.url : null)) : null,
-    href: article ? `/espace-client/blog/${p.id}` : `/espace-client/publications?onglet=${onglet}`,
-    note: p.retour === "en_cours" ? "Correction en cours" : null,
+    href: article ? `/espace-client/blog/${p.id}` : `/espace-client/publications?onglet=${onglet}&marque=${p.marqueId}`,
+    note: p.attendReponse ? "Votre réponse est attendue" : p.retour === "en_cours" ? "Correction en cours" : null,
   };
 }
 
@@ -70,6 +70,15 @@ export function aValider(marques: readonly MarqueEspace[], plannings: readonly P
     .flatMap((m) => m.aValider.map((p) => ({ p, m })))
     .sort((a, b) => parDate(a.p, b.p))
     .map(({ p, m }) => ligne(p, nom(m), "a-valider", titres));
+}
+
+/** Les publications où l'équipe attend une précision du client. */
+export function aRepondre(marques: readonly MarqueEspace[]): LigneAccueil[] {
+  const nom = (m: MarqueEspace) => (marques.length > 1 ? m.nom : null);
+  return marques
+    .flatMap((m) => m.programmees.filter((p) => p.attendReponse).map((p) => ({ p, m })))
+    .sort((a, b) => parDate(a.p, b.p))
+    .map(({ p, m }) => ligne(p, nom(m), "programmees", new Map()));
 }
 
 /** Les publications programmées et les prochains articles du planning, dans l'ordre. Un article programmé ne compte qu'une fois. */

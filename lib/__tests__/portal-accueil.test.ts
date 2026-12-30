@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MarqueEspace, PublicationEspace } from "../planner-espace";
-import { aValider, aVenir } from "../portal-accueil";
+import { aRepondre, aValider, aVenir } from "../portal-accueil";
 import type { PlanningBlog } from "../portal-blog";
 
 const pub = (id: string, date: string | null, plus: Partial<PublicationEspace> = {}): PublicationEspace => ({
@@ -32,10 +32,14 @@ describe("Accueil de l'espace client", () => {
     expect(l[1]).toMatchObject({ quand: "Mardi 5 janvier", href: "/espace-client/blog" });
     expect(l[2]).toMatchObject({ quand: "Samedi 9 janvier à 17h00", detail: "Instagram" });
   });
+  it("met à part ce qui attend une réponse du client", () => {
+    const l = aRepondre([marque("m", { programmees: [pub("a", "2027-01-09T16:00:00.000Z"), pub("b", "2027-01-10T16:00:00.000Z", { attendReponse: true, retour: "en_cours" })] })]);
+    expect(l).toMatchObject([{ id: "b", note: "Votre réponse est attendue" }]);
+  });
   it("nomme l'entité quand il y en a plusieurs, le plus pressé d'abord", () => {
     const l = aValider([marque("m", { aValider: [pub("tard", "2027-01-09T16:00:00.000Z"), pub("sans", null)] }), marque("n", { aValider: [pub("tot", "2026-12-30T16:00:00.000Z", { texte: "", retour: "en_cours" })] })], []);
     expect(l.map((x) => x.id)).toEqual(["tot", "tard", "sans"]);
-    expect(l[0]).toMatchObject({ titre: "Publication", detail: "Marque n · Instagram", note: "Correction en cours", href: "/espace-client/publications?onglet=a-valider" });
+    expect(l[0]).toMatchObject({ titre: "Publication", detail: "Marque n · Instagram", note: "Correction en cours", href: "/espace-client/publications?onglet=a-valider&marque=m" });
     expect(l[2].quand).toBe("Date à définir");
   });
 });

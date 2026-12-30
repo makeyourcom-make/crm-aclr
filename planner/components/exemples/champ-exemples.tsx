@@ -64,7 +64,7 @@ export function ChampExemples({
   return (
     <div role="group" aria-labelledby={`${id}-titre`} className="flex min-w-0 flex-col gap-2 rounded-[12px] border border-dashed border-border p-3">
       <p id={`${id}-titre`} className="text-[13px] font-bold text-foreground">
-        Un exemple à montrer ? <span className="font-medium text-muted-foreground">(facultatif)</span>
+        {vous ? "Une photo, une vidéo ou un lien à joindre ?" : "Un exemple à montrer ?"} <span className="font-medium text-muted-foreground">(facultatif)</span>
       </p>
       <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
         <input

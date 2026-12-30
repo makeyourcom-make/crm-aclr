@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { ErreurMetier, messageErreur, type ResultatAction } from "@planner/lib/erreurs";
 import { estEquipe, type ActeurUtilisateur } from "@planner/lib/permissions";
-import { accepterProposition, marquerTraite, refuserProposition, repondreEtTraiter } from "@planner/lib/retours-client";
+import { accepterProposition, marquerTraite, poserQuestion, refuserProposition, repondreEtTraiter } from "@planner/lib/retours-client";
 import { acteurCourant, messageSansSession } from "@planner/lib/session";
 
 const SaisiePublication = z.object({ publicationId: z.string().trim().min(1).max(80) });
@@ -43,6 +43,13 @@ export async function accepterCorrection(saisie: unknown): Promise<ResultatActio
 export async function refuserCorrection(saisie: unknown): Promise<ResultatAction<object>> {
   return executer("refuser", saisie, async (acteur) => {
     await refuserProposition(acteur, saisie);
+    return {};
+  });
+}
+
+export async function envoyerQuestion(saisie: unknown): Promise<ResultatAction<object>> {
+  return executer("question", saisie, async (acteur) => {
+    await poserQuestion(acteur, saisie);
     return {};
   });
 }

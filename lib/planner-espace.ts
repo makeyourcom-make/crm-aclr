@@ -20,7 +20,11 @@ export interface PublicationEspace {
   /** Sans réponse, accord automatique à cet instant (ISO) ; null sinon. */
   accordAutoLe: string | null;
   retour: "en_cours" | "traite" | null;
-  reseaux: { reseau: string; compte: string; format: string; texte: string | null; urlPublique: string | null }[];
+  /** Déjà remise au réseau, qui la sortira tout seul : un retour ne l'arrête plus. */
+  deposee?: boolean;
+  /** L'équipe lui a posé une question : sa réponse est attendue. */
+  attendReponse?: boolean;
+  reseaux: { reseau: string; compte: string; format: string; texte: string | null; titre?: string | null; urlPublique: string | null }[];
   medias: { url: string; vignetteUrl: string | null; type: string; largeur: number | null; hauteur: number | null }[];
   commentaires: { auteurNom: string; deMoi: boolean; texte: string; creeLe: string }[];
 }

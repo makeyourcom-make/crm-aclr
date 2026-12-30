@@ -27,7 +27,7 @@ export function Pastille({
       {nombre > 0 && (
         <span className="rounded-full bg-[#e95256] px-1.5 text-xs font-bold text-white">
           {nombre}
-          <span className="sr-only"> à valider</span>
+          <span className="sr-only"> en attente de votre réponse</span>
         </span>
       )}
     </Link>

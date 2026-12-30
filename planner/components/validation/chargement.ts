@@ -148,6 +148,7 @@ export async function avecRetours(
       nbCommentaires: fil.length,
       commentaires: fil,
       retour: retour ? (retour.ouvert ? "en_cours" : "traite") : null,
+      attendReponse: retour?.ouvert === true && retour.proposition?.statut === "posee",
     };
   });
 }

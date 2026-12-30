@@ -2,14 +2,17 @@ import Link from "next/link";
 
 import { Pastille } from "@/components/portal/pastille";
 import { PublicationCard } from "@/components/portal/publication-card";
-import { chargerEspaces, type PublicationEspace } from "@/lib/planner-espace";
+import { chargerEspaces, type MarqueEspace, type PublicationEspace } from "@/lib/planner-espace";
+import { compteDeLaPersonne } from "@/lib/portal-comptes";
 import { requirePortalClient } from "@/lib/portal-session";
+import { cn } from "@/lib/utils";
 
 /**
  * Espace client - « Mes publications » : ce que l'équipe a préparé pour les
  * réseaux du client, lu dans le MYC Planner. Selon son réglage, le client valide
  * avant la mise en ligne, ou fait seulement des retours ; il voit aussi ce qui est programmé et ce qui est déjà paru.
- * Plusieurs entités : tout le groupe, ou une seule.
+ * Plusieurs entités : tout le groupe, ou une seule. Une personne qui a son compte à
+ * côté de celui de l'entreprise les voit séparés, jamais mélangés.
  */
 const ONGLETS = [
   { cle: "a-valider", libelle: "À valider" },
@@ -34,7 +37,11 @@ export default async function PortalPublications({
     espace.etat === "ok"
       ? espace.marques.filter((m) => !m.accesCoupe).sort((a, b) => a.nom.localeCompare(b.nom, "fr"))
       : [];
-  const marque = toutes.find((m) => m.id === parametres.marque) ?? null;
+  const mien = compteDeLaPersonne(toutes, client.nom);
+  // Son compte d'abord, sauf si une question l'attend ailleurs.
+  const attend = (m: MarqueEspace) => m.aValider.length + m.programmees.filter((p) => p.attendReponse).length;
+  const premier = mien && (attend(mien) > 0 ? mien : (toutes.find((m) => attend(m) > 0) ?? mien));
+  const marque = toutes.find((m) => m.id === parametres.marque) ?? premier;
   const marques = marque ? [marque] : toutes;
   const plusieurs = marques.length > 1;
   const avecMarque = <T extends PublicationEspace>(liste: (m: (typeof marques)[number]) => T[]) =>
@@ -47,6 +54,8 @@ export default async function PortalPublications({
   const parues = avecMarque((m) => m.publiees).sort((a, b) =>
     (b.p.publieLe ?? b.p.dateProgrammee ?? "").localeCompare(a.p.publieLe ?? a.p.dateProgrammee ?? ""),
   );
+  // Une question en attente passe avant le reste.
+  programmees.sort((a, b) => Number(b.p.attendReponse ?? false) - Number(a.p.attendReponse ?? false));
   const listes: Record<Onglet, typeof aValider> = { "a-valider": aValider, programmees, parues };
 
   // Sans validation demandée, rien n'attend son accord : l'onglet n'aurait pas de sens.
@@ -88,13 +97,39 @@ export default async function PortalPublications({
         </p>
       )}
 
-      {toutes.length > 1 && (
+      {mien && (
+        <nav aria-label="Choisir le compte" className="grid grid-cols-2 gap-2">
+          {[mien, ...toutes.filter((m) => m !== mien)].map((m) => {
+            const actif = m.id === marque?.id;
+            const n = attend(m);
+            return (
+              <Link
+                key={m.id}
+                href={adresse(demande, m.id)}
+                aria-current={actif ? "true" : undefined}
+                className={cn(
+                  "flex min-w-0 flex-col gap-0.5 rounded-[14px] border-2 px-3.5 py-3 outline-none focus-visible:ring-4 focus-visible:ring-navy-100",
+                  actif ? "border-foreground bg-card" : "border-border bg-muted/50 text-muted-foreground hover:bg-muted",
+                )}
+              >
+                <span className="text-xs font-semibold">{m === mien ? "Votre compte" : "L'entreprise"}</span>
+                <span className="text-sm font-bold break-words">{m.nom}</span>
+                <span className="text-xs">
+                  {n > 0 ? <strong className="text-[#c0392b]">{n} en attente de vous</strong> : `${m.programmees.length} programmée${m.programmees.length > 1 ? "s" : ""}`}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
+
+      {!mien && toutes.length > 1 && (
         <nav aria-label="Choisir l'entité" className="flex flex-wrap gap-2">
           <Pastille href={adresse(demande, null)} actif={!marque}>
             Tout le groupe
           </Pastille>
           {toutes.map((m) => (
-            <Pastille key={m.id} href={adresse(demande, m.id)} actif={m.id === marque?.id} nombre={m.aValider.length}>
+            <Pastille key={m.id} href={adresse(demande, m.id)} actif={m.id === marque?.id} nombre={attend(m)}>
               {m.nom}
             </Pastille>
           ))}
@@ -147,11 +182,12 @@ export default async function PortalPublications({
             <div className="flex flex-col gap-4">
               {liste.map(({ p, nomMarque }) => (
                 <div key={p.id} className="flex flex-col gap-1.5">
-                  {plusieurs && <span className="text-xs font-semibold text-muted-foreground">{nomMarque}</span>}
+                  {(plusieurs || mien) && <span className="text-xs font-semibold text-muted-foreground">{nomMarque}</span>}
                   <PublicationCard
                     p={p}
                     mode={onglet === "a-valider" ? "a-valider" : onglet === "programmees" ? "programmee" : "parue"}
                     readOnly={client.preview}
+                    compte={toutes.length > 1 ? nomMarque : null}
                   />
                 </div>
               ))}

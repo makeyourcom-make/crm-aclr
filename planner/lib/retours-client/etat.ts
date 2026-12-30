@@ -18,7 +18,7 @@ export const cleRetour = (publicationId: string) => `${PREFIXE}${publicationId}`
 
 const SchemaPropositionRangee = z.object({
   id: z.string(),
-  statut: z.enum(["a_valider", "acceptee", "refusee", "perimee"]),
+  statut: z.enum(["a_valider", "acceptee", "refusee", "perimee", "posee"]),
   /** Ce que Claude a compris et ce qu'il change, en une ou deux phrases. */
   resume: z.string(),
   /** Claude ne peut pas le faire avec ce qu'il a : une personne s'en occupe. */
@@ -27,6 +27,11 @@ const SchemaPropositionRangee = z.object({
   premierCommentaire: z.string().nullable(),
   textesParCompte: z.array(z.object({ canalId: z.string(), texte: z.string() })),
   mediaIds: z.array(z.string()).nullable(),
+  titresParCompte: z.array(z.object({ canalId: z.string(), titre: z.string() })).default([]),
+  /** Nouvelle date, en heure locale de la publication. */
+  heureLocale: z.string().nullable().default(null),
+  /** Il manque une précision ou un fichier : la question au client, prête à envoyer. « posee » : elle est partie. */
+  question: z.string().nullable().default(null),
   /** Le contenu de la publication au moment de la proposition. */
   empreinte: z.string(),
   creeLe: z.string(),

@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import {
   accepterCorrection,
+  envoyerQuestion,
   marquerRetourTraite,
   refuserCorrection,
   repondreAuRetour,
@@ -54,6 +55,7 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
   const p = retour.proposition;
   /** Textes proposés, tels que la personne les a retouchés. */
   const [retouches, setRetouches] = useState<Record<string, string>>({});
+  const [question, setQuestion] = useState<string | null>(null);
   const retouche = p?.changements.some((c) => (retouches[c.cle] ?? c.apres) !== c.apres) ?? false;
 
   function lancer<T extends object>(geste: () => Promise<ResultatAction<T>>, succes: (r: T) => string) {
@@ -89,7 +91,47 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
           </Encart>
         )}
 
-        {p && (
+        {retour.attendClient && (
+          <Encart titre="En attente de sa réponse">
+            Ta question est partie, par e-mail et dans son espace. Dès qu&apos;il répond, Claude prépare la correction.
+          </Encart>
+        )}
+
+        {p?.question && (
+          <section aria-label="Question au client" className="flex min-w-0 flex-col gap-3 rounded-[14px] bg-navy-50 p-3.5">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-foreground">
+              <Sparkles aria-hidden="true" className="size-4 shrink-0 text-navy-500" />
+              Il manque une précision
+            </h3>
+            <p className="text-sm leading-relaxed text-foreground">{p.resume}</p>
+            <textarea
+              aria-label="Question au client"
+              value={question ?? p.question}
+              onChange={(e) => setQuestion(e.target.value)}
+              maxLength={COMMENTAIRE_MAX}
+              disabled={enCours}
+              className={cn(CLASSE_ZONE_TEXTE, "field-sizing-content min-h-24")}
+            />
+            <Button
+              type="button"
+              size="lg"
+              className="sm:self-start"
+              disabled={enCours || (question ?? p.question).trim() === ""}
+              onClick={() =>
+                lancer(
+                  () => envoyerQuestion({ publicationId, propositionId: p.id, texte: question ?? p.question }),
+                  () => "Question envoyée au client.",
+                )
+              }
+            >
+              {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Send aria-hidden="true" />}
+              Envoyer la question au client
+            </Button>
+            <p className={CLASSE_AIDE}>Elle part à ton nom, par e-mail et dans son espace. La publication reste arrêtée jusqu&apos;à sa réponse.</p>
+          </section>
+        )}
+
+        {p && !p.question && (
           <section aria-label="Proposition de Claude" className="flex min-w-0 flex-col gap-3 rounded-[14px] bg-navy-50 p-3.5">
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-foreground">
               <Sparkles aria-hidden="true" className="size-4 shrink-0 text-navy-500" />
@@ -103,14 +145,18 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
                   <Colonne titre="Aujourd'hui">
                     <p className={CLASSE_TEXTE}>{c.avant || "(vide)"}</p>
                   </Colonne>
-                  <Colonne titre="Proposé (tu peux le modifier)">
-                    <textarea
-                      aria-label={`${c.libelle}, proposé`}
-                      value={retouches[c.cle] ?? c.apres}
-                      onChange={(e) => setRetouches((r) => ({ ...r, [c.cle]: e.target.value }))}
-                      disabled={enCours}
-                      className={cn(CLASSE_ZONE_TEXTE, "field-sizing-content min-h-20")}
-                    />
+                  <Colonne titre={c.fixe ? "Proposé" : "Proposé (tu peux le modifier)"}>
+                    {c.fixe ? (
+                      <p className={CLASSE_TEXTE}>{c.apres}</p>
+                    ) : (
+                      <textarea
+                        aria-label={`${c.libelle}, proposé`}
+                        value={retouches[c.cle] ?? c.apres}
+                        onChange={(e) => setRetouches((r) => ({ ...r, [c.cle]: e.target.value }))}
+                        disabled={enCours}
+                        className={cn(CLASSE_ZONE_TEXTE, "field-sizing-content min-h-20")}
+                      />
+                    )}
                   </Colonne>
                 </div>
               </div>

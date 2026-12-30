@@ -1,11 +1,12 @@
-import { CalendarClock, ChartColumn, CircleCheck, Hourglass, ListChecks } from "lucide-react";
+import { CalendarClock, ChartColumn, CircleCheck, Hourglass, ListChecks, MessageCircleQuestion } from "lucide-react";
 import { Suspense } from "react";
 
 import { BlocEnLecture, LienBloc, LignesAccueil } from "@/components/portal/accueil";
 import { ChiffresCles } from "@/components/portal/statistiques-marque";
 import { chargerEspaces, type EspacePlanner } from "@/lib/planner-espace";
-import { aValider, aVenir } from "@/lib/portal-accueil";
+import { aRepondre, aValider, aVenir } from "@/lib/portal-accueil";
 import { planningsBlog, type PlanningBlog } from "@/lib/portal-blog";
+import { compteDeLaPersonne } from "@/lib/portal-comptes";
 import type { PerimetreClient } from "@/lib/portal-groupe-regles";
 import { requirePortalClient } from "@/lib/portal-session";
 import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
@@ -42,7 +43,7 @@ export default async function PortalAccueil() {
       </div>
 
       <Suspense fallback={<BlocEnLecture>Lecture de vos publications…</BlocEnLecture>}>
-        <Publications espace={espace} plannings={plannings} />
+        <Publications espace={espace} plannings={plannings} personne={client.nom} />
       </Suspense>
       <Suspense fallback={<BlocEnLecture>Lecture de vos chiffres…</BlocEnLecture>}>
         <Mois entreprises={client.pourStatistiques} />
@@ -51,7 +52,7 @@ export default async function PortalAccueil() {
   );
 }
 
-async function Publications({ espace, plannings }: { espace: Promise<EspacePlanner>; plannings: Promise<PlanningBlog[]> }) {
+async function Publications({ espace, plannings, personne }: { espace: Promise<EspacePlanner>; plannings: Promise<PlanningBlog[]>; personne: string | null }) {
   const [lu, blog, maintenant] = await Promise.all([espace, plannings, new Date()]);
   if (lu.etat !== "ok") {
     return (
@@ -69,11 +70,31 @@ async function Publications({ espace, plannings }: { espace: Promise<EspacePlann
     );
   }
   const attente = aValider(marques, blog);
-  const suite = aVenir(marques, blog, maintenant);
-  const toutEstArticle = suite.every((l) => l.detail.endsWith("Article de blog"));
+  const questions = aRepondre(marques);
+  // Son compte et celui de l'entreprise : deux listes, jamais mélangées.
+  const mien = compteDeLaPersonne(marques, personne);
+  const du = (ids: string[]) => aVenir(marques.filter((m) => ids.includes(m.id)), blog.filter((b) => ids.includes(b.marqueId)), maintenant);
+  const programmes = mien
+    ? [
+        { titre: "À venir sur votre compte", marqueId: mien.id, suite: du([mien.id]) },
+        ...marques.filter((m) => m !== mien).map((m) => ({ titre: `À venir pour l'entreprise, ${m.nom}`, marqueId: m.id, suite: du([m.id]) })),
+      ]
+    : [{ titre: "À venir", marqueId: null, suite: aVenir(marques, blog, maintenant) }];
   return (
     <>
-      {attente.length === 0 ? (
+      {questions.length > 0 && (
+        <CarteSection
+          titre="Votre réponse est attendue"
+          icone={MessageCircleQuestion}
+          teinte="bleu"
+          description="Il nous manque une précision pour terminer votre correction"
+          classeContenu="flex flex-col gap-4"
+        >
+          <LignesAccueil lignes={questions} />
+        </CarteSection>
+      )}
+
+      {attente.length === 0 ? questions.length === 0 && (
         <p className="flex items-center gap-2.5 rounded-[14px] bg-win-50 px-4 py-3 text-sm font-semibold text-win-700">
           <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
           {marques.some((m) => m.validationRequise) ? "Rien à valider : tout est à jour." : "Rien à faire de votre côté : tout est à jour."}
@@ -93,18 +114,28 @@ async function Publications({ espace, plannings }: { espace: Promise<EspacePlann
         </CarteSection>
       )}
 
-      <CarteSection titre="À venir" icone={CalendarClock} teinte="bleu" classeContenu="flex flex-col gap-4">
-        {suite.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Rien de programmé pour le moment.</p>
-        ) : (
-          <>
-            <LignesAccueil lignes={suite.slice(0, LIGNES)} />
-            {suite.length > LIGNES && (
-              <LienBloc href={toutEstArticle ? "/espace-client/blog" : "/espace-client/publications?onglet=programmees"}>Voir tout le programme</LienBloc>
-            )}
-          </>
-        )}
-      </CarteSection>
+      {programmes.map(({ titre, marqueId, suite }) => (
+        <CarteSection key={titre} titre={titre} icone={CalendarClock} teinte="bleu" classeContenu="flex flex-col gap-4">
+          {suite.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Rien de programmé pour le moment.</p>
+          ) : (
+            <>
+              <LignesAccueil lignes={suite.slice(0, LIGNES)} />
+              {suite.length > LIGNES && (
+                <LienBloc
+                  href={
+                    suite.every((l) => l.detail.endsWith("Article de blog"))
+                      ? "/espace-client/blog"
+                      : `/espace-client/publications?onglet=programmees${marqueId ? `&marque=${marqueId}` : ""}`
+                  }
+                >
+                  Voir tout le programme
+                </LienBloc>
+              )}
+            </>
+          )}
+        </CarteSection>
+      ))}
     </>
   );
 }
