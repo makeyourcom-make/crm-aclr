@@ -196,6 +196,29 @@ const FORMULAIRE_NETLIFY = /<form\b[^>]*\b(?:data-)?netlify\b[^>]*>/gi;
 /** Une page sans ce que Netlify réécrit dans ses formulaires : la balise « form » et le champ « form-name ». */
 const sansMarque = (html: string) => html.replace(/<form\b[^>]*>/gi, "<form>").replace(/<input\b[^>]*\bname=["']?form-name\b[^>]*>\s*/gi, "");
 
+/**
+ * Une page sans ce que « Pretty URLs » de Netlify réécrit dans ses liens :
+ * `<a href="/legal/cgv.html">` est servi `<a href='/legal/cgv'>`. Le reste de la page compte au caractère près.
+ */
+const sansAdressesReecrites = (html: string) =>
+  html.replace(/<a\b((?:"[^"]*"|'[^']*'|[^'">])*)>/gi, (_balise, attributs: string) => {
+    const lus = [...attributs.matchAll(/([^\s=\/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"']+))?/g)].map(([, nom, valeur]) => {
+      const cle = nom.toLowerCase();
+      if (valeur === undefined) return cle;
+      const nue = valeur.replace(/^(["'])([\s\S]*)\1$/, "$2").replace(/&amp;/g, "&");
+      return `${cle}=${JSON.stringify(cle === "href" ? nue.replace(/^([^?#]*?)(?:(?:\/index|\/|^index)?\.html|\/)?(?=$|[?#])/, "$1") : nue)}`;
+    });
+    return `<a ${lus.join(" ")}>`;
+  });
+
+/** La page servie est-elle bien celle envoyée, aux réécritures connues de Netlify près ? */
+export function pageConforme(servie: string, envoyee: string): boolean {
+  if (servie === envoyee) return true;
+  const a = sansAdressesReecrites(servie);
+  const b = sansAdressesReecrites(envoyee);
+  return a === b || ((envoyee.match(FORMULAIRE_NETLIFY)?.length ?? 0) > 0 && sansMarque(a) === sansMarque(b));
+}
+
 const ESSAIS = 25;
 
 async function creerVersion(acces: AccesNetlify, fichiers: Record<string, string>, copie: boolean, titre: string, nouveaux: readonly { fichier: string; contenu: Buffer }[], outils: Outils): Promise<Version & { deploy_ssl_url: string }> {
@@ -255,8 +278,7 @@ export async function publierFichiers(acces: AccesNetlify, site: EnLigne, change
     await Promise.all(
       nouveaux.slice(i, i + 5).map(async ({ fichier, texte }) => {
         const vue = await lirePublic(copie.deploy_ssl_url + adressePropre(fichier), outils.transport ?? transportReel);
-        const conforme = estLeFichier(vue.corps, fichiers[fichier]) || ((texte.match(FORMULAIRE_NETLIFY)?.length ?? 0) > 0 && sansMarque(vue.corps) === sansMarque(texte));
-        if (vue.statut !== 200 || !conforme) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
+        if (vue.statut !== 200 || !pageConforme(vue.corps, texte)) throw new ErreurMetier("La page changée ne s'affiche pas correctement dans la copie de contrôle : rien n'a été mis en ligne.");
       }),
     );
   }

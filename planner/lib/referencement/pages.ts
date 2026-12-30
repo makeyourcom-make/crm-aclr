@@ -33,6 +33,8 @@ import { correspond, pageProtegee, PAGES_PAR_MOIS, type Amelioration, type EtatR
 import { parGroupes, type LireAdresse } from "@planner/lib/referencement/site";
 import { appeler, ErreurWordpress, transportReel, type AccesWordpress, type Transport } from "@planner/lib/wordpress/api";
 
+const PAGES_MAX = 300;
+
 export type NouvellePage = Extract<Amelioration, { type: "nouvelle_page" }>;
 export interface Lieu {
   adresse: string;
@@ -256,6 +258,8 @@ export async function piedPret(lieu: Lieu, outils: Outils): Promise<string | nul
 /** Les pages du site qui portent le pied de page. La page d'erreur ne compte pas. */
 async function lirePages(acces: AccesNetlify, site: EnLigne, outils: Outils): Promise<[string, string][]> {
   const fichiers = Object.keys(site.fichiers).filter((f) => f.endsWith(".html") && f !== "/404.html");
+  // Le pied de page change partout : au-delà, le passage n'aurait pas le temps de finir.
+  if (fichiers.length > PAGES_MAX) throw new ErreurMetier(`Ce site compte ${fichiers.length} pages : une page nouvelle s'y ajoute dans le code du site.`);
   return parGroupes(fichiers, 5, async (f): Promise<[string, string]> => [f, await lireFichier(acces, site, f, outils)]);
 }
 
