@@ -6,7 +6,7 @@
  * est fait par le poste dans la minute, dans la fenêtre du compte.
  */
 import type { Reseau } from "@myc/planner-prisma";
-import { Check, Clock, Heart, RotateCcw, Send, TriangleAlert, X } from "lucide-react";
+import { Check, Clock, ExternalLink, Heart, RotateCcw, Send, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -14,8 +14,8 @@ import { toast } from "sonner";
 import { gesteActivite } from "@/app/(app)/planner/activites/actions";
 import { PastilleReseau } from "@planner/components/commun/pastille-reseau";
 import { CLASSE_CHAMP_PETIT, CLASSE_ZONE_TEXTE } from "@planner/components/commun/styles-formulaire";
-import { Button } from "@planner/components/ui/button";
-import { AIME_RECOMMANDATION, aimeHorsFenetre, etoilesAvis, familleActivite, recommandationFacebook, reponseMax, type ActiviteVue } from "@planner/lib/activites/regles";
+import { Button, buttonVariants } from "@planner/components/ui/button";
+import { AIME_RECOMMANDATION, aimeHorsFenetre, etoilesAvis, familleActivite, recommandationFacebook, reponseMax, suiviHorsFenetre, type ActiviteVue } from "@planner/lib/activites/regles";
 import { formatRelatif } from "@planner/lib/format";
 import { cn } from "@planner/lib/utils";
 
@@ -51,7 +51,9 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
   const routeur = useRouter();
   const [a, setA] = useState(activite);
   const [saisie, setSaisie] = useState(false);
-  const [texte, setTexte] = useState(activite.reponse ?? activite.reponseProposee ?? "");
+  // Tant que rien n'est tapé, le champ suit la proposition : elle s'affiche dès que l'agent l'a écrite.
+  const [tape, setTexte] = useState<string | null>(null);
+  const texte = tape ?? activite.reponse ?? activite.reponseProposee ?? "";
   const [enCours, demarrer] = useTransition();
   const commentaire = a.type === "COMMENTAIRE";
   // Avis d'une fiche Google : sa note est rangée dans `publication` (section 61).
@@ -71,14 +73,16 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
         toast.error(resultat.erreur);
         return;
       }
-      setA({ ...resultat.activite, reponseProposee: a.reponseProposee });
+      setA(resultat.activite);
       setSaisie(false);
       toast.success(message);
       routeur.refresh();
     });
 
+  // TikTok : l'abonnement en retour se fait dans l'application ; la ligne ouvre le profil.
+  const suivreALaMain = !commentaire && compte ? suiviHorsFenetre(compte.reseau) !== null : false;
   const reponseEnAttente = Boolean(a.reponse) && !a.reponduLe;
-  const suiviEnAttente = !commentaire && a.aSuivre && !a.suiviLe;
+  const suiviEnAttente = !commentaire && !suivreALaMain && a.aSuivre && !a.suiviLe;
   const aimeEnAttente = commentaire && a.aAimer && !a.aimeLe;
   const enAttente = !a.classeeLe && !a.incident && (reponseEnAttente || suiviEnAttente || aimeEnAttente);
   // Une seule question par ligne, à laquelle on répond Oui ou Non ; la ligne s'en va une fois le geste fait.
@@ -89,11 +93,11 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
         ? a.reponduLe
           ? null
           : "Répondre ?"
-        : a.suiviLe || compte?.sansSuiviEnRetour
+        : a.suiviLe || (compte?.sansSuiviEnRetour && !suivreALaMain)
           ? null
           : "Suivre en retour ?";
-  // Avis Google : le texte préparé par l'agent se relit, se corrige et se valide sur place.
-  const aValider = question !== null && commentaire && Boolean(a.reponseProposee);
+  // Avis : jamais « Oui / Non ». La réponse est là, sous l'avis : on la valide, ou on la corrige (demande d'Arthur, 30.12.2026).
+  const aValider = question !== null && commentaire && avis;
   const quoi = commentaire ? (a.texte ? a.texte : avis ? "(note sans texte)" : "(autocollant ou image, sans texte)") : "s'est abonné";
 
   return (
@@ -180,15 +184,15 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
       {aValider && (
         <div className="flex flex-col gap-2 rounded-[10px] bg-gold-50 p-3">
           <label htmlFor={`reponse-${a.id}`} className="text-xs font-bold text-foreground">
-            Réponse proposée, à valider
+            {activite.reponseProposee ? "Réponse proposée, à valider ou à modifier" : etoiles !== null ? "Réponse en préparation" : "Ta réponse"}
           </label>
-          <textarea id={`reponse-${a.id}`} rows={4} maxLength={maximum} value={texte} disabled={enCours} onChange={(e) => setTexte(e.target.value)} className={CLASSE_ZONE_TEXTE} />
+          <textarea id={`reponse-${a.id}`} rows={4} maxLength={maximum} value={texte} disabled={enCours} onChange={(e) => setTexte(e.target.value)} placeholder={etoiles !== null ? "Elle s'affichera ici toute seule. Tu peux aussi l'écrire toi-même." : undefined} className={CLASSE_ZONE_TEXTE} />
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               size="sm"
               disabled={enCours || !texte.trim()}
-              onClick={() => geste({ reponse: texte.trim() }, "Validée : la réponse sera publiée sur la fiche Google au prochain passage.")}
+              onClick={() => geste({ reponse: texte.trim() }, etoiles !== null ? "Validée : la réponse part sur la fiche Google dans les minutes qui viennent, Chrome ouvert." : "Validée : la réponse part au prochain passage du robot.")}
             >
               <Check aria-hidden="true" />
               Valider et publier
@@ -230,20 +234,27 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
         {question && !saisie && !aValider && (
           <>
             <span className="text-sm font-bold text-foreground">{question}</span>
-            <Button
-              type="button"
-              size="xs"
-              disabled={enCours}
-              onClick={() =>
-                commentaire
-                  ? setSaisie(true)
-                  : geste({ suivre: true }, "C'est noté : le robot s'abonne à son prochain passage.")
-              }
-            >
-              Oui
-            </Button>
-            <Button type="button" variant="outline" size="xs" disabled={enCours} onClick={() => geste({ classer: true }, "C'est noté : rien ne sera fait.")}>
-              Non
+            {suivreALaMain ? (
+              <a href={a.auteurUrl ?? `https://www.tiktok.com/@${a.auteur}`} target="_blank" rel="noreferrer" className={buttonVariants({ size: "xs" })}>
+                <ExternalLink aria-hidden="true" />
+                Ouvrir dans TikTok
+              </a>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                disabled={enCours}
+                onClick={() =>
+                  commentaire
+                    ? setSaisie(true)
+                    : geste({ suivre: true }, "C'est noté : le robot s'abonne à son prochain passage.")
+                }
+              >
+                Oui
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="xs" disabled={enCours} onClick={() => geste({ classer: true }, suivreALaMain ? "Retiré de la liste." : "C'est noté : rien ne sera fait.")}>
+              {suivreALaMain ? "Retirer" : "Non"}
             </Button>
             {commentaire && !avis && !sansAime && !a.aimeLe && (
               <Button
@@ -280,7 +291,7 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
             </Button>
           </>
         )}
-        {a.incident && (
+        {a.incident && !suivreALaMain && (
           <Button type="button" variant="outline" size="xs" disabled={enCours} onClick={() => geste({ reessayer: true }, "Le geste sera retenté au prochain passage.")}>
             <RotateCcw aria-hidden="true" />
             Réessayer

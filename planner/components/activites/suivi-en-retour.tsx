@@ -74,7 +74,7 @@ export function SuiviEnRetour({ comptes }: { comptes: CompteSuivi[] }) {
         <p className="text-xs leading-relaxed text-muted-foreground">
           Allumé : le robot suit chaque nouvel abonné juste après le relevé du matin, sans trier. Éteint : tu choisis dans la liste, personne par personne. Seuls les prochains
           abonnés sont concernés.
-          {reglables.some((c) => c.reseau === "TIKTOK") && " TikTok ne garde pas toujours ces abonnements : la liste te le signale."}
+          {comptes.some((c) => c.reseau === "TIKTOK") && " TikTok n'est pas ici : il efface les abonnements posés depuis un ordinateur, ils se font dans l'application depuis la liste."}
         </p>
         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {reglables.map((compte) => (

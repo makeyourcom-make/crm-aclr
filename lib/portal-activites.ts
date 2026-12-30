@@ -15,6 +15,7 @@ import {
   familleActivite,
   recommandationFacebook,
   reponseMax,
+  suiviHorsFenetre,
   type ActiviteVue,
   type CompteSuivi,
   type FamilleActivite,
@@ -51,6 +52,8 @@ export interface ActiviteClient {
   aimable: boolean;
   /** Le compte peut envoyer des gestes en ce moment. */
   actif: boolean;
+  /** TikTok : l'abonnement en retour se fait dans l'application, depuis le profil. */
+  suivreALaMain: boolean;
   reponseMax: number;
 }
 
@@ -81,7 +84,8 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
   const etoiles = compte.reseau === "GBP" ? etoilesAvis(a.publication) : null;
   const avis = recommande !== null || compte.reseau === "GBP";
   const lien = commentaire && a.publication?.startsWith("https://") ? a.publication : null;
-  const etat = etatActivite(a, compte.sansSuiviEnRetour === null);
+  const suivreALaMain = !commentaire && suiviHorsFenetre(compte.reseau) !== null;
+  const etat = etatActivite(a, compte.sansSuiviEnRetour === null || suivreALaMain);
   return {
     id: a.id,
     famille: familleActivite(a, compte.reseau),
@@ -104,6 +108,7 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
     incident: etat === "incident" && a.incident ? incidentPourClient(a.incident) : null,
     aimable: commentaire && !avis && compte.sansAime === null,
     actif: peutAgir(compte),
+    suivreALaMain,
     reponseMax: reponseMax(compte.reseau),
   };
 }

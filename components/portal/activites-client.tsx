@@ -236,8 +236,16 @@ function Ligne({ a, plusieurs, lectureSeule }: { a: ActiviteClient; plusieurs: b
           {a.etat === "question" && a.actif && (
             <>
               <span className="mr-1 text-sm font-semibold">{abonne ? "Vous abonner en retour ?" : "Répondre ?"}</span>
-              {abonne ? bouton("Oui", { type: "suivre" }, true) : bouton("Oui", () => setOuvert(true), true)}
-              {bouton("Non", { type: "ignorer" })}
+              {a.suivreALaMain ? (
+                <a href={a.auteurUrl ?? `https://www.tiktok.com/@${a.auteur}`} target="_blank" rel="noopener noreferrer" className={cn(BOUTON, PLEIN)}>
+                  Ouvrir dans TikTok
+                </a>
+              ) : abonne ? (
+                bouton("Oui", { type: "suivre" }, true)
+              ) : (
+                bouton("Oui", () => setOuvert(true), true)
+              )}
+              {bouton(a.suivreALaMain ? "Retirer" : "Non", { type: "ignorer" })}
               {a.aimable &&
                 !a.aime &&
                 bouton(

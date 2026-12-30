@@ -28,7 +28,9 @@ import {
   FAMILLES_ACTIVITE,
   RECOMMANDATION_FACEBOOK,
   recommandationFacebook,
+  JOURS_ABONNE_A_LA_MAIN,
   suiviEnRetourImpossible,
+  suiviHorsFenetre,
   HEURES_PASSAGE,
   lireSuivi,
   reponseMax,
@@ -433,7 +435,7 @@ async function mettreGestesEnFile(
   });
   if (attente.length === 0) return false;
   const sansAime = Boolean(aimeHorsFenetre(canal.reseau));
-  const sansSuivi = Boolean(suiviEnRetourImpossible(canal.reseau, canal.sousType));
+  const sansSuivi = Boolean(suiviEnRetourImpossible(canal.reseau, canal.sousType) ?? suiviHorsFenetre(canal.reseau));
   const actions = attente
     .map((a) => ({
       id: a.id,
@@ -581,6 +583,14 @@ export async function integrerPassage(travailId: string, maintenant: Date = new 
     });
   }
 
+  if (suiviHorsFenetre(canal.reseau)) {
+    await prisma.activite.updateMany({ where: { canalId: canal.id, type: "ABONNE", aSuivre: true }, data: { aSuivre: false } });
+    await prisma.activite.updateMany({
+      where: { canalId: canal.id, type: "ABONNE", classeeLe: null, suiviLe: null, vueLe: { lt: new Date(maintenant.getTime() - JOURS_ABONNE_A_LA_MAIN * 86_400_000) } },
+      data: { classeeLe: maintenant },
+    });
+  }
+
   // Du plus ancien au plus récent : `vueLe` garde ainsi l'ordre du réseau.
   const nouvelles = vues.filter((v) => !connues.has(v.cle)).reverse();
   let rang = 0;
@@ -592,7 +602,7 @@ export async function integrerPassage(travailId: string, maintenant: Date = new 
     const aAimer = regles && commentaire && suivi.aimerCommentaires && !vue.dejaFait && !aimeHorsFenetre(canal.reseau);
     const reponse = regles && commentaire ? reponsePour(vue.texte, suivi.reponses, canal.reseau) : null;
     const sansSuivi = !commentaire && Boolean(suiviEnRetourImpossible(canal.reseau, canal.sousType));
-    const aSuivre = regles && !commentaire && suivi.suivreEnRetour && !vue.dejaFait && !sansSuivi;
+    const aSuivre = regles && !commentaire && suivi.suivreEnRetour && !vue.dejaFait && !sansSuivi && !suiviHorsFenetre(canal.reseau);
     const instant = new Date(maintenant.getTime() + rang);
     rang += 1;
     await prisma.activite.create({
@@ -656,7 +666,7 @@ export async function reglerSuivi(acteur: Acteur, canalId: string, saisie: unkno
   };
   const sansAime = aimeHorsFenetre(canal.reseau);
   if (sansAime && suivi.aimerCommentaires) throw new ErreurMetier(sansAime);
-  const sansSuivi = suiviEnRetourImpossible(canal.reseau, canal.sousType);
+  const sansSuivi = suiviEnRetourImpossible(canal.reseau, canal.sousType) ?? suiviHorsFenetre(canal.reseau);
   if (sansSuivi && suivi.suivreEnRetour) throw new ErreurMetier(sansSuivi);
   if (suivi.actif) {
     const motif = motifSansPassage(canal);
@@ -736,7 +746,7 @@ export async function demanderGeste(acteur: Acteur, activiteId: string, saisie: 
   }
   if (geste.suivre !== undefined) {
     if (commentaire) throw new ErreurMetier("L'abonnement en retour vaut pour un nouvel abonné.");
-    const sansSuivi = suiviEnRetourImpossible(activite.canal.reseau, activite.canal.sousType);
+    const sansSuivi = suiviEnRetourImpossible(activite.canal.reseau, activite.canal.sousType) ?? suiviHorsFenetre(activite.canal.reseau);
     if (geste.suivre && sansSuivi) throw new ErreurMetier(sansSuivi);
     if (!activite.suiviLe) data.aSuivre = geste.suivre;
   }
@@ -869,7 +879,7 @@ export async function comptesSuivis(acteur: Acteur, marqueId: string | null = nu
       marque: canal.marque.nom,
       pret: motif === null,
       motif,
-      sansSuiviEnRetour: canal.reseau === "GBP" ? suiviEnRetourImpossible("GBP", null) : meta ? "Ce réseau ne donne pas la liste des abonnés : seuls les commentaires sont suivis." : suiviEnRetourImpossible(canal.reseau, canal.sousType),
+      sansSuiviEnRetour: canal.reseau === "GBP" ? suiviEnRetourImpossible("GBP", null) : meta ? "Ce réseau ne donne pas la liste des abonnés : seuls les commentaires sont suivis." : (suiviEnRetourImpossible(canal.reseau, canal.sousType) ?? suiviHorsFenetre(canal.reseau)),
       sansAime:
         aimeHorsFenetre(canal.reseau) ??
         (meta && canal.reseau !== "FACEBOOK" ? "Ce réseau ne permet pas d'aimer un commentaire par la connexion officielle." : null),

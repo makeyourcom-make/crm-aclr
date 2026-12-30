@@ -28,6 +28,23 @@ export function aimeHorsFenetre(reseau: Reseau): string | null {
 }
 
 /**
+ * TikTok (30 décembre 2026) : il répond « d'accord » à l'abonnement posé depuis la fenêtre, l'affiche, puis l'efface
+ * en silence. Le robot ne clique donc plus : l'abonné reste dans la liste, avec le lien vers son profil, et le relevé
+ * du lendemain retire tout seul ceux que la personne a suivis dans l'application.
+ */
+export const SUIVI_HORS_FENETRE: Partial<Record<Reseau, string>> = {
+  TIKTOK: "TikTok efface les abonnements posés depuis un ordinateur : ils se font dans l'application, avec le bouton « Ouvrir dans TikTok » de la liste.",
+};
+
+/** Pourquoi l'abonnement en retour se fait à la main sur ce réseau, ou `null` si le Planner le pose. */
+export function suiviHorsFenetre(reseau: Reseau): string | null {
+  return SUIVI_HORS_FENETRE[reseau] ?? null;
+}
+
+/** Un abonné à suivre à la main quitte la liste après ces jours : elle reste courte. */
+export const JOURS_ABONNE_A_LA_MAIN = 7;
+
+/**
  * Comptes qui ne peuvent pas s'abonner en retour : une page LinkedIn ne suit pas une personne,
  * et le geste n'est pas écrit pour Facebook. Leurs nouveaux abonnés sont listés pour
  * information (rangés hors de « À traiter »).
