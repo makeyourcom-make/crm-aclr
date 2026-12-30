@@ -21,7 +21,10 @@
  * `regardees` ce qu'il a choisi d'afficher (cookie, toujours revérifié).
  *
  * PLUSIEURS PERSONNES : chacune a son compte (adresse, mot de passe) sur la même
- * fiche. `nom` signe ce qu'elle valide, demande ou répond.
+ * fiche. `nom` signe ce qu'elle valide, demande ou répond. L'administrateur peut
+ * la limiter à certains comptes (`marqueIds`) : la limite voyage dans
+ * `entreprises`, donc dans toutes les lectures. L'aperçu admin peut viser une
+ * personne précise, pour voir exactement ce qu'elle verra.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -30,7 +33,7 @@ import { redirect } from "next/navigation";
 
 import { prisma } from "@/lib/db";
 import { entreprisesDuGroupe } from "@/lib/portal-groupe";
-import { entreprisesRegardees, type EntrepriseClient } from "@/lib/portal-groupe-regles";
+import { entreprisesRegardees, limiterAuxMarques, type EntrepriseClient } from "@/lib/portal-groupe-regles";
 import { etatEspace, etatPersonne } from "@/lib/portal-personnes";
 import { getRealSessionUser } from "@/lib/session";
 
@@ -89,6 +92,8 @@ export interface PortalClient {
   regardees: EntrepriseClient[];
   /** true = aperçu admin (lecture seule). */
   preview: boolean;
+  /** Aperçu d'une personne précise : son nom. */
+  apercuDe: string | null;
   /** Où en est l'accès du client. */
   acces: "ouvert" | "invite" | "desactive" | "aucun";
 }
@@ -124,7 +129,7 @@ export async function retenirEntreprise(prospectId: string | null): Promise<void
 
 // ── Aperçu admin ──────────────────────────────────────────────────────────
 
-export async function createPortalPreview(prospectId: string, retour: string): Promise<void> {
+export async function createPortalPreview(prospectId: string, retour: string, personneId?: string): Promise<void> {
   const store = await cookies();
   const options = {
     httpOnly: true,
@@ -133,7 +138,7 @@ export async function createPortalPreview(prospectId: string, retour: string): P
     path: "/",
     maxAge: Math.floor(PREVIEW_TTL_MS / 1000),
   } as const;
-  store.set(PREVIEW_COOKIE, makeToken(PREVIEW_DOMAIN, prospectId, PREVIEW_TTL_MS), options);
+  store.set(PREVIEW_COOKIE, makeToken(PREVIEW_DOMAIN, personneId ? `${prospectId}~${personneId}` : prospectId, PREVIEW_TTL_MS), options);
   store.set(PREVIEW_RETURN_COOKIE, retour, options);
 }
 
@@ -161,8 +166,9 @@ function nomDuContact(p: { contactPrenom: string | null; contactNom: string | nu
 
 // ── Résolution ─────────────────────────────────────────────────────────────
 
-async function societes(prospectId: string): Promise<Pick<PortalClient, "entreprises" | "regardees">> {
-  const [entreprises, store] = await Promise.all([entreprisesDuGroupe(prospectId), cookies()]);
+async function societes(prospectId: string, marqueIds: string[]): Promise<Pick<PortalClient, "entreprises" | "regardees">> {
+  const [groupe, store] = await Promise.all([entreprisesDuGroupe(prospectId), cookies()]);
+  const entreprises = limiterAuxMarques(groupe, marqueIds);
   return { entreprises, regardees: entreprisesRegardees(entreprises, store.get(CHOIX_COOKIE)?.value) };
 }
 
@@ -173,6 +179,7 @@ async function loadClient(id: string): Promise<PortalClient | null> {
       id: true,
       email: true,
       nom: true,
+      marqueIds: true,
       isActive: true,
       prospect: { select: SELECT_FICHE },
     },
@@ -184,23 +191,41 @@ async function loadClient(id: string): Promise<PortalClient | null> {
     nom: acc.nom ?? nomDuContact(acc.prospect),
     prospectId: acc.prospect.id,
     raisonSociale: acc.prospect.raisonSociale,
-    ...(await societes(acc.prospect.id)),
+    ...(await societes(acc.prospect.id, acc.marqueIds)),
     preview: false,
+    apercuDe: null,
     acces: "ouvert",
   };
 }
 
 /** Aperçu admin : l'entreprise, que son espace soit ouvert, en attente, coupé ou pas encore créé. */
-async function loadPreview(prospectId: string): Promise<PortalClient | null> {
+async function loadPreview(cible: string): Promise<PortalClient | null> {
+  const [prospectId = "", personneId] = cible.split("~");
   const p = await prisma.prospect.findUnique({ where: { id: prospectId }, select: SELECT_FICHE });
   if (!p) return null;
-  const suite = await societes(p.id);
+  const suite = await societes(p.id, []);
   // Un accès ouvert depuis une de ses sociétés suffit pour toutes.
   const comptes = await prisma.clientAccount.findMany({
     where: { prospectId: { in: suite.entreprises.map((e) => e.id) } },
     orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
-    select: { id: true, email: true, isActive: true, passwordHash: true, inviteTokenHash: true },
+    select: { id: true, email: true, nom: true, marqueIds: true, isActive: true, passwordHash: true, inviteTokenHash: true },
   });
+  if (personneId) {
+    const personne = comptes.find((c) => c.id === personneId);
+    // Retirée entre-temps : surtout ne pas montrer l'espace entier à sa place.
+    if (!personne) return null;
+    return {
+      id: personne.id,
+      email: personne.email,
+      nom: personne.nom ?? nomDuContact(p),
+      prospectId: p.id,
+      raisonSociale: p.raisonSociale,
+      ...(await societes(p.id, personne.marqueIds)),
+      preview: true,
+      apercuDe: personne.nom ?? personne.email,
+      acces: etatEspace([etatPersonne(personne)]),
+    };
+  }
   return {
     id: comptes[0]?.id ?? "",
     email: comptes[0]?.email ?? p.email ?? "",
@@ -209,6 +234,7 @@ async function loadPreview(prospectId: string): Promise<PortalClient | null> {
     raisonSociale: p.raisonSociale,
     ...suite,
     preview: true,
+    apercuDe: null,
     acces: etatEspace(comptes.map(etatPersonne)),
   };
 }

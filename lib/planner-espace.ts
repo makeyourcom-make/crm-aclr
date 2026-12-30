@@ -5,6 +5,8 @@
  */
 import "server-only";
 
+import { voitLaMarque, type PerimetreClient } from "@/lib/portal-groupe-regles";
+
 export interface PublicationEspace {
   id: string;
   marqueId: string;
@@ -41,7 +43,7 @@ export type EspacePlanner =
 
 const PLANNER = process.env.PLANNER_URL ?? "https://planner.makeyourcom.ch";
 
-export async function chargerEspacePlanner(prospectId: string, nom: string | null): Promise<EspacePlanner> {
+async function chargerEspacePlanner(prospectId: string, nom: string | null): Promise<EspacePlanner> {
   const secret = process.env.CRM_ESPACE_SECRET;
   if (!secret) return { etat: "indisponible" };
   try {
@@ -62,12 +64,12 @@ export async function chargerEspacePlanner(prospectId: string, nom: string | nul
 }
 
 /** Les publications de plusieurs sociétés d'un même client. Une seule illisible : on le dit, plutôt que d'en cacher une. */
-export async function chargerEspaces(entreprises: { id: string }[], nom: string | null): Promise<EspacePlanner> {
-  const lus = await Promise.all(entreprises.map((e) => chargerEspacePlanner(e.id, nom)));
+export async function chargerEspaces(entreprises: PerimetreClient[], nom: string | null): Promise<EspacePlanner> {
+  const lus = await Promise.all(entreprises.map(async (e) => ({ e, lu: await chargerEspacePlanner(e.id, nom) })));
   const marques: MarqueEspace[] = [];
-  for (const lu of lus) {
+  for (const { e, lu } of lus) {
     if (lu.etat !== "ok") return { etat: "indisponible" };
-    marques.push(...lu.marques);
+    marques.push(...lu.marques.filter((m) => voitLaMarque(e, m.id)));
   }
   return { etat: "ok", marques };
 }

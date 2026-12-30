@@ -15,6 +15,8 @@ export interface PersonneEspace {
   derniereConnexion: string | null;
   /** La société où son accès est rangé, quand l'espace en réunit plusieurs. */
   societe: string | null;
+  /** Comptes de la Production qu'elle voit ; vide = tous. */
+  marqueIds: string[];
 }
 
 export function etatPersonne(a: { isActive: boolean; passwordHash: string | null; inviteTokenHash: string | null }): EtatPersonne {

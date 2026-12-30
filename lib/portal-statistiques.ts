@@ -25,6 +25,7 @@ import {
 } from "@planner/lib/statistiques/lecture";
 import { chargerDetailSite, listerSites, type DetailSite, type SiteListe } from "@planner/lib/statistiques/sites";
 
+import { filtreMarques, type PerimetreClient } from "@/lib/portal-groupe-regles";
 import { periodeDuMois, sommeConnue, sommeParJour, totalCompare, type PeriodeDuMois } from "@/lib/portal-stats";
 
 const FUSEAU = "Europe/Zurich";
@@ -34,10 +35,10 @@ export interface MarqueClient {
   nom: string;
 }
 
-/** Les marques du Planner reliées à ces entreprises du CRM. */
-export function marquesDuClient(entreprises: { id: string }[]): Promise<MarqueClient[]> {
+/** Les marques du Planner reliées à ces entreprises du CRM, dans la limite de ce que la personne peut voir. */
+export function marquesDuClient(entreprises: PerimetreClient[]): Promise<MarqueClient[]> {
   return prisma.marque.findMany({
-    where: { crmProspectId: { in: entreprises.map((e) => e.id) }, archive: false },
+    where: filtreMarques(entreprises),
     select: { id: true, nom: true },
     orderBy: { nom: "asc" },
   });

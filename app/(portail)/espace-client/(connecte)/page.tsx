@@ -6,6 +6,7 @@ import { ChiffresCles } from "@/components/portal/statistiques-marque";
 import { chargerEspaces, type EspacePlanner } from "@/lib/planner-espace";
 import { aValider, aVenir } from "@/lib/portal-accueil";
 import { planningsBlog, type PlanningBlog } from "@/lib/portal-blog";
+import type { PerimetreClient } from "@/lib/portal-groupe-regles";
 import { requirePortalClient } from "@/lib/portal-session";
 import { chargerStatsDuGroupe, chargerStatsDuMois, marquesDuClient } from "@/lib/portal-statistiques";
 import { libelleMois, moisParDefaut, periodeDuMois } from "@/lib/portal-stats";
@@ -108,7 +109,7 @@ async function Publications({ espace, plannings }: { espace: Promise<EspacePlann
   );
 }
 
-async function Mois({ entreprises }: { entreprises: { id: string }[] }) {
+async function Mois({ entreprises }: { entreprises: PerimetreClient[] }) {
   const maintenant = new Date();
   const aujourdhui = cleDuJour(maintenant);
   const mois = moisParDefaut(aujourdhui);

@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db";
 import { appBaseUrl } from "@/lib/google-calendar";
 import { aUnBlog } from "@/lib/portal-blog";
 import { entreprisesDuGroupe } from "@/lib/portal-groupe";
+import { limiterAuxMarques } from "@/lib/portal-groupe-regles";
 import type { DonneesInvitation } from "@/lib/portal-invitation";
 import { marquesDuClient } from "@/lib/portal-statistiques";
 import { cheminAvecConnexion } from "@/lib/portal-suite";
@@ -24,9 +25,10 @@ export async function lienEspacePortail(marqueId: string, email: string, publica
     const entreprises = await entreprisesDuGroupe(marque.crmProspectId);
     const acces = await prisma.clientAccount.findFirst({
       where: { prospectId: { in: entreprises.map((e) => e.id) }, isActive: true, email: { equals: email.trim(), mode: "insensitive" } },
-      select: { id: true },
+      select: { marqueIds: true },
     });
-    if (!acces) return null;
+    // Cette personne ne voit pas ce compte dans son espace : le lien n'y mènerait à rien.
+    if (!acces || (acces.marqueIds.length > 0 && !acces.marqueIds.includes(marqueId))) return null;
     // Un seul article : droit à sa lecture. Sinon, la liste de ce qui attend son avis.
     const article =
       publicationIds.length === 1
@@ -39,8 +41,8 @@ export async function lienEspacePortail(marqueId: string, email: string, publica
   }
 }
 
-export async function contenuInvitation(prospectId: string): Promise<Omit<DonneesInvitation, "url">> {
-  const entreprises = await entreprisesDuGroupe(prospectId);
+export async function contenuInvitation(prospectId: string, marqueIds: string[]): Promise<Omit<DonneesInvitation, "url">> {
+  const entreprises = limiterAuxMarques(await entreprisesDuGroupe(prospectId), marqueIds);
   const ids = (await marquesDuClient(entreprises)).map((m) => m.id);
   const [canaux, marques, blog, publicite] = await Promise.all([
     production.canal.findMany({ where: { marqueId: { in: ids }, actif: true }, select: { reseau: true } }),

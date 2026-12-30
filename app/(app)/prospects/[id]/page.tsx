@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { demandesDuClient } from "@/lib/demandes";
 import { entreprisesDuGroupe } from "@/lib/portal-groupe";
 import { etatPersonne } from "@/lib/portal-personnes";
+import { marquesDuClient } from "@/lib/portal-statistiques";
 import { chargerProductionFiche } from "@/lib/production/fiche";
 import { tachesDeLaFiche } from "@/lib/queries/fiche-taches";
 import { loadProspectFiche } from "@/lib/queries/prospects-pages";
@@ -25,18 +26,24 @@ async function chargerEspaceClient(id: string): Promise<FicheEspaceClient> {
     prisma.prospect.findUnique({ where: { id }, select: { email: true, contactPrenom: true, contactNom: true } }),
     entreprisesDuGroupe(id),
   ]);
-  const comptes = await prisma.clientAccount.findMany({
-    where: { prospectId: { in: groupe.map((e) => e.id) } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, prospectId: true, nom: true, email: true, isActive: true, passwordHash: true, inviteTokenHash: true, lastLoginAt: true },
-  });
+  const [marques, comptes] = await Promise.all([
+    // La Production illisible ne cache pas la fiche : on ne propose alors aucun choix.
+    marquesDuClient(groupe).catch(() => []),
+    prisma.clientAccount.findMany({
+      where: { prospectId: { in: groupe.map((e) => e.id) } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, prospectId: true, nom: true, email: true, marqueIds: true, isActive: true, passwordHash: true, inviteTokenHash: true, lastLoginAt: true },
+    }),
+  ]);
   return {
+    marques,
     personnes: comptes.map((a) => ({
       id: a.id,
       nom: a.nom,
       email: a.email,
       etat: etatPersonne(a),
       derniereConnexion: a.lastLoginAt?.toISOString() ?? null,
+      marqueIds: a.marqueIds,
       societe: a.prospectId === id ? null : (groupe.find((e) => e.id === a.prospectId)?.nom ?? null),
     })),
     autres: groupe.filter((e) => e.id !== id),

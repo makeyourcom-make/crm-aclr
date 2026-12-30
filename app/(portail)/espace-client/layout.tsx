@@ -36,7 +36,8 @@ export default async function PortalLayout({
         <div className="bg-amber-500 text-amber-950">
           <div className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
             <span className="font-medium">
-              Tu vois l&apos;espace client de {client.entreprises.map((e) => e.nom).join(" et ")} (lecture seule).{ACCES[client.acces]}
+              Tu vois l&apos;espace client de {client.apercuDe ? `${client.apercuDe}, ` : ""}
+              {client.entreprises.map((e) => e.nom).join(" et ")} (lecture seule).{ACCES[client.acces]}
             </span>
             <form action={stopClientPortalPreview}>
               <button

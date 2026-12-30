@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import {
   ajouterPersonneAction,
   changerAccesPersonneAction,
+  changerMarquesPersonneAction,
   inviterPersonnesAction,
   previewClientPortal,
   retirerPersonneAction,
@@ -41,21 +42,55 @@ export function VoirEspaceClient({ prospectId }: { prospectId: string }) {
   );
 }
 
+/** Cases à cocher : les comptes qu'une personne verra. */
+function ChoixDesComptes({
+  marques,
+  choisies,
+  changer,
+}: {
+  marques: { id: string; nom: string }[];
+  choisies: string[];
+  changer: (ids: string[]) => void;
+}) {
+  return (
+    <fieldset className="flex flex-wrap gap-x-4 gap-y-1.5">
+      <legend className="mb-1 text-xs font-semibold text-muted-foreground">Comptes que cette personne verra</legend>
+      {marques.map((m) => (
+        <label key={m.id} className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={choisies.includes(m.id)}
+            onChange={(e) => changer(e.target.checked ? [...choisies, m.id] : choisies.filter((id) => id !== m.id))}
+          />
+          {m.nom}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 /** Les personnes qui ouvrent cet espace. On les prépare d'abord ; l'envoi des mails est toujours confirmé. */
 export function PersonnesEspaceClient({
   prospectId,
   personnes,
+  marques,
   contact,
 }: {
   prospectId: string;
   /** Tous ceux qui ouvrent cet espace, chacun avec son adresse et son mot de passe. */
   personnes: PersonneEspace[];
+  /** Les comptes de cet espace : à choisir par personne dès qu'il y en a plusieurs. */
+  marques: { id: string; nom: string }[];
   /** Le contact de la fiche : proposé pour la première personne. */
   contact: { nom: string; email: string };
 }) {
   const premiere = personnes.length === 0;
   const [nom, setNom] = useState(premiere ? contact.nom : "");
   const [email, setEmail] = useState(premiere ? contact.email : "");
+  const toutes = marques.map((m) => m.id);
+  const plusieurs = marques.length > 1;
+  const [choixAjout, setChoixAjout] = useState(toutes);
+  const [reglage, setReglage] = useState<{ id: string; marques: string[] } | null>(null);
   const [aEnvoyer, setAEnvoyer] = useState<PersonneEspace[] | null>(null);
   const [message, setMessage] = useState<{ texte: string; erreur: boolean } | null>(null);
   const [enCours, demarrer] = useTransition();
@@ -74,7 +109,9 @@ export function PersonnesEspaceClient({
       <p className="text-[13px] font-semibold text-muted-foreground">
         {premiere
           ? "Personne n'a encore accès. Ajouter une personne n'envoie aucun mail."
-          : "Toutes ouvrent le même espace, contrat et factures compris."}
+          : plusieurs
+            ? "Chacune voit ses comptes. Contrat, factures, coordonnées et demandes sont communs à toutes."
+            : "Toutes ouvrent le même espace, contrat et factures compris."}
       </p>
 
       {personnes.map((p) => (
@@ -91,7 +128,48 @@ export function PersonnesEspaceClient({
               {[p.nom && p.email, p.derniereConnexion && `dernière connexion le ${jour(p.derniereConnexion)}`].filter(Boolean).join(" · ")}
             </p>
           )}
+          {plusieurs && reglage?.id !== p.id && (
+            <p className="text-xs">
+              <span className="font-semibold">Voit : </span>
+              {p.marqueIds.length === 0
+                ? "tous les comptes"
+                : marques.filter((m) => p.marqueIds.includes(m.id)).map((m) => m.nom).join(", ") || "aucun compte actif"}
+            </p>
+          )}
+          {reglage?.id === p.id && (
+            <div className="flex flex-col gap-2 rounded-[10px] bg-muted p-3">
+              <ChoixDesComptes marques={marques} choisies={reglage.marques} changer={(ids) => setReglage({ id: p.id, marques: ids })} />
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={enCours || reglage.marques.length === 0}
+                  className={btnPrimary}
+                  onClick={() =>
+                    lancer(() => changerMarquesPersonneAction(prospectId, p.id, reglage.marques), "Comptes enregistrés.", () => setReglage(null))
+                  }
+                >
+                  Enregistrer
+                </button>
+                <button type="button" disabled={enCours} className={btnOutline} onClick={() => setReglage(null)}>
+                  Annuler
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <button type="button" disabled={enCours} className={lienDiscret} onClick={() => demarrer(() => previewClientPortal(prospectId, p.id))}>
+              Voir ce qu&apos;elle voit
+            </button>
+            {plusieurs && reglage?.id !== p.id && (
+              <button
+                type="button"
+                disabled={enCours}
+                className={lienDiscret}
+                onClick={() => setReglage({ id: p.id, marques: p.marqueIds.length === 0 ? toutes : p.marqueIds })}
+              >
+                Choisir ses comptes
+              </button>
+            )}
             {p.etat !== "desactivee" && (
               <button type="button" disabled={enCours} className={lienDiscret} onClick={() => setAEnvoyer([p])}>
                 {p.etat === "a_inviter" ? "Inviter" : p.etat === "invitee" ? "Renvoyer l'invitation" : "Envoyer un nouveau lien"}
@@ -169,7 +247,8 @@ export function PersonnesEspaceClient({
         className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
         onSubmit={(e) => {
           e.preventDefault();
-          lancer(() => ajouterPersonneAction(prospectId, nom, email), "Personne ajoutée. Aucun mail n'est parti.", () => {
+          lancer(() => ajouterPersonneAction(prospectId, nom, email, choixAjout), "Personne ajoutée. Aucun mail n'est parti.", () => {
+            setChoixAjout(toutes);
             setNom("");
             setEmail("");
           });
@@ -185,9 +264,18 @@ export function PersonnesEspaceClient({
           autoComplete="off"
           className={champ}
         />
-        <button type="submit" disabled={enCours || !nom.trim() || !email.trim()} className={btnOutline}>
+        <button
+          type="submit"
+          disabled={enCours || !nom.trim() || !email.trim() || (plusieurs && choixAjout.length === 0)}
+          className={btnOutline}
+        >
           Ajouter
         </button>
+        {plusieurs && (
+          <div className="sm:col-span-3">
+            <ChoixDesComptes marques={marques} choisies={choixAjout} changer={setChoixAjout} />
+          </div>
+        )}
       </form>
       {message && (
         <p role={message.erreur ? "alert" : "status"} className={message.erreur ? "text-sm text-red-600" : "text-sm text-muted-foreground"}>

@@ -35,8 +35,8 @@ describe("Mon blog : état d'un article pour le client", () => {
 
 describe("Société choisie dans le menu", () => {
   const deux = [
-    { id: "fb", nom: "FB" },
-    { id: "lp", nom: "LaPochette" },
+    { id: "fb", nom: "FB", marques: null },
+    { id: "lp", nom: "LaPochette", marques: null },
   ];
   it("montre toutes les sociétés, ou celle choisie", () => {
     expect(entreprisesRegardees(deux, undefined)).toEqual(deux);

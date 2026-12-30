@@ -25,7 +25,7 @@ export async function entreprisesDuGroupe(prospectId: string): Promise<Entrepris
     select: { id: true, raisonSociale: true },
   });
   return fiches
-    .map((f) => ({ id: f.id, nom: f.raisonSociale }))
+    .map((f) => ({ id: f.id, nom: f.raisonSociale, marques: null }))
     .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
 }
 

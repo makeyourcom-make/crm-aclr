@@ -46,6 +46,7 @@ import type { EnvoiExemple } from "@planner/lib/exemples";
 import { creerTacheDemande, TYPES_DEMANDE, validerPieces, type TypeDemande } from "@/lib/demandes";
 import { gestePlanner } from "@/lib/planner-espace";
 import { gesteActiviteClient } from "@/lib/portal-activites";
+import { filtreMarques, type PerimetreClient } from "@/lib/portal-groupe-regles";
 import { sendPushToUser } from "@/lib/push";
 
 const PORTAL_FROM = "contact@makeyourcom.ch";
@@ -403,9 +404,9 @@ export async function sendClientQuestion(
 // ===========================================================================
 
 /** La société du client à qui appartient cette publication ; null si elle n'est à aucune des siennes. */
-async function societeDeLaPublication(entreprises: { id: string }[], publicationId: string): Promise<string | null> {
+async function societeDeLaPublication(entreprises: PerimetreClient[], publicationId: string): Promise<string | null> {
   const p = await planner.publication.findFirst({
-    where: { id: publicationId, marque: { crmProspectId: { in: entreprises.map((e) => e.id) }, archive: false } },
+    where: { id: publicationId, marque: filtreMarques(entreprises) },
     select: { marque: { select: { crmProspectId: true } } },
   });
   return p?.marque.crmProspectId ?? null;

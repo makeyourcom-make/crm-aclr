@@ -24,6 +24,7 @@ import { prisma } from "@planner/lib/db";
 import { RESEAUX } from "@planner/lib/reseaux";
 
 import { etatActivite, gestePrevu, incidentPourClient, signatureClient, type EtatActivite } from "@/lib/portal-activites-vue";
+import type { PerimetreClient } from "@/lib/portal-groupe-regles";
 import { acteurSysteme, marquesDuClient, type MarqueClient } from "@/lib/portal-statistiques";
 
 export interface ActiviteClient {
@@ -61,7 +62,7 @@ export interface ActivitesClient {
 }
 
 /** Un accès coupé par l'équipe (lien « Espace client (CRM) » révoqué) coupe aussi l'activité. */
-export async function marquesOuvertes(entreprises: { id: string }[]): Promise<MarqueClient[]> {
+export async function marquesOuvertes(entreprises: PerimetreClient[]): Promise<MarqueClient[]> {
   const marques = await marquesDuClient(entreprises);
   if (marques.length === 0) return [];
   const liens = await prisma.lienPartage.findMany({
@@ -108,7 +109,7 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
 }
 
 export async function chargerActivitesClient(
-  entreprises: { id: string }[],
+  entreprises: PerimetreClient[],
   filtres: { marqueId: string | null; vue: "a_traiter" | "tout" },
 ): Promise<ActivitesClient> {
   const marques = await marquesOuvertes(entreprises);
@@ -152,7 +153,7 @@ export type GesteClient =
 type Resultat = { ok: true } | { ok: false; erreur: string };
 const refus = (erreur: string): Resultat => ({ ok: false, erreur });
 
-export async function gesteActiviteClient(entreprises: { id: string }[], nom: string | null, activiteId: string, geste: GesteClient): Promise<Resultat> {
+export async function gesteActiviteClient(entreprises: PerimetreClient[], nom: string | null, activiteId: string, geste: GesteClient): Promise<Resultat> {
   const marques = await marquesOuvertes(entreprises);
   const ligne = await prisma.activite.findFirst({
     where: { id: activiteId, canal: { actif: true, marqueId: { in: marques.map((m) => m.id) } } },

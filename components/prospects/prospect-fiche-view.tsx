@@ -141,6 +141,8 @@ const ACTION_TILE =
 
 export interface FicheEspaceClient {
   personnes: PersonneEspace[];
+  /** Les comptes de la Production que cet espace peut montrer. */
+  marques: { id: string; nom: string }[];
   autres: { id: string; nom: string }[];
   contact: { nom: string; email: string };
 }
@@ -881,7 +883,7 @@ export function ProspectFicheView({
                   className="scroll-mt-20 @2xl/fiche:col-span-2"
                   action={<VoirEspaceClient prospectId={prospect.id} />}
                 >
-                  <PersonnesEspaceClient prospectId={prospect.id} personnes={espace.personnes} contact={espace.contact} />
+                  <PersonnesEspaceClient prospectId={prospect.id} personnes={espace.personnes} marques={espace.marques} contact={espace.contact} />
                 </SectionCard>
                 <SectionCard
                   id="societes"

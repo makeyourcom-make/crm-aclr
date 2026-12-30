@@ -2217,6 +2217,8 @@ model ClientAccount {
 
   /// Nom de la personne ; null sur les accès d'avant (le contact de la fiche).
   nom           String?
+  /// Comptes de la Production visibles par cette personne ; vide = tout l'espace.
+  marqueIds     String[] @default([])
   email         String  @unique
   passwordHash  String? // null tant que l'invitation n'est pas activée
   isActive      Boolean @default(true)

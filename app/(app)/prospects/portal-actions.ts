@@ -22,6 +22,8 @@ import { mailInvitation, mailNouveauLien, MODELE_ID } from "@/lib/portal-invitat
 import { contenuInvitation } from "@/lib/portal-lien";
 import { lirePersonne } from "@/lib/portal-personnes";
 import { entreprisesDuGroupe, reunirEntreprises, sortirDuGroupe } from "@/lib/portal-groupe";
+import { lireChoixMarques } from "@/lib/portal-groupe-regles";
+import { marquesDuClient } from "@/lib/portal-statistiques";
 import { effacerApercuPlanner } from "@/lib/apercu-cookies";
 import { requireAdmin } from "@/lib/session";
 
@@ -33,13 +35,15 @@ export interface PortalActionResult {
 }
 
 /** Prépare l'accès d'une personne. Aucun mail ne part : l'invitation est un geste à part. */
-export async function ajouterPersonneAction(prospectId: string, nom: string, email: string): Promise<PortalActionResult> {
+export async function ajouterPersonneAction(prospectId: string, nom: string, email: string, marques: string[]): Promise<PortalActionResult> {
   const admin = await requireAdmin();
   const lu = lirePersonne(nom, email);
   if (!lu.ok) return { error: lu.erreur };
   const prospect = await prisma.prospect.findUnique({ where: { id: prospectId }, select: { mergedIntoId: true } });
   if (!prospect) return { error: "Entreprise introuvable." };
   if (prospect.mergedIntoId) return { error: "Fiche fusionnée : ajoute la personne sur la fiche maître." };
+  const choix = lireChoixMarques(marques, await marquesDuClient(await entreprisesDuGroupe(prospectId)));
+  if (!choix.ok) return { error: choix.erreur };
   const pris = await prisma.clientAccount.findUnique({
     where: { email: lu.email },
     select: { prospect: { select: { raisonSociale: true } } },
@@ -47,7 +51,7 @@ export async function ajouterPersonneAction(prospectId: string, nom: string, ema
   if (pris) return { error: `Cette adresse ouvre déjà l'espace de ${pris.prospect.raisonSociale}.` };
   try {
     const cree = await prisma.clientAccount.create({
-      data: { prospectId, nom: lu.nom, email: lu.email, invitedById: admin.id },
+      data: { prospectId, nom: lu.nom, email: lu.email, marqueIds: choix.marqueIds, invitedById: admin.id },
       select: { id: true },
     });
     await audit("portal.personne.ajouter", { userId: admin.id, entity: "ClientAccount", entityId: cree.id, metadata: { prospectId } });
@@ -67,20 +71,23 @@ export async function inviterPersonnesAction(prospectId: string, ids: string[]):
   const personnes = await prisma.clientAccount.findMany({
     where: { id: { in: ids }, prospectId: { in: societes }, isActive: true },
     orderBy: { createdAt: "asc" },
-    select: { id: true, nom: true, email: true, passwordHash: true },
+    select: { id: true, nom: true, email: true, marqueIds: true, passwordHash: true },
   });
   if (personnes.length !== new Set(ids).size) return { error: "Une de ces personnes n'a plus d'accès. Recharge la page." };
 
   // Le texte vient du modèle « Invitation à l'espace client » (Templates emails).
-  const [modele, contenu] = await Promise.all([
+  const [modele, contenus] = await Promise.all([
     prisma.emailTemplate.findFirst({ where: { id: MODELE_ID, isActive: true }, select: { objet: true, contenu: true } }),
-    contenuInvitation(prospectId),
+    // Tout est lu avant le premier envoi : une lecture en panne n'arrête pas les mails à moitié.
+    Promise.all(personnes.map((p) => contenuInvitation(prospectId, p.marqueIds))),
   ]);
   const manques: string[] = [];
-  for (const personne of personnes) {
+  for (const [i, personne] of personnes.entries()) {
     const raw = generateToken();
     const url = `${appBaseUrl()}/espace-client/activation/${raw}`;
-    const mail = personne.passwordHash ? mailNouveauLien(url) : mailInvitation({ ...contenu, url }, modele ?? undefined);
+    const mail = personne.passwordHash
+      ? mailNouveauLien(url)
+      : mailInvitation({ ...contenus[i]!, url }, modele ?? undefined);
     const res = await sendMail({ from: PORTAL_FROM, fromName: "MakeYourCom", to: personne.email, ...mail });
     if (!res.ok) {
       console.error("[espace client : invitation]", res.error);
@@ -106,6 +113,22 @@ export async function changerAccesPersonneAction(prospectId: string, id: string,
   const r = await prisma.clientAccount.updateMany({ where: { id, prospectId: { in: societes } }, data: { isActive: actif === true } });
   if (r.count === 0) return { error: "Cette personne n'est plus dans la liste." };
   await audit(actif ? "portal.personne.reactiver" : "portal.personne.desactiver", { userId: admin.id, entity: "ClientAccount", entityId: id });
+  await actualiserFiches(prospectId);
+  return { ok: true };
+}
+
+/** Choisit les comptes qu'UNE personne voit. Prend effet à sa prochaine page. */
+export async function changerMarquesPersonneAction(prospectId: string, id: string, marques: string[]): Promise<PortalActionResult> {
+  const admin = await requireAdmin();
+  const groupe = await entreprisesDuGroupe(prospectId);
+  const choix = lireChoixMarques(marques, await marquesDuClient(groupe));
+  if (!choix.ok) return { error: choix.erreur };
+  const r = await prisma.clientAccount.updateMany({
+    where: { id, prospectId: { in: groupe.map((e) => e.id) } },
+    data: { marqueIds: choix.marqueIds },
+  });
+  if (r.count === 0) return { error: "Cette personne n'est plus dans la liste." };
+  await audit("portal.personne.comptes", { userId: admin.id, entity: "ClientAccount", entityId: id, metadata: { marqueIds: choix.marqueIds } });
   await actualiserFiches(prospectId);
   return { ok: true };
 }
@@ -155,7 +178,7 @@ export async function sortirEspaceAction(prospectId: string, autreId: string): P
  * redirige vers le portail. L'aperçu n'est honoré que tant que la session staff
  * ADMIN est présente (cf. getPortalClient).
  */
-export async function previewClientPortal(prospectId: string): Promise<void> {
+export async function previewClientPortal(prospectId: string, personneId?: string): Promise<void> {
   await requireAdmin();
   const prospect = await prisma.prospect.findUnique({
     where: { id: prospectId },
@@ -164,7 +187,7 @@ export async function previewClientPortal(prospectId: string): Promise<void> {
   if (!prospect) redirect("/prospects");
   // Une seule vue à la fois ; l'espace peut ne pas être encore ouvert.
   await effacerApercuPlanner();
-  await createPortalPreview(prospect.id, `/prospects/${prospect.id}`);
+  await createPortalPreview(prospect.id, `/prospects/${prospect.id}`, personneId);
   redirect("/espace-client");
 }
 

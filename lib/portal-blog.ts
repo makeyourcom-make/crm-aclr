@@ -19,6 +19,7 @@ import { lireOptions, texteEffectif } from "@planner/lib/reseaux";
 
 import { marquesOuvertes } from "@/lib/portal-activites";
 import { anneesDuPlan, etatBlog, lisible, type EtatBlog } from "@/lib/portal-blog-regles";
+import type { PerimetreClient } from "@/lib/portal-groupe-regles";
 import { marquesDuClient } from "@/lib/portal-statistiques";
 
 export interface LigneBlog {
@@ -55,16 +56,22 @@ async function plans(marqueIds: string[]): Promise<Map<string, LignePlan[]>> {
     where: { cle: { in: marqueIds.map(clePlanSite) } },
     select: { cle: true, valeur: true },
   });
-  return new Map(marqueIds.map((id) => [id, lignesDuPlan(reglages.find((r) => r.cle === clePlanSite(id))?.valeur ?? "null")]));
+  // Une société sans site n'a pas de plan : rien à lire, ce n'est pas une erreur.
+  return new Map(
+    marqueIds.map((id) => {
+      const plan = reglages.find((r) => r.cle === clePlanSite(id));
+      return [id, plan ? lignesDuPlan(plan.valeur) : []];
+    }),
+  );
 }
 
 /** La rubrique n'est proposée qu'à un client qui a un planning de blog. */
-export async function aUnBlog(entreprises: { id: string }[]): Promise<boolean> {
+export async function aUnBlog(entreprises: PerimetreClient[]): Promise<boolean> {
   const marques = await marquesDuClient(entreprises);
   return [...(await plans(marques.map((m) => m.id))).values()].some((l) => l.length > 0);
 }
 
-export async function planningsBlog(entreprises: { id: string }[]): Promise<PlanningBlog[]> {
+export async function planningsBlog(entreprises: PerimetreClient[]): Promise<PlanningBlog[]> {
   const marques = await marquesOuvertes(entreprises);
   const parMarque = await plans(marques.map((m) => m.id));
   const ids = [...parMarque.values()].flat().flatMap((l) => l.publicationId ?? []);
@@ -115,7 +122,7 @@ export interface ArticleClient {
 }
 
 /** Un article à lire en entier. Null : il n'existe pas, il est à un autre client, ou il n'est pas prêt. */
-export async function articleDuClient(entreprises: { id: string }[], publicationId: string): Promise<ArticleClient | null> {
+export async function articleDuClient(entreprises: PerimetreClient[], publicationId: string): Promise<ArticleClient | null> {
   const marques = await marquesOuvertes(entreprises);
   const p = await prisma.publication.findFirst({
     where: { id: publicationId, marqueId: { in: marques.map((m) => m.id) }, cibles: { some: { format: "ARTICLE" } } },
