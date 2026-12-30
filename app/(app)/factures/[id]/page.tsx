@@ -22,6 +22,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { formatCHF, formatDateLong } from "@/lib/format";
 import {
   computePayslip,
+  detailFrais,
+  lireRemboursements,
   natureVersement,
   tauxAccidentsNonPro,
 } from "@/lib/salary-payslip";
@@ -65,6 +67,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
     impotSourceRate: Number(invoice.impotSourceTaux),
     accidentsNonProRate: tauxAccidentsNonPro(invoice.mois, invoice.user.role),
   });
+  const fraisDetail = detailFrais(pay.frais, lireRemboursements(invoice.remboursements));
 
   return (
     <PageShell width="form">
@@ -121,13 +124,16 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
             value={`- ${formatCHF(pay.totalDeductions)}`}
             tone="alert"
           />
-          {Number(invoice.montantFrais) > 0 && (
+          {fraisDetail.forfait > 0 && (
             <Row
               label="Frais de déplacement (forfait)"
-              value={`+ ${formatCHF(Number(invoice.montantFrais))}`}
+              value={`+ ${formatCHF(fraisDetail.forfait)}`}
               tone="muted"
             />
           )}
+          {fraisDetail.remboursements.map((r, i) => (
+            <Row key={i} label={r.libelle} value={`+ ${formatCHF(r.montant)}`} tone="muted" />
+          ))}
         </dl>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-3 rounded-[14px] bg-ground px-4 py-3.5">
           <span className="text-sm font-extrabold">Montant versé (net)</span>

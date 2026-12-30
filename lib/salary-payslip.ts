@@ -17,6 +17,7 @@
  *   - Retenue impôt à la source (5.00 %)
  *   = NET
  *   + Frais de déplacement (forfait, non soumis aux cotisations)
+ *   + Remboursements (ex. permis de séjour, non soumis aux cotisations)
  *   = MONTANT VERSÉ
  */
 
@@ -61,7 +62,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export interface PayslipInput {
   /** Salaire de base = somme des commissions dues ce mois (prime). */
   baseCommission: number;
-  /** Frais de déplacement forfaitaires (non soumis aux cotisations). */
+  /** Forfait de déplacement + remboursements (non soumis aux cotisations). */
   frais: number;
   /**
    * Taux d'impôt à la source (ratio, ex. 0.05). 0 pour un résident suisse
@@ -209,6 +210,34 @@ export function computePayslip({
     gains,
     deductions,
   };
+}
+
+export interface Remboursement {
+  libelle: string;
+  montant: number;
+}
+
+/** Remboursements enregistrés sur une fiche (colonne JSON, null = aucun). */
+export function lireRemboursements(brut: unknown): Remboursement[] {
+  if (!Array.isArray(brut)) return [];
+  return brut.flatMap((r) => {
+    const { libelle, montant } = (r ?? {}) as Partial<Remboursement>;
+    return typeof libelle === "string" && typeof montant === "number" && montant > 0
+      ? [{ libelle, montant: round2(montant) }]
+      : [];
+  });
+}
+
+/**
+ * Lignes de frais d'une fiche : le forfait de déplacement, puis chaque
+ * remboursement. `frais` est le total des deux.
+ */
+export function detailFrais(
+  frais: number,
+  remboursements: Remboursement[],
+): { forfait: number; remboursements: Remboursement[] } {
+  const rembourse = remboursements.reduce((s, r) => s + r.montant, 0);
+  return { forfait: round2(frais - rembourse), remboursements };
 }
 
 const cleMois = (d: Date) => d.getUTCFullYear() * 12 + d.getUTCMonth();

@@ -13,9 +13,11 @@ import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
 import { formatCHF } from "@/lib/format";
 import {
   computePayslip,
+  detailFrais,
   duMois,
   grouperParMois,
   payslipLineLabel,
+  type Remboursement,
   tauxAccidentsNonPro,
 } from "@/lib/salary-payslip";
 
@@ -64,6 +66,8 @@ export interface InvoicePdfData {
   montantCommissions: number;
   montantGarantieAbsorbee: number;
   montantFrais: number;
+  /** Remboursements compris dans montantFrais. */
+  remboursements: Remboursement[];
   montantTotal: number;
   garantieMensuelle: number;
   /** Taux d'impôt à la source (0 = résident suisse, pas de retenue). */
@@ -238,6 +242,7 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
     accidentsNonProRate: tauxAccidentsNonPro(data.mois, data.commerciale.role),
   });
 
+  const fraisDetail = detailFrais(pay.frais, data.remboursements);
   const groupes = grouperParMois(data.lignes);
   const plusieursMois = groupes.length > 1;
 
@@ -362,13 +367,24 @@ export function InvoicePdf({ data }: { data: InvoicePdfData }) {
         {pay.frais > 0 && (
           <>
             <Text style={styles.sectionTitle}>Remboursements et frais</Text>
-            <View style={styles.row}>
-              <Cell style={styles.cGs}>5900</Cell>
-              <Cell style={styles.cTxt}>Frais de déplacement (forfait, hors cotisations)</Cell>
-              <Cell style={styles.cDet}>forfait</Cell>
-              <Cell style={styles.cTaux}>-</Cell>
-              <Cell style={styles.cMnt}>+ {formatCHF(pay.frais)}</Cell>
-            </View>
+            {fraisDetail.forfait > 0 && (
+              <View style={styles.row}>
+                <Cell style={styles.cGs}>5900</Cell>
+                <Cell style={styles.cTxt}>Frais de déplacement (forfait, hors cotisations)</Cell>
+                <Cell style={styles.cDet}>forfait</Cell>
+                <Cell style={styles.cTaux}>-</Cell>
+                <Cell style={styles.cMnt}>+ {formatCHF(fraisDetail.forfait)}</Cell>
+              </View>
+            )}
+            {fraisDetail.remboursements.map((r, i) => (
+              <View key={i} style={styles.row}>
+                <Cell style={styles.cGs}>5900</Cell>
+                <Cell style={styles.cTxt}>{r.libelle}</Cell>
+                <Cell style={styles.cDet}>remboursement</Cell>
+                <Cell style={styles.cTaux}>-</Cell>
+                <Cell style={styles.cMnt}>+ {formatCHF(r.montant)}</Cell>
+              </View>
+            ))}
           </>
         )}
 

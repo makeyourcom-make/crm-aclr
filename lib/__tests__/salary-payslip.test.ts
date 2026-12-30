@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   computePayslip,
+  detailFrais,
   duMois,
   grouperParMois,
+  lireRemboursements,
   natureVersement,
   payslipLineLabel,
   tauxAccidentsNonPro,
@@ -54,6 +56,20 @@ describe("bulletin reprenant plusieurs mois", () => {
 
   it("range les versements par échéance", () => {
     expect(grouperParMois([{ mois: mois(2027, 1) }, { mois: mois(2026, 12) }]).map((g) => g.mois.getUTCFullYear())).toEqual([2026, 2027]);
+  });
+});
+
+describe("remboursements", () => {
+  it("s'ajoutent au net sans cotisation, sur leur propre ligne", () => {
+    const r = lireRemboursements([{ libelle: "Remboursement du permis de séjour", montant: 70 }]);
+    const p = computePayslip({ baseCommission: 1851.51, frais: 820, impotSourceRate: 0.05, accidentsNonProRate: 0.01213 });
+    expect(p.totalDeductions).toBe(262.68);
+    expect(p.montantVerse).toBe(2618.61);
+    expect(detailFrais(p.frais, r)).toEqual({ forfait: 750, remboursements: r });
+  });
+
+  it("une fiche sans remboursement garde son seul forfait", () => {
+    expect(detailFrais(250, lireRemboursements(null))).toEqual({ forfait: 250, remboursements: [] });
   });
 });
 

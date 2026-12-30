@@ -1411,7 +1411,10 @@ model Invoice {
 
   montantCommissions      Decimal @db.Decimal(12, 2)
   montantGarantieAbsorbee Decimal @db.Decimal(12, 2)
+  /// Total des frais : forfait de déplacement + remboursements.
   montantFrais            Decimal @db.Decimal(12, 2)
+  /// Remboursements compris dans montantFrais : [{ libelle, montant }].
+  remboursements          Json?
   /// Taux d'impôt à la source figé à la génération (0 = résident suisse).
   impotSourceTaux         Decimal @default("0.05") @db.Decimal(5, 4)
   /// Montant NET versé (brut avec indemnités - cotisations + frais).

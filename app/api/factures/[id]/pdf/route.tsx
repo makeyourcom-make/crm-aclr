@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { InvoicePdf, type InvoicePdfData } from "@/lib/pdf/invoice-template";
 import { getInvoiceById } from "@/lib/queries/invoices";
-import { natureVersement } from "@/lib/salary-payslip";
+import { lireRemboursements, natureVersement } from "@/lib/salary-payslip";
 import { getSessionUser } from "@/lib/session";
 
 export async function GET(
@@ -61,6 +61,7 @@ export async function GET(
     montantCommissions: Number(invoice.montantCommissions),
     montantGarantieAbsorbee: Number(invoice.montantGarantieAbsorbee),
     montantFrais: Number(invoice.montantFrais),
+    remboursements: lireRemboursements(invoice.remboursements),
     montantTotal: Number(invoice.montantTotal),
     garantieMensuelle: Number(invoice.user.garantieMensuelle),
     impotSourceTaux: Number(invoice.impotSourceTaux),
