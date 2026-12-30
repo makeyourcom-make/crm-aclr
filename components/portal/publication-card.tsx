@@ -1,14 +1,16 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, MessageSquarePlus } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 
 import { gestePublicationAction, preparerExempleAction } from "@/app/(portail)/espace-client/actions";
 import { CarrouselMedias } from "@/components/portal/carrousel-medias";
 import type { PublicationEspace } from "@/lib/planner-espace";
+import { composerRetour, POINTS_RETOUR, RETOUR_VIDE } from "@/lib/portal-retour";
 import { cn } from "@/lib/utils";
 import { ChampExemples } from "@planner/components/exemples/champ-exemples";
+import { FilCommentaires } from "@planner/components/validation/fil-commentaires";
 import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 
 const RESEAU: Record<string, string> = {
@@ -54,6 +56,25 @@ function Texte({ texte, court }: { texte: string; court: boolean }) {
   );
 }
 
+const basculer = <T,>(liste: readonly T[], x: T): T[] => (liste.includes(x) ? liste.filter((y) => y !== x) : [...liste, x]);
+
+/** Une réponse à toucher ; plusieurs peuvent rester allumées. */
+function Choix({ actif, onClick, children }: { actif: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={actif}
+      onClick={onClick}
+      className={cn(
+        "min-h-11 rounded-full border px-4 text-sm font-semibold",
+        actif ? "border-foreground bg-foreground text-background" : "border-border bg-background hover:bg-muted",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function PublicationCard({
   p,
   mode,
@@ -67,27 +88,110 @@ export function PublicationCard({
   decisionSeule?: boolean;
 }) {
   const [ouvert, setOuvert] = useState(false);
-  const [texte, setTexte] = useState("");
+  const [saisie, setSaisie] = useState(RETOUR_VIDE);
   const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [fait, setFait] = useState<null | "approuve" | "modifie">(null);
+  const [fait, setFait] = useState<null | "approuve" | "modifie" | "retour">(null);
   const [pending, start] = useTransition();
 
   const reseaux = Array.from(new Set(p.reseaux.map((r) => RESEAU[r.reseau] ?? r.reseau)));
   const date = mode === "parue" ? quand(p.publieLe ?? p.dateProgrammee, p.fuseau) : quand(p.dateProgrammee, p.fuseau);
 
-  const agir = (geste: "approuver" | "modifier") => {
-    // Une demande sans mots ne dit pas quoi reprendre de l'exemple.
-    if (geste === "modifier" && texte.trim().length < 2) return setErreur("Dites-nous en quelques mots ce qu'il faut changer.");
-    const message = geste === "modifier" ? messageComplet(texte, exemples, true) : { texte: "" };
+  const agir = (geste: "approuver" | "modifier" | "commenter") => {
+    const retour = geste === "approuver" ? { texte: "" } : composerRetour(date, reseaux, saisie);
+    if ("erreur" in retour) return setErreur(retour.erreur);
+    const message = geste === "approuver" ? retour : messageComplet(retour.texte, exemples, true);
     if ("erreur" in message) return setErreur(message.erreur);
     start(async () => {
       setErreur(null);
       const r = await gestePublicationAction(geste, p.id, message.texte);
       if (r.error) setErreur(r.error);
-      else setFait(geste === "approuver" ? "approuve" : "modifie");
+      else {
+        setFait(geste === "approuver" ? "approuve" : geste === "modifier" ? "modifie" : "retour");
+        setOuvert(false);
+        setSaisie(RETOUR_VIDE);
+        setExemples(SANS_EXEMPLE);
+      }
     });
   };
+
+  const formulaire = (geste: "modifier" | "commenter") => (
+    <div className="flex flex-col gap-4">
+      {reseaux.length > 1 && (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Sur quel réseau ?</legend>
+          <div className="flex flex-wrap gap-2">
+            <Choix actif={saisie.reseaux.length === 0} onClick={() => setSaisie({ ...saisie, reseaux: [] })}>
+              Tous les réseaux
+            </Choix>
+            {reseaux.map((r) => (
+              <Choix key={r} actif={saisie.reseaux.includes(r)} onClick={() => setSaisie({ ...saisie, reseaux: basculer(saisie.reseaux, r) })}>
+                {r}
+              </Choix>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-sm font-medium">Que faut-il changer ?</legend>
+        <div className="flex flex-wrap gap-2">
+          {POINTS_RETOUR.map((q) => (
+            <Choix key={q.cle} actif={saisie.points.includes(q.cle)} onClick={() => setSaisie({ ...saisie, points: basculer(saisie.points, q.cle) })}>
+              {q.bouton}
+            </Choix>
+          ))}
+        </div>
+      </fieldset>
+      {POINTS_RETOUR.filter((q) => saisie.points.includes(q.cle)).map((q) => (
+        <div key={q.cle} className="flex flex-col gap-1.5">
+          <label htmlFor={`corr-${p.id}-${q.cle}`} className="text-sm font-medium">
+            {q.titre} : <span className="font-normal">{q.question}</span>
+          </label>
+          <textarea
+            id={`corr-${p.id}-${q.cle}`}
+            value={saisie.reponses[q.cle] ?? ""}
+            onChange={(e) => setSaisie({ ...saisie, reponses: { ...saisie.reponses, [q.cle]: e.target.value } })}
+            rows={2}
+            maxLength={1000}
+            placeholder={q.exemple}
+            className="w-full rounded-[10px] border border-border bg-background px-3 py-2 text-base outline-none focus:border-foreground/40"
+          />
+        </div>
+      ))}
+      {geste === "commenter" && (
+        <p className="text-xs text-muted-foreground">
+          {p.retourSuspend
+            ? "Dès votre envoi, la publication est mise en attente. Elle paraît une fois votre retour traité par notre équipe."
+            : "Nous recevons votre retour aussitôt. La publication garde sa date."}
+        </p>
+      )}
+      <ChampExemples
+        vous
+        valeur={exemples}
+        changer={setExemples}
+        preparer={(f) => preparerExempleAction(p.id, f.type, f.taille)}
+        disabled={pending}
+      />
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={pending || envoiEnCours(exemples)}
+          onClick={() => agir(geste)}
+          className="min-h-11 rounded-[10px] bg-foreground px-4 py-2.5 text-sm font-semibold text-background disabled:opacity-60"
+        >
+          {pending ? "Envoi…" : geste === "modifier" ? "Envoyer la correction" : "Envoyer le retour"}
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => setOuvert(false)}
+          className="min-h-11 rounded-[10px] border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
+        >
+          Fermer
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <article className="flex flex-col gap-3 rounded-[14px] border border-border p-4">
@@ -114,10 +218,16 @@ export function PublicationCard({
         </Link>
       )}
 
+      {mode === "programmee" && p.commentaires.length > 0 && (
+        <FilCommentaires commentaires={p.commentaires.map((c, i) => ({ ...c, id: `${p.id}-${i}`, interne: false }))} />
+      )}
       {mode === "programmee" && p.retour === "en_cours" && (
         <p className="rounded-[10px] bg-[#fff4dc] px-3 py-2 text-xs font-medium text-[#8a5300]">
-          Votre demande de correction est en cours de traitement.
+          Votre retour est en cours de traitement.{p.retourSuspend && " La publication est en attente jusque-là."}
         </p>
+      )}
+      {mode === "programmee" && p.retour === "traite" && (
+        <p className="rounded-[10px] bg-[#e3f7eb] px-3 py-2 text-xs font-medium text-[#0b7a3b]">Votre retour a été traité.</p>
       )}
       {mode === "programmee" && p.validation === "APPROUVEE" && p.valideeParNom && (
         <p className="text-xs text-muted-foreground">Validée par {p.valideeParNom}</p>
@@ -141,6 +251,32 @@ export function PublicationCard({
         </div>
       )}
 
+      {mode === "programmee" &&
+        (readOnly ? (
+          <p className="text-xs text-muted-foreground">Aperçu admin : le bouton « Faire un retour » est désactivé.</p>
+        ) : ouvert ? (
+          <>
+            {formulaire("commenter")}
+            {erreur && <p className="text-sm text-red-600">{erreur}</p>}
+          </>
+        ) : (
+          <>
+            {fait === "retour" && (
+              <p role="status" className="rounded-[10px] bg-[#e8eeff] px-3 py-2.5 text-sm font-medium text-[#2350c9]">
+                Bien reçu, merci. Nous nous en occupons{p.retourSuspend ? ", et la publication attend notre correction" : ""}.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => setOuvert(true)}
+              className="inline-flex min-h-11 items-center gap-2 self-start rounded-[10px] border border-border px-4 text-sm font-semibold hover:bg-muted"
+            >
+              <MessageSquarePlus aria-hidden="true" className="size-4" />
+              {p.commentaires.length > 0 ? "Écrire un autre message" : "Faire un retour"}
+            </button>
+          </>
+        ))}
+
       {mode === "a-valider" && fait === "approuve" && (
         <p className="rounded-[10px] bg-[#e3f7eb] px-3 py-2.5 text-sm font-medium text-[#0b7a3b]">
           Merci, c&apos;est validé. La publication partira à la date prévue.
@@ -162,44 +298,7 @@ export function PublicationCard({
           {readOnly ? (
             <p className="text-xs text-muted-foreground">Aperçu admin : les boutons sont désactivés.</p>
           ) : ouvert ? (
-            <div className="flex flex-col gap-2">
-              <label htmlFor={`corr-${p.id}`} className="text-sm font-medium">
-                Que faut-il changer ?
-              </label>
-              <textarea
-                id={`corr-${p.id}`}
-                value={texte}
-                onChange={(e) => setTexte(e.target.value)}
-                rows={3}
-                placeholder="Exemple : le 24, nous fermons à 15h."
-                className="w-full rounded-[10px] border border-border bg-background px-3 py-2 text-sm outline-none focus:border-foreground/40"
-              />
-              <ChampExemples
-                vous
-                valeur={exemples}
-                changer={setExemples}
-                preparer={(f) => preparerExempleAction(p.id, f.type, f.taille)}
-                disabled={pending}
-              />
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={pending || envoiEnCours(exemples)}
-                  onClick={() => agir("modifier")}
-                  className="rounded-[10px] bg-foreground px-4 py-2.5 text-sm font-semibold text-background disabled:opacity-60"
-                >
-                  {pending ? "Envoi…" : "Envoyer la correction"}
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => setOuvert(false)}
-                  className="rounded-[10px] border border-border px-4 py-2.5 text-sm font-semibold hover:bg-muted"
-                >
-                  Annuler
-                </button>
-              </div>
-            </div>
+            formulaire("modifier")
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <button

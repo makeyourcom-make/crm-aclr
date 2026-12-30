@@ -31,6 +31,7 @@ import {
 import { LIBELLES_RESEAU } from "@planner/lib/labels";
 import { envoyerEmail } from "@planner/lib/mailer";
 import { contenuVerrouille } from "@planner/lib/publications/etat";
+import { retourSuspend } from "@planner/lib/retours-client/suspension";
 import { nomPublication } from "@planner/lib/publications/nom";
 
 /** Lien vers une publication dans l'interface de l'équipe. */
@@ -49,6 +50,7 @@ interface PublicationChargee {
   marqueNom: string;
   creePar: { id: string; nom: string; email: string } | null;
   pourEmail: PublicationPourEmail;
+  suspendue: boolean;
   situation: SituationRetour;
   /** Où le client retrouve cette publication dans son espace. */
   lienClient: string;
@@ -100,6 +102,8 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
         reseaux: reseaux.join(", "),
         texte: p.texte,
       },
+      /** Un retour l'a arrêtée : elle attend une validation. */
+      suspendue: p.statut === "PROGRAMME" && p.validation === "MODIFS_DEMANDEES",
       situation: publiee ? "publiee" : contenuVerrouille(p.cibles) ? "deposee" : "modifiable",
       lienClient: `${lienEspaceClient(p.marqueId)}?onglet=${onglet}`,
     };
@@ -224,14 +228,15 @@ export async function notifierApprouvee(
   }
 }
 
-/** Qui suit ce client : ses community managers (collaborateurs rattachés à lui), sinon les administrateurs. */
+/** Qui suit ce client : ses community managers (collaborateurs rattachés à lui), sinon les administrateurs ; les deux quand un retour attend la décision de l'administrateur. */
 async function responsablesDuClient(marqueId: string): Promise<{ nom: string; email: string }[]> {
   const rattaches = await prisma.user.findMany({
     where: { role: "COLLABORATEUR", actif: true, appartenances: { some: { marqueId } } },
     select: { nom: true, email: true },
   });
-  if (rattaches.length > 0) return rattaches;
-  return prisma.user.findMany({ where: { role: "ADMIN", actif: true }, select: { nom: true, email: true } });
+  if (rattaches.length > 0 && !(await retourSuspend(marqueId))) return rattaches;
+  const admins = await prisma.user.findMany({ where: { role: "ADMIN", actif: true }, select: { nom: true, email: true } });
+  return [...rattaches, ...admins];
 }
 
 /** Un client a écrit sur une publication : e-mail à la personne qui suit ce client. */
@@ -249,6 +254,7 @@ export async function notifierRetourClient(
         marque: publication.marqueNom,
         publication: publication.pourEmail,
         situation: publication.situation,
+        suspendue: publication.suspendue,
         lien: lienPublicationEquipe(publication.id),
         ...retour,
       });
@@ -275,6 +281,7 @@ export async function notifierProposition(
         nom,
         marque: publication.marqueNom,
         publication: publication.pourEmail,
+        suspendue: publication.suspendue,
         lien: lienPublicationEquipe(publication.id),
         ...proposition,
       });

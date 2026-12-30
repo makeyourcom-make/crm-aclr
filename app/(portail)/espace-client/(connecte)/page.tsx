@@ -76,7 +76,7 @@ async function Publications({ espace, plannings }: { espace: Promise<EspacePlann
       {attente.length === 0 ? (
         <p className="flex items-center gap-2.5 rounded-[14px] bg-win-50 px-4 py-3 text-sm font-semibold text-win-700">
           <CircleCheck aria-hidden="true" className="size-5 shrink-0" />
-          Rien à valider : tout est à jour.
+          {marques.some((m) => m.validationRequise) ? "Rien à valider : tout est à jour." : "Rien à faire de votre côté : tout est à jour."}
         </p>
       ) : (
         <CarteSection

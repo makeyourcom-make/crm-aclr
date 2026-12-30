@@ -20,6 +20,8 @@ export interface PublicationEspace {
   /** Sans réponse, accord automatique à cet instant (ISO) ; null sinon. */
   accordAutoLe: string | null;
   retour: "en_cours" | "traite" | null;
+  /** Un retour arrête la publication jusqu'à la validation de l'agence. */
+  retourSuspend: boolean;
   reseaux: { reseau: string; compte: string; format: string; texte: string | null; urlPublique: string | null }[];
   medias: { url: string; vignetteUrl: string | null; type: string; largeur: number | null; hauteur: number | null }[];
   commentaires: { auteurNom: string; deMoi: boolean; texte: string; creeLe: string }[];
@@ -30,6 +32,8 @@ export interface MarqueEspace {
   nom: string;
   couleur: string;
   logoUrl: string | null;
+  /** Faux : le client regarde et fait des retours, ses publications partent à leur date. */
+  validationRequise: boolean;
   validationTaciteHeures: number | null;
   accesCoupe: boolean;
   aValider: PublicationEspace[];

@@ -64,6 +64,7 @@ import { nomPublication } from "@planner/lib/publications/nom";
 import { choisirFenetreDeRelais } from "@planner/lib/poste/relais";
 import { effacerRetour, ouvrirRetour } from "@planner/lib/retours-client/etat";
 import { prevenirRetours } from "@planner/lib/retours-client/prevenir";
+import { exigerDroitDeRemettre, retourSuspend } from "@planner/lib/retours-client/suspension";
 import {
   messageDeValidation,
   SchemaCreationPublication,
@@ -881,6 +882,7 @@ export async function modifierPublication(
       validation !== "NON_REQUISE" &&
       validation !== "APPROUVEE"
     ) {
+      await exigerDroitDeRemettre(acteur, publication, tx);
       validation = "NON_REQUISE";
       choixValidation = "non_requise";
     }
@@ -1403,6 +1405,7 @@ export async function envoyerEnValidation(
           ),
         );
       }
+      await exigerDroitDeRemettre(acteur, publication, tx);
       if (publication.validation === "EN_ATTENTE") {
         throw new ErreurMetier(
           dire("Cette publication attend déjà la validation du client."),
@@ -1491,6 +1494,7 @@ export async function approuver(
           : "Cette publication est déjà partie : elle n'attend plus de validation.",
       );
     }
+    await exigerDroitDeRemettre(acteur, actuelle, tx);
     if (actuelle.validation === "APPROUVEE") {
       throw new ErreurMetier("Cette publication est déjà approuvée.");
     }
@@ -1705,7 +1709,8 @@ function auteurCommentaire(acteur: Acteur): {
  *
  * Un message du client ouvre un retour à traiter et prévient l'équipe ; une
  * réponse de l'équipe prévient les contacts du client qui ont écrit ici
- * (contrat, section 40).
+ * (contrat, section 40). Chez certains clients, il arrête aussi la publication
+ * jusqu'à la validation d'un administrateur (section 100).
  */
 export async function ajouterCommentaire(
   acteur: Acteur,
@@ -1724,9 +1729,7 @@ export async function ajouterCommentaire(
   const duClient = !estEquipe(acteur);
 
   const publication = await transaction(async (tx) => {
-    const publication = await tx.publication.findUnique({ where: { id } });
-    if (!publication)
-      throw new ErreurMetier("Cette publication n'existe plus.");
+    let publication = await verrouiller(tx, id);
     exigerToujoursVisible(acteur, publication);
     await tx.commentaire.create({
       data: {
@@ -1736,7 +1739,22 @@ export async function ajouterCommentaire(
         interne: interne === true,
       },
     });
-    if (duClient) await ouvrirRetour(tx, id, { auteurNom: acteur.nom, texte: commentaire });
+    if (duClient) {
+      await ouvrirRetour(tx, id, { auteurNom: acteur.nom, texte: commentaire });
+      const partante = publication.statut === "PROGRAMME" && (publication.validation === "NON_REQUISE" || publication.validation === "APPROUVEE");
+      if (
+        partante &&
+        (await retourSuspend(publication.marqueId, tx)) &&
+        !contenuVerrouille((await statutsDesCibles(tx, id)).map((statut) => ({ statut })))
+      ) {
+        const depuis = publication.validation;
+        publication = await tx.publication.update({
+          where: { id },
+          data: { validation: "MODIFS_DEMANDEES", valideeLe: null, valideeParNom: null },
+        });
+        await journaliser(tx, acteur, "validation.modifs_demandees", { publicationId: id, marqueId: publication.marqueId }, { depuis });
+      }
+    }
     await journaliser(
       tx,
       acteur,

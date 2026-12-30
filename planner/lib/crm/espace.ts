@@ -12,7 +12,7 @@
  */
 import { revalidatePath } from "next/cache";
 
-import { chargerEspace } from "@planner/components/validation/chargement";
+import { avecRetours, chargerEspace } from "@planner/components/validation/chargement";
 import { MESSAGE_COMMENTAIRE_VIDE, MESSAGE_MODIFICATION_VIDE } from "@planner/components/validation/gestes";
 import { chiffrer, genererJeton, hacherJeton } from "@planner/lib/chiffrement";
 import { prisma } from "@planner/lib/db";
@@ -23,6 +23,7 @@ import { listerPublications } from "@planner/lib/publications/requetes";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
 import type { CommentaireVue, PublicationVue } from "@planner/lib/publications/vues";
 import { ajouterCommentaire, approuver, demanderModifications } from "@planner/lib/publications/workflow";
+import { retourSuspend } from "@planner/lib/retours-client/suspension";
 
 export const LIBELLE_LIEN_CRM = "Espace client (CRM)";
 const NOM_PAR_DEFAUT = "Le client";
@@ -43,6 +44,8 @@ export interface PublicationEspaceCrm {
   accordAutoLe: string | null;
   /** null : rien demandé ; « en_cours » : une modification demandée est en cours ; « traite » : faite. */
   retour: "en_cours" | "traite" | null;
+  /** Un retour arrête la publication jusqu'à la validation de l'agence. */
+  retourSuspend: boolean;
   reseaux: {
     reseau: string;
     compte: string;
@@ -59,6 +62,8 @@ export interface MarqueEspaceCrm {
   nom: string;
   couleur: string;
   logoUrl: string | null;
+  /** Faux : le client regarde et fait des retours, ses publications partent à leur date. */
+  validationRequise: boolean;
   /** Le client a choisi l'accord automatique : N heures avant ; null = rien ne part sans son accord. */
   validationTaciteHeures: number | null;
   /** L'équipe a coupé l'accès de l'espace CRM pour cette marque. */
@@ -121,7 +126,7 @@ function accordAuto(p: PublicationVue, heures: number | null): string | null {
 function versCrm(
   p: PublicationVue,
   heures: number | null,
-  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null } = {},
+  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null; retourSuspend?: boolean } = {},
 ): PublicationEspaceCrm {
   return {
     id: p.id,
@@ -135,6 +140,7 @@ function versCrm(
     publieLe: p.publieLe,
     accordAutoLe: accordAuto(p, heures),
     retour: extra.retour ?? null,
+    retourSuspend: extra.retourSuspend ?? false,
     reseaux: p.cibles.map((c) => ({
       reseau: c.reseau,
       compte: c.canalLibelle,
@@ -160,7 +166,7 @@ async function marquesDuProspect(prospectId: string) {
   return prisma.marque.findMany({
     where: { crmProspectId: prospectId, archive: false },
     orderBy: { nom: "asc" },
-    select: { id: true, nom: true, couleur: true, logoUrl: true, validationTaciteHeures: true },
+    select: { id: true, nom: true, couleur: true, logoUrl: true, validationRequise: true, validationTaciteHeures: true },
   });
 }
 
@@ -178,6 +184,7 @@ export async function espaceCrm(
       nom: marque.nom,
       couleur: marque.couleur,
       logoUrl: marque.logoUrl,
+      validationRequise: marque.validationRequise,
       validationTaciteHeures: marque.validationTaciteHeures,
     };
     const lien = await lienDeLaMarque(marque.id);
@@ -207,12 +214,20 @@ export async function espaceCrm(
         maintenant,
       ),
     ]);
+    const [avenir, suspend] = await Promise.all([
+      avecRetours(acteur, programmees.publications, maintenant),
+      retourSuspend(marque.id),
+    ]);
     resultat.push({
       ...base,
       accesCoupe: false,
       aValider: (espace?.aValider ?? []).map((p) => versCrm(p, heures, { commentaires: p.commentaires })),
-      programmees: programmees.publications.map((p) =>
-        versCrm(p, heures, { retour: p.validation === "MODIFS_DEMANDEES" ? "en_cours" : null }),
+      programmees: avenir.map((p) =>
+        versCrm(p, heures, {
+          commentaires: p.commentaires,
+          retour: p.validation === "MODIFS_DEMANDEES" ? "en_cours" : p.retour,
+          retourSuspend: suspend,
+        }),
       ),
       publiees: publiees.publications.map((p) => versCrm(p, heures)),
     });

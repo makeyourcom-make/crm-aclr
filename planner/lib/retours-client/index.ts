@@ -35,6 +35,7 @@ import { COMMENTAIRE_MAX, messageDeValidation } from "@planner/lib/publications/
 import type { MediaVue, PublicationVue } from "@planner/lib/publications/vues";
 import { ajouterCommentaire, modifierPublication } from "@planner/lib/publications/workflow";
 import { changerRetour, lireRetours, type PropositionRangee } from "@planner/lib/retours-client/etat";
+import { estSuspendue, exigerDroitDeRemettre } from "@planner/lib/retours-client/suspension";
 
 const id = z.string().trim().min(1).max(80);
 
@@ -155,6 +156,8 @@ export interface RetourVue {
   texte: string;
   /** La publication se corrige-t-elle encore dans le Planner ? */
   modifiable: boolean;
+  /** Le retour a arrêté la publication : elle ne part pas sans la validation d'un administrateur. */
+  suspendue: boolean;
   proposition: PropositionVue | null;
 }
 
@@ -188,6 +191,7 @@ export async function retourDe(acteur: Acteur, publication: PublicationVue): Pro
     auteurNom: retour.dernier.auteurNom,
     texte: retour.dernier.texte,
     modifiable: modifiable(publication),
+    suspendue: await estSuspendue({ ...publication, marqueId: publication.marque.id }),
     proposition: valable && {
       id: valable.id,
       resume: valable.resume,
@@ -198,8 +202,26 @@ export async function retourDe(acteur: Acteur, publication: PublicationVue): Pro
   };
 }
 
+/** La publication est-elle arrêtée par un retour ? Si oui, vérifie que cette personne peut la remettre en route, à une heure à venir. */
+async function aRemettreEnRoute(acteur: Acteur, publicationId: string): Promise<boolean> {
+  const p = await prisma.publication.findUnique({
+    where: { id: publicationId },
+    select: { statut: true, validation: true, marqueId: true, dateProgrammee: true },
+  });
+  if (!p || !(await estSuspendue(p))) return false;
+  await exigerDroitDeRemettre(acteur, p);
+  if (!p.dateProgrammee || p.dateProgrammee <= new Date()) {
+    throw new ErreurMetier("L'heure prévue est passée pendant l'attente : choisis une nouvelle date, puis valide.");
+  }
+  return true;
+}
+
+/** Clôt le retour. Une publication arrêtée repart telle qu'elle est, à sa date. */
 export async function marquerTraite(acteur: Acteur, publicationId: string): Promise<void> {
   const membre = await exigerEquipeSur(acteur, publicationId);
+  if (await aRemettreEnRoute(acteur, publicationId)) {
+    await modifierPublication(acteur, publicationId, { validationRequise: false });
+  }
   await prisma.$transaction((tx) =>
     changerRetour(tx, publicationId, (retour) => retour && { ...retour, ouvert: false, traiteParNom: membre.nom }),
   );
@@ -293,6 +315,7 @@ async function decider(
 export async function accepterProposition(acteur: Acteur, saisie: unknown): Promise<{ aRenvoyer: boolean }> {
   const s = valider(SchemaAcceptation, saisie);
   const membre = await exigerEquipeSur(acteur, s.publicationId);
+  const suspendue = await aRemettreEnRoute(acteur, s.publicationId);
   const publication = await lirePublication(acteur, s.publicationId);
 
   // Réservée d'abord : deux clics ou deux personnes ne l'appliquent pas deux fois.
@@ -305,6 +328,7 @@ export async function accepterProposition(acteur: Acteur, saisie: unknown): Prom
     }
     const textes = new Map(p.textesParCompte.map((t) => [t.canalId, s.retouches[t.canalId] ?? t.texte]));
     ({ validation } = await modifierPublication(acteur, s.publicationId, {
+      ...(suspendue ? { validationRequise: false } : {}),
       ...(p.texte !== null ? { texte: s.retouches.texte ?? p.texte } : {}),
       ...(p.premierCommentaire !== null ? { premierCommentaire: s.retouches.premierCommentaire ?? p.premierCommentaire } : {}),
       ...(p.mediaIds ? { mediaIds: p.mediaIds } : {}),
@@ -333,6 +357,8 @@ export async function accepterProposition(acteur: Acteur, saisie: unknown): Prom
 export async function repondreEtTraiter(acteur: Acteur, saisie: unknown): Promise<void> {
   const s = valider(SchemaReponse, saisie);
   await exigerEquipeSur(acteur, s.publicationId);
+  // Avant d'écrire au client : une réponse ne part pas si la suite est refusée.
+  await aRemettreEnRoute(acteur, s.publicationId);
   await ajouterCommentaire(acteur, s.publicationId, s.texte, false);
   await marquerTraite(acteur, s.publicationId);
 }

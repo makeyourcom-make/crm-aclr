@@ -20,6 +20,8 @@ interface Commun {
   nom: string;
   marque: string;
   publication: PublicationPourEmail;
+  /** Le retour l'a arrêtée : elle ne part pas sans une validation. */
+  suspendue?: boolean;
   lien: string;
 }
 
@@ -41,7 +43,7 @@ export function emailRetourClient(d: DonneesRetourClient): Email {
         paragraphe(`${echapper(d.demandeur)} a fait un retour sur cette publication.`) +
         citation(d.message) +
         fichePublication(d.marque, d.publication) +
-        paragraphe(PHRASES[d.situation]),
+        paragraphe(d.suspendue ? "La publication est arrêtée : elle ne partira pas tant que tu ne l'as pas validée." : PHRASES[d.situation]),
       bouton: { libelle: "Voir le retour", url: d.lien },
     }),
   };
@@ -80,9 +82,10 @@ export function emailPropositionRetour(d: DonneesPropositionRetour): Email {
         changements +
         (d.nouveauxMedias ? paragraphe("Les visuels changent aussi : ils se voient dans le Planner.") : "") +
         fichePublication(d.marque, d.publication) +
+        (d.suspendue && !d.aLaMain ? paragraphe("La publication est arrêtée : sans ta validation, elle ne part pas.") : "") +
         paragraphe(
           d.aLaMain
-            ? "Rien n'a été modifié."
+            ? `Rien n'a été modifié.${d.suspendue ? " La publication est arrêtée : elle ne partira pas tant que tu ne l'as pas validée." : ""}`
             : "<strong>Est-ce que tu valides ?</strong> Si oui, le post est corrigé et part à l'heure prévue. Sinon, mets tes propres modifications : tu peux changer le texte avant de valider.",
         ),
       bouton: { libelle: d.aLaMain ? "Ouvrir la publication" : "Valider ou modifier", url: d.lien },

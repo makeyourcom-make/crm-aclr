@@ -1,6 +1,6 @@
 /**
  * Un seul e-mail par retour (contrat, section 40) : celui de la correction
- * préparée par Claude, qui passe chaque jour à 13 h. Si la publication sort avant,
+ * préparée par Claude, qui passe chaque heure de 8 h 15 à 21 h 15. Si la publication sort avant,
  * ou si la correction n'est pas venue, l'équipe reçoit le retour tel quel, pour
  * qu'un client ne reste jamais sans suite.
  *
@@ -14,7 +14,7 @@ import { changerRetour, lireRetours } from "@planner/lib/retours-client/etat";
 
 const HEURE = 60 * 60_000;
 /** Heures de passage de la tâche programmée qui prépare les corrections. Les changer ici ne change pas la tâche, et inversement. */
-const PASSAGES = ["13:00"];
+const PASSAGES = Array.from({ length: 14 }, (_, i) => `${String(8 + i).padStart(2, "0")}:15`);
 const FUSEAU_PASSAGES = "Europe/Zurich";
 
 /** Le moment où la correction devrait être prête : une heure après le premier passage qui suit le message. */
@@ -32,7 +32,7 @@ export async function prevenirRetours(publicationIds?: readonly string[], mainte
   if (enAttente.length === 0) return 0;
   const publications = await prisma.publication.findMany({
     where: { id: { in: enAttente.map(([id]) => id) } },
-    select: { id: true, statut: true, dateProgrammee: true, cibles: true },
+    select: { id: true, statut: true, validation: true, dateProgrammee: true, cibles: true },
   });
 
   let envoyes = 0;
@@ -42,7 +42,8 @@ export async function prevenirRetours(publicationIds?: readonly string[], mainte
     const corrigeable = (p.statut === "BROUILLON" || p.statut === "PROGRAMME") && !contenuVerrouille(p.cibles);
     const attendue = correctionAttendueLe(new Date(retour.dernier.le));
     // Il faut encore une heure à une personne pour valider avant la sortie.
-    const sortAvant = p.dateProgrammee !== null && p.dateProgrammee.getTime() < attendue.getTime() + HEURE;
+    // Arrêtée par le retour, elle ne sort pas : rien ne presse.
+    const sortAvant = p.validation !== "MODIFS_DEMANDEES" && p.dateProgrammee !== null && p.dateProgrammee.getTime() < attendue.getTime() + HEURE;
     if (corrigeable && !sortAvant && maintenant < attendue) continue;
 
     // Réservé d'abord : deux passages en même temps n'envoient pas deux e-mails.

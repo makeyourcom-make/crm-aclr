@@ -109,7 +109,7 @@ function valeurs(d: DonneesInvitation): Record<string, string> {
       "- Vos statistiques : vos résultats, mois par mois.",
       travail.length > 0 && `- Ce que nous faisons pour vous : les modifications et améliorations faites sur ${enListe(travail)}. Vous les retrouvez dans « Mes statistiques ».`,
       d.blog && `- Votre blog : le planning de vos futurs articles, à lire en avant-première${d.valide ? " et à valider avant leur mise en ligne" : ""}.`,
-      parutions.length > 0 && `- Vos futures publications : ce qui est prévu ${enListe(parutions)}${d.valide ? ", à voir et à valider" : ""}.`,
+      parutions.length > 0 && `- Vos futures publications : ce qui est prévu ${enListe(parutions)}${d.valide ? ", à voir et à valider" : ", à voir en avance. Vous pouvez nous faire un retour sur chacune ; sans retour de votre part, elle paraît à la date prévue"}.`,
       parutions.length > 0 && "- Vos avis et commentaires : ceux que nous relevons sur vos comptes.",
       "- Vos contrats et vos factures : à consulter et à télécharger.",
       "- Vos coordonnées : vous les modifiez vous-même, quand vous voulez.",

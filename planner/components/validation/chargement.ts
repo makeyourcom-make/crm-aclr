@@ -131,7 +131,7 @@ async function chargerCommentaires(
 }
 
 /** Ajoute les échanges et l'état du retour. Rien d'autre du traitement interne n'arrive au client. */
-async function avecRetours(
+export async function avecRetours(
   acteur: Acteur,
   publications: readonly PublicationVue[],
   maintenant: Date,

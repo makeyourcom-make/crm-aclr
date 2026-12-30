@@ -7,8 +7,8 @@ import { requirePortalClient } from "@/lib/portal-session";
 
 /**
  * Espace client - « Mes publications » : ce que l'équipe a préparé pour les
- * réseaux du client, lu dans le MYC Planner. Le client valide ou demande une
- * correction ; il voit aussi ce qui est programmé et ce qui est déjà paru.
+ * réseaux du client, lu dans le MYC Planner. Selon son réglage, le client valide
+ * avant la mise en ligne, ou fait seulement des retours ; il voit aussi ce qui est programmé et ce qui est déjà paru.
  * Plusieurs entités : tout le groupe, ou une seule.
  */
 const ONGLETS = [
@@ -49,8 +49,12 @@ export default async function PortalPublications({
   );
   const listes: Record<Onglet, typeof aValider> = { "a-valider": aValider, programmees, parues };
 
+  // Sans validation demandée, rien n'attend son accord : l'onglet n'aurait pas de sens.
+  const valide = aValider.length > 0 || marques.some((m) => m.validationRequise);
+  const onglets = ONGLETS.filter((o) => valide || o.cle !== "a-valider");
+
   const parDefaut: Onglet = aValider.length > 0 ? "a-valider" : "programmees";
-  const onglet: Onglet = demande ?? parDefaut;
+  const onglet: Onglet = onglets.find((o) => o.cle === demande)?.cle ?? parDefaut;
   const liste = listes[onglet];
   const tacite = marques.find((m) => m.validationTaciteHeures !== null)?.validationTaciteHeures ?? null;
   const adresse = (o: Onglet | null, marqueId: string | null) => {
@@ -66,8 +70,9 @@ export default async function PortalPublications({
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Mes publications</h1>
         <p className="text-sm text-muted-foreground">
-          Les publications préparées pour vos réseaux. Validez-les ou demandez une correction : les
-          modifications sont incluses dans votre abonnement.
+          {valide
+            ? "Les publications préparées pour vos réseaux. Validez-les ou demandez une correction : les modifications sont incluses dans votre abonnement."
+            : "Les publications préparées pour vos réseaux, à voir en avance. Une correction, une suggestion ? Faites un retour sous la publication. Sans retour de votre part, elle paraît à la date prévue."}
         </p>
       </div>
 
@@ -98,8 +103,8 @@ export default async function PortalPublications({
 
       {marques.length > 0 && (
         <>
-          <nav aria-label="Publications" className="grid grid-cols-3 gap-1 rounded-[12px] bg-muted p-1 text-sm">
-            {ONGLETS.map((o) => {
+          <nav aria-label="Publications" className={`grid gap-1 ${valide ? "grid-cols-3" : "grid-cols-2"} rounded-[12px] bg-muted p-1 text-sm`}>
+            {onglets.map((o) => {
               const n = listes[o.cle].length;
               const actif = o.cle === onglet;
               return (

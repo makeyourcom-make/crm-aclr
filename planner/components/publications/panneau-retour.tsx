@@ -83,6 +83,12 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
           </Encart>
         )}
 
+        {retour.suspendue && (
+          <Encart teinte="or" titre="Publication arrêtée">
+            Elle ne partira pas tant qu&apos;un administrateur ne l&apos;a pas validée ici. Elle garde sa date.
+          </Encart>
+        )}
+
         {p && (
           <section aria-label="Proposition de Claude" className="flex min-w-0 flex-col gap-3 rounded-[14px] bg-navy-50 p-3.5">
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-foreground">
@@ -141,6 +147,7 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
                   >
                     {enCours ? <Loader2 aria-hidden="true" className="animate-spin" /> : <Check aria-hidden="true" />}
                     {retouche ? "Valider avec mes modifications" : "Valider la correction"}
+                    {retour.suspendue && " et remettre en ligne"}
                   </Button>
                   <Button
                     type="button"
@@ -200,16 +207,16 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button type="submit" variant={p && !p.aLaMain ? "outline" : "default"} size="lg" disabled={enCours || reponse.trim() === ""}>
               <Send aria-hidden="true" />
-              Répondre et marquer traité
+              {retour.suspendue ? "Répondre et valider telle quelle" : "Répondre et marquer traité"}
             </Button>
             <Button
               type="button"
               variant="ghost"
               size="lg"
               disabled={enCours}
-              onClick={() => lancer(() => marquerRetourTraite({ publicationId }), () => "Retour traité.")}
+              onClick={() => lancer(() => marquerRetourTraite({ publicationId }), () => (retour.suspendue ? "Validée : elle partira à la date prévue." : "Retour traité."))}
             >
-              Marquer traité sans répondre
+              {retour.suspendue ? "Valider telle quelle, sans répondre" : "Marquer traité sans répondre"}
             </Button>
           </div>
         </form>

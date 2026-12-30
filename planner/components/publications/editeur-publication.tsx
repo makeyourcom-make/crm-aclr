@@ -896,8 +896,8 @@ function BandeauValidation({
     return (
       <Encart teinte="violet" icone={TriangleAlert} titre="Le client a demandé une modification">
         <p>
-          Sa demande est dans les commentaires, plus bas. Une fois la correction faite, renvoie la
-          publication en validation.
+          Sa demande est dans les commentaires, plus bas. Une fois la correction faite, valide-la dans
+          « Retour du client » si ce bloc le propose, sinon renvoie la publication en validation.
         </p>
       </Encart>
     );
