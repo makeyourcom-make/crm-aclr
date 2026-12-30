@@ -11,7 +11,7 @@ import { estPerimee, SchemaAgent } from "@planner/lib/agent/regles";
 import { utcVersLocal } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
 import { cleProfil } from "@planner/lib/fiches-google/profil";
-import { SchemaEtatFiche } from "@planner/lib/fiches-google/profil-regles";
+import { sansPerimees, SchemaEtatFiche } from "@planner/lib/fiches-google/profil-regles";
 import { pluriel } from "@planner/lib/format";
 import { whereMarques, type Acteur } from "@planner/lib/permissions";
 import { exigerMembreEquipe } from "@planner/lib/pilotage/acces";
@@ -96,7 +96,7 @@ export async function chargerAValider(acteur: Acteur, maintenant: Date = new Dat
     const parUnePersonne = main.filter((m) => m.statut === "a_valider" || m.statut === "validee").length;
     ajouter("site", parUnePersonne, `${pluriel(parUnePersonne, "point")} du site à faire par une personne`, lienSite);
 
-    const google = siens.filter((c) => c.reseau === "GBP").flatMap((c) => lire(SchemaEtatFiche, valeurs.get(cleProfil(c.id)))?.modifs ?? []);
+    const google = siens.filter((c) => c.reseau === "GBP").flatMap((c) => sansPerimees(lire(SchemaEtatFiche, valeurs.get(cleProfil(c.id)))?.modifs ?? [], maintenant));
     const lienFiche = `${fiche}?onglet=marque#fiche-google`;
     const ficheAValider = google.filter((m) => m.statut === "a_valider").length;
     ajouter("fiche", ficheAValider, `${pluriel(ficheAValider, "modification")} de la fiche Google`, lienFiche);

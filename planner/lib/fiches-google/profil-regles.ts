@@ -11,6 +11,8 @@
  */
 import { z } from "zod";
 
+import { utcVersLocal } from "@planner/lib/dates";
+
 export const DESCRIPTION_MAX = 750;
 export const SERVICE_MAX = 120;
 export const MODIFS_MAX = 120;
@@ -137,6 +139,16 @@ export const parExtension = (c: Changement) => c.type !== "a_la_main";
 
 /** Encore ouverte : ni faite, ni refusée. */
 export const enCours = (m: Modif) => ["a_valider", "validee", "a_verifier"].includes(m.statut);
+
+/**
+ * Une modification datée dont le jour est passé ne sert plus à rien : elle disparaît
+ * d'elle-même, validée ou non (demande d'Arthur, 30.12.2026). Le jour même, elle compte
+ * encore. Ce qui a été fait ou refusé reste dans l'historique.
+ */
+export function sansPerimees(modifs: readonly Modif[], maintenant: Date): Modif[] {
+  const aujourdhui = utcVersLocal(maintenant, "Europe/Zurich").slice(0, 10);
+  return modifs.filter((m) => m.changement.type !== "horaire_exceptionnel" || m.changement.jour >= aujourdhui || ["appliquee", "faite_main", "refusee"].includes(m.statut));
+}
 
 /** Deux changements qui disent la même chose. */
 export function memeChangement(a: Changement, b: Changement): boolean {

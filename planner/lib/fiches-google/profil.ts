@@ -33,6 +33,7 @@ import {
   resumeProfil,
   REVUE_JOURS,
   SchemaChangement,
+  sansPerimees,
   SchemaEtatFiche,
   SchemaProfilLu,
   type Changement,
@@ -82,7 +83,7 @@ function lireValeur(valeur: string | null | undefined): EtatFiche {
   if (!valeur) return structuredClone(ETAT_VIDE);
   try {
     const lu = SchemaEtatFiche.safeParse(JSON.parse(valeur));
-    return lu.success ? lu.data : structuredClone(ETAT_VIDE);
+    return lu.success ? { ...lu.data, modifs: sansPerimees(lu.data.modifs, new Date()) } : structuredClone(ETAT_VIDE);
   } catch {
     return structuredClone(ETAT_VIDE);
   }
