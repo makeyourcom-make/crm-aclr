@@ -22,7 +22,6 @@ import { Prisma, type Activite, type Canal, type Reseau } from "@myc/planner-pri
 import { z } from "zod";
 
 import {
-  abonnePerdu,
   AIME_RECOMMANDATION,
   aimeHorsFenetre,
   etoilesAvis,
@@ -528,8 +527,8 @@ export async function integrerPassage(travailId: string, maintenant: Date = new 
           incident,
         },
       });
-      // Le réseau ne montre plus cet abonné : plus rien à faire, la ligne quitte « À traiter ».
-      if (abonnePerdu(incident)) {
+      // Un abonnement en retour raté ne se rattrape pas : la ligne quitte « À traiter » (demandes d'Arthur, 22 et 30.12).
+      if (incident && incident !== ESSAI_A_BLANC) {
         await prisma.activite.updateMany({ where: { id: fait.id, canalId: canal.id, type: "ABONNE" }, data: { classeeLe: maintenant } });
       }
     }
@@ -629,9 +628,9 @@ export async function integrerPassage(travailId: string, maintenant: Date = new 
         // Fait à la main sur le réseau entre deux passages : le geste n'est plus à faire.
         ...(commentaire && vue.dejaFait && !connue.aimeLe ? { aimeLe: maintenant, aAimer: false } : {}),
         ...(!commentaire && vue.dejaFait && !connue.suiviLe ? { suiviLe: maintenant, aSuivre: false } : {}),
-        // Un geste du Planner que le réseau ne montre plus (ou n'a jamais gardé) : il est dit, et n'est pas refait tout seul.
+        // Un geste du Planner que le réseau ne montre plus (ou n'a jamais gardé) : il est dit, et n'est pas refait tout seul. L'abonnement est aussi rangé : TikTok le retire de lui-même, réessayer n'y change rien.
         ...(commentaire && vue.etatConnu && !vue.dejaFait && connue.aimeLe && connue.demandePar ? { aimeLe: null, incident: PLUS_AIME } : {}),
-        ...(!commentaire && vue.etatConnu && !vue.dejaFait && connue.suiviLe && connue.demandePar ? { suiviLe: null, incident: PLUS_SUIVI } : {}),
+        ...(!commentaire && vue.etatConnu && !vue.dejaFait && connue.suiviLe && connue.demandePar ? { suiviLe: null, incident: PLUS_SUIVI, classeeLe: maintenant } : {}),
       },
     });
   }
@@ -748,7 +747,10 @@ export async function demanderGeste(acteur: Acteur, activiteId: string, saisie: 
     data.demandePar = acteur.nom;
     data.incident = null;
   }
-  if (geste.reessayer) data.incident = null;
+  if (geste.reessayer) {
+    data.incident = null;
+    data.classeeLe = null;
+  }
 
   return vue(await prisma.activite.update({ where: { id: activite.id }, data }));
 }

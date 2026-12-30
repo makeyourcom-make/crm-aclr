@@ -6,7 +6,7 @@
  * est fait par le poste dans la minute, dans la fenêtre du compte.
  */
 import type { Reseau } from "@myc/planner-prisma";
-import { Check, Clock, Heart, RotateCcw, Send, TriangleAlert } from "lucide-react";
+import { Check, Clock, Heart, RotateCcw, Send, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -157,10 +157,24 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
         </p>
       )}
       {a.incident && (
-        <p role="status" className="flex items-start gap-2 rounded-[10px] bg-alert-50 px-3 py-2 text-xs leading-relaxed text-alert-700">
+        <div className="flex items-start gap-2 rounded-[10px] bg-alert-50 py-2 pl-3 pr-2 text-xs leading-relaxed text-alert-700">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span>{a.incident} Le geste n&apos;est pas refait tout seul.</span>
-        </p>
+          <p role="status" className="min-w-0 flex-1">
+            {a.incident} Le geste n&apos;est pas refait tout seul.
+          </p>
+          {!a.classeeLe && (
+            <button
+              type="button"
+              aria-label={`Retirer ce message, ${a.auteur}`}
+              title="Retirer de la liste"
+              disabled={enCours}
+              onClick={() => geste({ classer: true }, "Retiré de la liste.")}
+              className="-my-1 inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-alert-700/10 focus-visible:outline-2 focus-visible:outline-alert-700 disabled:opacity-50"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
 
       {aValider && (
