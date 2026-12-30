@@ -57,6 +57,7 @@ function addMonthsUTC(d: Date, n: number): Date {
 function cleanServiceName(nom: string): string {
   return nom
     .replace(/^Refacturation\s+(de\s+(la\s+|l')?)?/i, "")
+    .replace(/^CMO\s+-\s+/i, "")
     .replace(/^\p{Ll}/u, (c) => c.toUpperCase())
     .trim();
 }
@@ -81,7 +82,8 @@ export function servicesOf(c: Pick<PortalContractInput, "lignesMeta" | "products
     if (s && !out.includes(s)) out.push(s);
   };
   if (metas.length > 0) {
-    for (const m of metas) {
+    // Le premier service sert de titre au contrat : ce qui est payé passe avant ce qui est offert.
+    for (const m of [...metas.filter((x) => !x.offert), ...metas.filter((x) => x.offert)]) {
       if (m.quantite === 0) continue;
       const p = c.products.find((x) => x.id === m.productId);
       const nom = m.libelle?.trim() || p?.nom;

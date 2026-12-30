@@ -54,7 +54,7 @@ function ChoixDesComptes({
 }) {
   return (
     <fieldset className="flex flex-wrap gap-x-4 gap-y-1.5">
-      <legend className="mb-1 text-xs font-semibold text-muted-foreground">Comptes que cette personne verra</legend>
+      <legend className="mb-1 text-xs font-semibold text-muted-foreground">Publications et activité que cette personne verra</legend>
       {marques.map((m) => (
         <label key={m.id} className="flex items-center gap-1.5 text-sm">
           <input
@@ -110,7 +110,7 @@ export function PersonnesEspaceClient({
         {premiere
           ? "Personne n'a encore accès. Ajouter une personne n'envoie aucun mail."
           : plusieurs
-            ? "Chacune voit ses comptes. Contrat, factures, coordonnées et demandes sont communs à toutes."
+            ? "Publications et activité : à choisir par personne. Statistiques, contrat, factures, coordonnées et demandes sont communs."
             : "Toutes ouvrent le même espace, contrat et factures compris."}
       </p>
 
@@ -130,7 +130,7 @@ export function PersonnesEspaceClient({
           )}
           {plusieurs && reglage?.id !== p.id && (
             <p className="text-xs">
-              <span className="font-semibold">Voit : </span>
+              <span className="font-semibold">Publications et activité : </span>
               {p.marqueIds.length === 0
                 ? "tous les comptes"
                 : marques.filter((m) => p.marqueIds.includes(m.id)).map((m) => m.nom).join(", ") || "aucun compte actif"}
@@ -158,7 +158,7 @@ export function PersonnesEspaceClient({
           )}
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <button type="button" disabled={enCours} className={lienDiscret} onClick={() => demarrer(() => previewClientPortal(prospectId, p.id))}>
-              Voir ce qu&apos;elle voit
+              Aperçu de sa vue
             </button>
             {plusieurs && reglage?.id !== p.id && (
               <button

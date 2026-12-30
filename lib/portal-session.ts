@@ -23,7 +23,8 @@
  * PLUSIEURS PERSONNES : chacune a son compte (adresse, mot de passe) sur la même
  * fiche. `nom` signe ce qu'elle valide, demande ou répond. L'administrateur peut
  * la limiter à certains comptes (`marqueIds`) : la limite voyage dans
- * `entreprises`, donc dans toutes les lectures. L'aperçu admin peut viser une
+ * `entreprises`, donc dans toutes les lectures (publications, blog, activité).
+ * Seules les statistiques sont ouvertes à tous, par `pourStatistiques`. L'aperçu admin peut viser une
  * personne précise, pour voir exactement ce qu'elle verra.
  */
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -90,6 +91,8 @@ export interface PortalClient {
   entreprises: EntrepriseClient[];
   /** Celles à afficher : la société choisie dans le menu, sinon toutes. */
   regardees: EntrepriseClient[];
+  /** Comme `regardees`, avec TOUS les comptes : les chiffres du groupe sont communs. Réservé aux statistiques. */
+  pourStatistiques: EntrepriseClient[];
   /** true = aperçu admin (lecture seule). */
   preview: boolean;
   /** Aperçu d'une personne précise : son nom. */
@@ -166,10 +169,11 @@ function nomDuContact(p: { contactPrenom: string | null; contactNom: string | nu
 
 // ── Résolution ─────────────────────────────────────────────────────────────
 
-async function societes(prospectId: string, marqueIds: string[]): Promise<Pick<PortalClient, "entreprises" | "regardees">> {
+async function societes(prospectId: string, marqueIds: string[]): Promise<Pick<PortalClient, "entreprises" | "regardees" | "pourStatistiques">> {
   const [groupe, store] = await Promise.all([entreprisesDuGroupe(prospectId), cookies()]);
   const entreprises = limiterAuxMarques(groupe, marqueIds);
-  return { entreprises, regardees: entreprisesRegardees(entreprises, store.get(CHOIX_COOKIE)?.value) };
+  const choix = store.get(CHOIX_COOKIE)?.value;
+  return { entreprises, regardees: entreprisesRegardees(entreprises, choix), pourStatistiques: entreprisesRegardees(groupe, choix) };
 }
 
 async function loadClient(id: string): Promise<PortalClient | null> {

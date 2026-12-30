@@ -22,6 +22,25 @@ const base: PortalContractInput = {
 };
 
 describe("presentContract", () => {
+  it("nomme le contrat d'après le service payé, jamais d'après un service offert", () => {
+    const v = presentContract(
+      {
+        ...base,
+        montantMensuel: 1290,
+        products: [
+          { id: "rs", nom: "Licence Réseaux Sociaux", type: "ONE_SHOT" },
+          { id: "cmo", nom: "CMO - Direction Marketing", type: "RECURRENT_MENSUEL" },
+        ],
+        lignesMeta: [
+          { productId: "rs", quantite: 1, offert: true },
+          { productId: "cmo", quantite: 1, offert: false },
+        ],
+      },
+      NOW,
+    );
+    expect(v.services).toEqual(["Direction Marketing", "Licence Réseaux Sociaux (offert)"]);
+  });
+
   it("mensuel avec engagement en cours", () => {
     const v = presentContract(
       { ...base, montantMensuel: 149, dureeMois: 36, dateDebut: new Date("2026-08-20T00:00:00Z") },

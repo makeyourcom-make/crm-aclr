@@ -45,7 +45,7 @@ export default async function PortalAccueil() {
         <Publications espace={espace} plannings={plannings} />
       </Suspense>
       <Suspense fallback={<BlocEnLecture>Lecture de vos chiffres…</BlocEnLecture>}>
-        <Mois entreprises={client.regardees} />
+        <Mois entreprises={client.pourStatistiques} />
       </Suspense>
     </div>
   );
