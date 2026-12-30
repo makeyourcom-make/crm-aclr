@@ -10,6 +10,7 @@
 import "server-only";
 
 import { comptesSuivis, demanderGeste, listerActivitesParColonne, type Geste } from "@planner/lib/activites";
+import { avecReponsesProposees } from "@planner/lib/activites/reponses-avis";
 import {
   etoilesAvis,
   familleActivite,
@@ -48,6 +49,8 @@ export interface ActiviteClient {
   repondu: boolean;
   suivi: boolean;
   reponse: string | null;
+  /** Avis Google : le texte préparé par l'agence, que le client valide ou modifie. */
+  reponseProposee: string | null;
   incident: { texte: string; reessayer: boolean } | null;
   aimable: boolean;
   /** Le compte peut envoyer des gestes en ce moment. */
@@ -105,6 +108,7 @@ function versClient(a: ActiviteVue, compte: CompteSuivi): ActiviteClient {
     repondu: a.reponduLe !== null,
     suivi: a.suiviLe !== null,
     reponse: a.reponse,
+    reponseProposee: etat === "question" ? (a.reponseProposee ?? null) : null,
     incident: etat === "incident" && a.incident ? incidentPourClient(a.incident) : null,
     aimable: commentaire && !avis && compte.sansAime === null,
     actif: peutAgir(compte),
@@ -126,7 +130,7 @@ export async function chargerActivitesClient(
     choisies.map(async (m) => {
       const [comptes, activites] = await Promise.all([
         comptesSuivis(acteur, m.id),
-        listerActivitesParColonne(acteur, { marqueId: m.id, vue: filtres.vue }),
+        listerActivitesParColonne(acteur, { marqueId: m.id, vue: filtres.vue }).then(avecReponsesProposees),
       ]);
       return { comptes, activites };
     }),
@@ -139,7 +143,8 @@ export async function chargerActivitesClient(
       return compte ? [versClient(a, compte)] : [];
     })
     .filter((a) => filtres.vue === "tout" || a.etat !== "info")
-    .sort((a, b) => b.vueLe.localeCompare(a.vueLe));
+    // Ce qui n'attend plus que son accord passe devant.
+    .sort((a, b) => Number(b.reponseProposee !== null) - Number(a.reponseProposee !== null) || b.vueLe.localeCompare(a.vueLe));
   const enPause = [...comptes.values()]
     .filter((c) => !peutAgir(c))
     .map((c) => `${c.reseau === "GBP" ? "Google" : RESEAUX[c.reseau].libelle}${marques.length > 1 ? ` (${c.marque})` : ""}`);
@@ -197,7 +202,7 @@ export async function gesteActiviteClient(entreprises: PerimetreClient[], nom: s
       if (!texte) return refus("Écrivez votre réponse.");
       const maximum = reponseMax(ligne.canal.reseau);
       if (texte.length > maximum) return refus(`Votre réponse est trop longue : ${maximum} caractères au plus.`);
-      demande = { reponse: texte, classer: false, ...(aimable && !ligne.aimeLe ? { aimer: true } : {}) };
+      demande = { reponse: texte, premiere: true, classer: false, ...(aimable && !ligne.aimeLe ? { aimer: true } : {}) };
       break;
     }
     case "aimer":

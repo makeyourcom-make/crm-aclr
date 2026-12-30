@@ -30,7 +30,7 @@ interface CompteCourt {
   sansAime?: string | null;
 }
 
-type Geste = { aimer?: boolean; reponse?: string | null; suivre?: boolean; classer?: boolean; reessayer?: boolean };
+type Geste = { aimer?: boolean; reponse?: string | null; premiere?: boolean; suivre?: boolean; classer?: boolean; reessayer?: boolean };
 
 function Etat({ fait, attente, texte }: { fait: boolean; attente: boolean; texte: [string, string] }) {
   if (!fait && !attente) return null;
@@ -192,7 +192,7 @@ function LigneActivite({ activite, compte }: { activite: ActiviteVue; compte: Co
               type="button"
               size="sm"
               disabled={enCours || !texte.trim()}
-              onClick={() => geste({ reponse: texte.trim() }, etoiles !== null ? "Validée : la réponse part sur la fiche Google dans les minutes qui viennent, Chrome ouvert." : "Validée : la réponse part au prochain passage du robot.")}
+              onClick={() => geste({ reponse: texte.trim(), premiere: true }, etoiles !== null ? "Validée : la réponse part sur la fiche Google dans les minutes qui viennent, Chrome ouvert." : "Validée : la réponse part au prochain passage du robot.")}
             >
               <Check aria-hidden="true" />
               Valider et publier

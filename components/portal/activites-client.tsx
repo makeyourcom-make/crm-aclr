@@ -2,7 +2,8 @@
 
 /**
  * Listes de « Mon activité » (espace client) : avis, commentaires, nouveaux
- * abonnés. Une question par ligne, à laquelle le client répond oui ou non.
+ * abonnés. Un avis montre la réponse préparée, à valider ou à modifier ; le
+ * reste pose une question, à laquelle le client répond oui ou non.
  */
 import { Check, Clock, Heart, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -102,11 +103,14 @@ function Liste({
 function Ligne({ a, plusieurs, lectureSeule }: { a: ActiviteClient; plusieurs: boolean; lectureSeule: boolean }) {
   const routeur = useRouter();
   const [ouvert, setOuvert] = useState(false);
-  const [texte, setTexte] = useState(a.reponse ?? "");
+  // Tant que le client n'a rien tapé, le champ suit la réponse préparée.
+  const [tape, setTexte] = useState<string | null>(null);
+  const texte = tape ?? a.reponse ?? a.reponseProposee ?? "";
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, demarrer] = useTransition();
   const abonne = a.famille === "abonnes";
   const avis = a.famille === "avis";
+  const avisAValider = avis && a.etat === "question" && a.actif;
 
   const agir = (geste: GesteClient) =>
     demarrer(async () => {
@@ -199,17 +203,18 @@ function Ligne({ a, plusieurs, lectureSeule }: { a: ActiviteClient; plusieurs: b
         </p>
       )}
 
-      {ouvert ? (
-        <div className="flex flex-col gap-2">
+      {ouvert || avisAValider ? (
+        <div className={cn("flex flex-col gap-2", a.reponseProposee && "rounded-[10px] bg-gold-50 p-3")}>
           <label htmlFor={`rep-${a.id}`} className="text-sm font-semibold">
-            Votre réponse à {a.auteur}
+            {a.reponseProposee ? "Réponse proposée, à valider ou à modifier" : `Votre réponse à ${a.auteur}`}
           </label>
           <textarea
             id={`rep-${a.id}`}
             value={texte}
             rows={avis ? 4 : 2}
             maxLength={a.reponseMax}
-            autoFocus
+            autoFocus={ouvert}
+            placeholder={avisAValider && a.reseau === "GBP" ? "Nous préparons une réponse pour vous. Vous pouvez aussi l'écrire vous-même." : undefined}
             onChange={(e) => setTexte(e.target.value)}
             className="w-full rounded-[10px] border border-border bg-background px-3 py-2 text-base outline-none focus:border-foreground/40 md:text-sm"
           />
@@ -221,13 +226,19 @@ function Ligne({ a, plusieurs, lectureSeule }: { a: ActiviteClient; plusieurs: b
               type="button"
               disabled={enCours || lectureSeule || !texte.trim()}
               onClick={() => agir({ type: "repondre", texte })}
-              className={cn(BOUTON, PLEIN)}
+              className={cn(BOUTON, PLEIN, "min-h-11")}
             >
-              {enCours ? "Envoi…" : "Envoyer"}
+              {enCours ? "Envoi…" : avis ? "Valider et publier" : "Envoyer"}
             </button>
-            <button type="button" disabled={enCours} onClick={() => setOuvert(false)} className={cn(BOUTON, CONTOUR)}>
-              Annuler
-            </button>
+            {avisAValider ? (
+              <button type="button" disabled={enCours || lectureSeule} onClick={() => agir({ type: "ignorer" })} className={cn(BOUTON, CONTOUR, "min-h-11")}>
+                Ne pas répondre
+              </button>
+            ) : (
+              <button type="button" disabled={enCours} onClick={() => setOuvert(false)} className={cn(BOUTON, CONTOUR, "min-h-11")}>
+                Annuler
+              </button>
+            )}
           </div>
           {lectureSeule && <p className="text-xs text-muted-foreground">Aperçu admin : l&apos;envoi est désactivé.</p>}
         </div>

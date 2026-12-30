@@ -709,6 +709,8 @@ export const SchemaGeste = z.object({
   aimer: z.boolean().optional(),
   /** Texte de la réponse ; `null` retire une réponse pas encore partie. */
   reponse: z.string().trim().max(2_000).nullable().optional(),
+  /** L'équipe et le client valident la même proposition : refuser si l'autre l'a déjà fait. */
+  premiere: z.boolean().optional(),
   suivre: z.boolean().optional(),
   /** Ranger l'activité (elle quitte « À traiter »), ou la ressortir. */
   classer: z.boolean().optional(),
@@ -738,6 +740,7 @@ export async function demanderGeste(acteur: Acteur, activiteId: string, saisie: 
   if (geste.reponse !== undefined) {
     if (!commentaire) throw new ErreurMetier("On ne répond qu'à un commentaire.");
     if (activite.reponduLe) throw new ErreurMetier("Une réponse est déjà partie pour ce commentaire.");
+    if (geste.premiere && activite.reponse) throw new ErreurMetier("Une réponse est déjà validée ici. Actualise la page pour la voir.");
     const maximum = reponseMax(activite.canal.reseau);
     if (geste.reponse && geste.reponse.length > maximum) {
       throw new ErreurMetier(`La réponse est trop longue : ${maximum} caractères au plus sur ce réseau.`);

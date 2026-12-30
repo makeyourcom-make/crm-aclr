@@ -39,8 +39,8 @@ export default async function PortalActivite({
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-bold">Mon activité</h1>
           <p className="text-sm text-muted-foreground">
-            Vos avis, vos commentaires et vos nouveaux abonnés. Répondez ou ignorez : nous envoyons vos réponses sur
-            chaque réseau.
+            Vos avis, vos commentaires et vos nouveaux abonnés. Pour vos avis Google, nous préparons une réponse :
+            validez-la ou modifiez-la, et nous la publions.
           </p>
         </div>
         {lu && lu.marques.length > 1 && (

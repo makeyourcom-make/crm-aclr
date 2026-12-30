@@ -44,7 +44,7 @@ export async function reponsesProposees(ids: readonly string[]): Promise<Map<str
   return new Map(lignes.map((l) => [l.cle.slice(PREFIXE.length), l.valeur]));
 }
 
-/** Pour les écrans de l'équipe seulement : l'espace client ne montre jamais une proposition. Ce qui attend une validation vient en tête. */
+/** Pour l'équipe et pour l'espace client : le premier qui valide envoie. Ce qui attend une validation vient en tête. */
 export async function avecReponsesProposees(activites: ActiviteVue[]): Promise<ActiviteVue[]> {
   const textes = await reponsesProposees(activites.filter((a) => a.type === "COMMENTAIRE" && !a.reponse && !a.reponduLe && !a.classeeLe).map((a) => a.id));
   const vues = activites.map((a) => (textes.has(a.id) ? { ...a, reponseProposee: textes.get(a.id) } : a));
