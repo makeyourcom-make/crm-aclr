@@ -160,9 +160,7 @@ export function PublicationCard({
       ))}
       {geste === "commenter" && (
         <p className="text-xs text-muted-foreground">
-          {p.retourSuspend
-            ? "Dès votre envoi, la publication est mise en attente. Elle paraît une fois votre retour traité par notre équipe."
-            : "Nous recevons votre retour aussitôt. La publication garde sa date."}
+          Dès votre envoi, la publication est mise en attente. Elle paraît une fois votre retour traité par notre équipe.
         </p>
       )}
       <ChampExemples
@@ -223,7 +221,7 @@ export function PublicationCard({
       )}
       {mode === "programmee" && p.retour === "en_cours" && (
         <p className="rounded-[10px] bg-[#fff4dc] px-3 py-2 text-xs font-medium text-[#8a5300]">
-          Votre retour est en cours de traitement.{p.retourSuspend && " La publication est en attente jusque-là."}
+          Votre retour est en cours de traitement. La publication est en attente jusque-là.
         </p>
       )}
       {mode === "programmee" && p.retour === "traite" && (
@@ -263,7 +261,7 @@ export function PublicationCard({
           <>
             {fait === "retour" && (
               <p role="status" className="rounded-[10px] bg-[#e8eeff] px-3 py-2.5 text-sm font-medium text-[#2350c9]">
-                Bien reçu, merci. Nous nous en occupons{p.retourSuspend ? ", et la publication attend notre correction" : ""}.
+                Bien reçu, merci. Nous nous en occupons, et la publication attend notre correction.
               </p>
             )}
             <button

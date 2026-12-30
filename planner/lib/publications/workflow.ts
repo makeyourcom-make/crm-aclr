@@ -64,7 +64,7 @@ import { nomPublication } from "@planner/lib/publications/nom";
 import { choisirFenetreDeRelais } from "@planner/lib/poste/relais";
 import { effacerRetour, ouvrirRetour } from "@planner/lib/retours-client/etat";
 import { prevenirRetours } from "@planner/lib/retours-client/prevenir";
-import { exigerDroitDeRemettre, retourSuspend } from "@planner/lib/retours-client/suspension";
+import { exigerDroitDeRemettre } from "@planner/lib/retours-client/suspension";
 import {
   messageDeValidation,
   SchemaCreationPublication,
@@ -1709,8 +1709,8 @@ function auteurCommentaire(acteur: Acteur): {
  *
  * Un message du client ouvre un retour à traiter et prévient l'équipe ; une
  * réponse de l'équipe prévient les contacts du client qui ont écrit ici
- * (contrat, section 40). Chez certains clients, il arrête aussi la publication
- * jusqu'à la validation d'un administrateur (section 100).
+ * (contrat, section 40). Un retour du client arrête aussi la publication
+ * jusqu'à la validation de l'agence (section 100).
  */
 export async function ajouterCommentaire(
   acteur: Acteur,
@@ -1741,10 +1741,10 @@ export async function ajouterCommentaire(
     });
     if (duClient) {
       await ouvrirRetour(tx, id, { auteurNom: acteur.nom, texte: commentaire });
-      const partante = publication.statut === "PROGRAMME" && (publication.validation === "NON_REQUISE" || publication.validation === "APPROUVEE");
+      // EN_ATTENTE compris : sans cela, l'accord d'office la ferait partir malgré le retour.
+      const partante = publication.statut === "PROGRAMME" && ["NON_REQUISE", "APPROUVEE", "EN_ATTENTE"].includes(publication.validation);
       if (
         partante &&
-        (await retourSuspend(publication.marqueId, tx)) &&
         !contenuVerrouille((await statutsDesCibles(tx, id)).map((statut) => ({ statut })))
       ) {
         const depuis = publication.validation;

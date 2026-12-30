@@ -5,6 +5,7 @@
  * Côté serveur uniquement. Seuls les clients visibles par l'acteur sont lus.
  */
 import { resteATraiter, type ActiviteVue } from "@planner/lib/activites/regles";
+import { reponsesProposees } from "@planner/lib/activites/reponses-avis";
 import { cleAgent } from "@planner/lib/agent";
 import { estPerimee, SchemaAgent } from "@planner/lib/agent/regles";
 import { utcVersLocal } from "@planner/lib/dates";
@@ -19,7 +20,7 @@ import type { MarqueLigne } from "@planner/lib/pilotage/types";
 import { cleReferencement } from "@planner/lib/referencement";
 import { SchemaEtatReferencement } from "@planner/lib/referencement/regles";
 
-export type GenreAValider = "site" | "fiche" | "agent" | "article";
+export type GenreAValider = "site" | "fiche" | "agent" | "article" | "avis";
 
 export interface PuceAValider {
   genre: GenreAValider;
@@ -66,13 +67,14 @@ export async function chargerAValider(acteur: Acteur, maintenant: Date = new Dat
     prisma.reglage.findMany({ where: { cle: { in: cles } }, select: { cle: true, valeur: true } }),
     prisma.activite.findMany({
       where: { type: "COMMENTAIRE", classeeLe: null, reponduLe: null, canalId: { in: canaux.filter((c) => c.reseau === "GBP").map((c) => c.id) } },
-      select: { canalId: true, type: true, classeeLe: true, suiviLe: true, reponduLe: true, aimeLe: true, reponse: true, incident: true },
+      select: { id: true, canalId: true, type: true, classeeLe: true, suiviLe: true, reponduLe: true, aimeLe: true, reponse: true, incident: true },
     }),
     prisma.publication.findMany({
       where: { marqueId: { in: marques.map((m) => m.id) }, statut: "BROUILLON", cibles: { some: { statut: { not: "ANNULE" }, canal: { reseau: "SITE_WEB" } } } },
       select: { id: true, marqueId: true },
     }),
   ]);
+  const proposees = await reponsesProposees(avis.filter((a) => !a.reponse).map((a) => a.id));
   const valeurs = new Map(reglages.map((r) => [r.cle, r.valeur]));
 
   const sansReponse: AValider["avis"] = [];
@@ -106,6 +108,9 @@ export async function chargerAValider(acteur: Acteur, maintenant: Date = new Dat
     // « Publier tout seul » : seules les propositions que l'agent a laissées à l'équipe attendent quelqu'un.
     const propositions = (agent?.propositions ?? []).filter((p) => p.statut === "a_decider" && !estPerimee(p, local) && (!agent?.autonome?.actif || p.seul !== null)).length;
     ajouter("agent", propositions, `${pluriel(propositions, "proposition")} de l'agent`, `${fiche}?onglet=propositions`);
+
+    const reponses = avis.filter((a) => siens.some((c) => c.id === a.canalId) && proposees.has(a.id)).length;
+    ajouter("avis", reponses, `${pluriel(reponses, "réponse")} à un avis Google`, `${fiche}?onglet=engagement`);
 
     // Une réponse déjà validée part au prochain passage : elle n'attend plus personne, sauf si l'envoi a échoué.
     const nombre = avis.filter((a) => siens.some((c) => c.id === a.canalId) && resteATraiter(a as unknown as ActiviteVue) && (!a.reponse || a.incident)).length;

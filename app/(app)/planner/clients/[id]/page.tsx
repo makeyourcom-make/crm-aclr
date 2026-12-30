@@ -40,6 +40,7 @@ import { LienRetour } from "@planner/components/commun/lien-retour";
 import { PageShell } from "@planner/components/commun/page-shell";
 import { buttonVariants } from "@planner/components/ui/button";
 import { comptesSuivis, listerActivitesParColonne } from "@planner/lib/activites";
+import { avecReponsesProposees } from "@planner/lib/activites/reponses-avis";
 import { etatAgent, type EtatAgent } from "@planner/lib/agent";
 import { estPerimee } from "@planner/lib/agent/regles";
 import { clientsRattachables, matiereAvecUsage, type MatiereVue } from "@planner/lib/matiere";
@@ -174,7 +175,7 @@ export default async function PageFicheClient({
         marqueId: marque.id,
         vue: "tout",
         limite: 300,
-      }),
+      }).then(avecReponsesProposees),
     ),
     lireSansBloquer<CompteSuivi>("suivi des activités", () => comptesSuivis(acteur, marque.id)),
     lireSansBloquer<PublicationVue>("calendrier", async () =>

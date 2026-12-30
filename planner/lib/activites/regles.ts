@@ -120,6 +120,8 @@ export interface ActiviteVue {
   demandePar: string | null;
   incident: string | null;
   classeeLe: string | null;
+  /** Texte préparé par un agent, à valider (écrans de l'équipe seulement, section 101). */
+  reponseProposee?: string;
 }
 
 /** Réseaux sociaux montrés dans l'espace « Engagement » d'un client (ni Google Business, ni le site web). */

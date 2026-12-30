@@ -10,6 +10,7 @@ import { EntetePage } from "@planner/components/commun/entete-page";
 import { EtatVide } from "@planner/components/commun/etat-vide";
 import { PageShell } from "@planner/components/commun/page-shell";
 import { comptesSuivis, listerActivitesParColonne } from "@planner/lib/activites";
+import { avecReponsesProposees } from "@planner/lib/activites/reponses-avis";
 import { pluriel } from "@planner/lib/format";
 import { exigerEquipe } from "@planner/lib/session";
 import { cn } from "@planner/lib/utils";
@@ -33,7 +34,7 @@ export default async function PageActivites({ searchParams }: { searchParams: Pa
   const tout = un(parametres.vue) === "tout";
   const [comptes, activites] = await Promise.all([
     comptesSuivis(acteur),
-    listerActivitesParColonne(acteur, { canalId, vue: tout ? "tout" : "a_traiter" }),
+    listerActivitesParColonne(acteur, { canalId, vue: tout ? "tout" : "a_traiter" }).then(avecReponsesProposees),
   ]);
   // Tout compte prêt est suivi d'office : seuls ceux qui ne peuvent pas être lus sont signalés.
   const aRelier = comptes.filter((c) => !c.pret);

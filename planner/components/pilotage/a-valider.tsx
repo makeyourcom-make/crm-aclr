@@ -13,7 +13,7 @@ import type { AValider, GenreAValider } from "@planner/lib/pilotage/a-valider";
 import { lienClient } from "@planner/lib/pilotage/liens";
 import { cn } from "@planner/lib/utils";
 
-const ICONES: Record<GenreAValider, LucideIcon> = { site: Globe, fiche: MapPin, agent: Bot, article: FileText };
+const ICONES: Record<GenreAValider, LucideIcon> = { site: Globe, fiche: MapPin, agent: Bot, article: FileText, avis: Star };
 const PASTILLE = "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold outline-none hover:underline focus-visible:ring-4 focus-visible:ring-navy-100";
 
 export function BlocAValider({ aValider: { clients, avis } }: { aValider: AValider }) {

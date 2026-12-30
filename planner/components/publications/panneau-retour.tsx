@@ -85,7 +85,7 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
 
         {retour.suspendue && (
           <Encart teinte="or" titre="Publication arrêtée">
-            Elle ne partira pas tant qu&apos;un administrateur ne l&apos;a pas validée ici. Elle garde sa date.
+            Le retour du client l&apos;a arrêtée : elle ne partira pas tant qu&apos;elle n&apos;est pas validée ici. Elle garde sa date.
           </Encart>
         )}
 

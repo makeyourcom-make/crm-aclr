@@ -206,7 +206,7 @@ export async function retourDe(acteur: Acteur, publication: PublicationVue): Pro
 async function aRemettreEnRoute(acteur: Acteur, publicationId: string): Promise<boolean> {
   const p = await prisma.publication.findUnique({
     where: { id: publicationId },
-    select: { statut: true, validation: true, marqueId: true, dateProgrammee: true },
+    select: { id: true, statut: true, validation: true, marqueId: true, dateProgrammee: true },
   });
   if (!p || !(await estSuspendue(p))) return false;
   await exigerDroitDeRemettre(acteur, p);

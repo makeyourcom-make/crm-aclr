@@ -31,7 +31,6 @@ import {
 import { LIBELLES_RESEAU } from "@planner/lib/labels";
 import { envoyerEmail } from "@planner/lib/mailer";
 import { contenuVerrouille } from "@planner/lib/publications/etat";
-import { retourSuspend } from "@planner/lib/retours-client/suspension";
 import { nomPublication } from "@planner/lib/publications/nom";
 
 /** Lien vers une publication dans l'interface de l'équipe. */
@@ -228,13 +227,12 @@ export async function notifierApprouvee(
   }
 }
 
-/** Qui suit ce client : ses community managers (collaborateurs rattachés à lui), sinon les administrateurs ; les deux quand un retour attend la décision de l'administrateur. */
+/** Qui traite les retours de ce client : ses community managers (collaborateurs rattachés à lui) et les administrateurs, qui valident (section 100). */
 async function responsablesDuClient(marqueId: string): Promise<{ nom: string; email: string }[]> {
   const rattaches = await prisma.user.findMany({
     where: { role: "COLLABORATEUR", actif: true, appartenances: { some: { marqueId } } },
     select: { nom: true, email: true },
   });
-  if (rattaches.length > 0 && !(await retourSuspend(marqueId))) return rattaches;
   const admins = await prisma.user.findMany({ where: { role: "ADMIN", actif: true }, select: { nom: true, email: true } });
   return [...rattaches, ...admins];
 }

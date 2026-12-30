@@ -6,7 +6,7 @@ import type { PlanningBlog } from "../portal-blog";
 
 const pub = (id: string, date: string | null, plus: Partial<PublicationEspace> = {}): PublicationEspace => ({
   id, marqueId: "m", texte: `Texte ${id}\nsuite`, dateProgrammee: date, fuseau: "Europe/Zurich", statut: "PROGRAMME", validation: "APPROUVEE",
-  valideeParNom: null, publieLe: null, accordAutoLe: null, retour: null, retourSuspend: false, medias: [], commentaires: [],
+  valideeParNom: null, publieLe: null, accordAutoLe: null, retour: null, medias: [], commentaires: [],
   reseaux: [{ reseau: "INSTAGRAM", compte: "a", format: "POST", texte: null, urlPublique: null }], ...plus,
 });
 const marque = (id: string, plus: Partial<MarqueEspace>): MarqueEspace => ({

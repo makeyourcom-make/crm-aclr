@@ -23,7 +23,6 @@ import { listerPublications } from "@planner/lib/publications/requetes";
 import { COMMENTAIRE_MAX } from "@planner/lib/publications/schemas";
 import type { CommentaireVue, PublicationVue } from "@planner/lib/publications/vues";
 import { ajouterCommentaire, approuver, demanderModifications } from "@planner/lib/publications/workflow";
-import { retourSuspend } from "@planner/lib/retours-client/suspension";
 
 export const LIBELLE_LIEN_CRM = "Espace client (CRM)";
 const NOM_PAR_DEFAUT = "Le client";
@@ -44,8 +43,6 @@ export interface PublicationEspaceCrm {
   accordAutoLe: string | null;
   /** null : rien demandé ; « en_cours » : une modification demandée est en cours ; « traite » : faite. */
   retour: "en_cours" | "traite" | null;
-  /** Un retour arrête la publication jusqu'à la validation de l'agence. */
-  retourSuspend: boolean;
   reseaux: {
     reseau: string;
     compte: string;
@@ -126,7 +123,7 @@ function accordAuto(p: PublicationVue, heures: number | null): string | null {
 function versCrm(
   p: PublicationVue,
   heures: number | null,
-  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null; retourSuspend?: boolean } = {},
+  extra: { commentaires?: CommentaireVue[]; retour?: "en_cours" | "traite" | null } = {},
 ): PublicationEspaceCrm {
   return {
     id: p.id,
@@ -140,7 +137,6 @@ function versCrm(
     publieLe: p.publieLe,
     accordAutoLe: accordAuto(p, heures),
     retour: extra.retour ?? null,
-    retourSuspend: extra.retourSuspend ?? false,
     reseaux: p.cibles.map((c) => ({
       reseau: c.reseau,
       compte: c.canalLibelle,
@@ -214,10 +210,7 @@ export async function espaceCrm(
         maintenant,
       ),
     ]);
-    const [avenir, suspend] = await Promise.all([
-      avecRetours(acteur, programmees.publications, maintenant),
-      retourSuspend(marque.id),
-    ]);
+    const avenir = await avecRetours(acteur, programmees.publications, maintenant);
     resultat.push({
       ...base,
       accesCoupe: false,
@@ -226,7 +219,6 @@ export async function espaceCrm(
         versCrm(p, heures, {
           commentaires: p.commentaires,
           retour: p.validation === "MODIFS_DEMANDEES" ? "en_cours" : p.retour,
-          retourSuspend: suspend,
         }),
       ),
       publiees: publiees.publications.map((p) => versCrm(p, heures)),

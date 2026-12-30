@@ -123,7 +123,7 @@ export function RetourClient({ publication, commenter, preparerExemple, partie }
               <p id={`${id}-aide`} className={CLASSE_AIDE}>
                 {partie
                   ? "L'agence reçoit votre message et vous répond ici."
-                  : "L'agence reçoit votre message et vous répond ici. La publication garde sa date en attendant."}
+                  : "L'agence reçoit votre message et vous répond ici. La publication est mise en attente jusque-là."}
               </p>
             )}
           </div>
