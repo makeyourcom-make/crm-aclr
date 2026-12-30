@@ -101,6 +101,7 @@ export function PublicationCard({
   const [exemples, setExemples] = useState(SANS_EXEMPLE);
   const [erreur, setErreur] = useState<string | null>(null);
   const [fait, setFait] = useState<null | "approuve" | "modifie" | "retour">(null);
+  const [apercu, setApercu] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const reseaux = Array.from(new Set(p.reseaux.map((r) => RESEAU[r.reseau] ?? r.reseau)));
@@ -110,11 +111,18 @@ export function PublicationCard({
 
   const contexte: ContexteRetour = { compte, quand: date, reseaux, forme: formeDuVisuel(p.medias), nbMedias: p.medias.length };
 
+  // En aperçu, l'administrateur essaie tout le formulaire ; il ne peut ni joindre ni envoyer.
+  const avecFichiers = exemples.fichiers.length > 0 || (readOnly && saisie.source === "joint");
+
   const agir = (geste: "approuver" | "modifier" | "commenter") => {
-    const retour = geste === "approuver" ? { texte: "" } : p.attendReponse ? composerReponse(saisie, exemples.fichiers.length > 0) : composerRetour(contexte, saisie, exemples.fichiers.length > 0);
+    const retour = geste === "approuver" ? { texte: "" } : p.attendReponse ? composerReponse(saisie, avecFichiers) : composerRetour(contexte, saisie, avecFichiers);
     if ("erreur" in retour) return setErreur(retour.erreur);
     const message = geste === "approuver" ? retour : messageComplet(retour.texte, exemples, true);
     if ("erreur" in message) return setErreur(message.erreur);
+    if (readOnly) {
+      setErreur(null);
+      return setApercu(message.texte);
+    }
     start(async () => {
       setErreur(null);
       const r = await gestePublicationAction(geste, p.id, message.texte);
@@ -145,7 +153,7 @@ export function PublicationCard({
         valeur={exemples}
         changer={setExemples}
         preparer={(f) => preparerExempleAction(p.id, f.type, f.taille)}
-        disabled={pending}
+        disabled={pending || readOnly}
       />
       {exemples.fichiers.length > 0 && !(demandeUnFichier(contexte, saisie) && saisie.points.includes("visuel") && saisie.source === "joint") && (
         <ChoixUsage saisie={saisie} changer={setSaisie} />
@@ -162,6 +170,12 @@ export function PublicationCard({
           {erreur}
         </p>
       )}
+      {apercu && (
+        <div role="status" className="rounded-[10px] bg-[#e8eeff] px-3 py-2.5 text-sm text-[#2350c9]">
+          <p className="font-semibold">Aperçu : rien n&apos;est envoyé. Voici le message que tu recevrais :</p>
+          <p className="mt-1.5 break-words whitespace-pre-line text-foreground">{apercu}</p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -169,7 +183,7 @@ export function PublicationCard({
           onClick={() => agir(geste)}
           className="min-h-11 rounded-[10px] bg-foreground px-4 py-2.5 text-sm font-semibold text-background disabled:opacity-60"
         >
-          {pending ? "Envoi…" : p.attendReponse ? "Envoyer ma réponse" : geste === "modifier" ? "Envoyer la correction" : "Envoyer le retour"}
+          {pending ? "Envoi…" : readOnly ? "Voir le message (aperçu)" : p.attendReponse ? "Envoyer ma réponse" : geste === "modifier" ? "Envoyer la correction" : "Envoyer le retour"}
         </button>
         <button
           type="button"
@@ -247,9 +261,7 @@ export function PublicationCard({
       )}
 
       {mode === "programmee" &&
-        (readOnly ? (
-          <p className="text-xs text-muted-foreground">Aperçu admin : le bouton « Faire un retour » est désactivé.</p>
-        ) : ouvert ? (
+        (ouvert ? (
           formulaire("commenter")
         ) : (
           <>
@@ -290,15 +302,13 @@ export function PublicationCard({
               Sans réponse de votre part, elle sera validée automatiquement le {quand(p.accordAutoLe, p.fuseau).toLowerCase()}.
             </p>
           )}
-          {readOnly ? (
-            <p className="text-xs text-muted-foreground">Aperçu admin : les boutons sont désactivés.</p>
-          ) : ouvert ? (
+          {ouvert ? (
             formulaire("modifier")
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                disabled={pending}
+                disabled={pending || readOnly}
                 onClick={() => agir("approuver")}
                 className="rounded-[10px] bg-[#12a150] px-4 py-3 text-sm font-semibold text-white hover:bg-[#0b7a3b] disabled:opacity-60"
               >
