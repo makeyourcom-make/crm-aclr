@@ -163,6 +163,8 @@ export interface PropositionVue {
   changements: Changement[];
   /** Nouveaux médias, dans l'ordre ; null : inchangés. */
   medias: MediaVue[] | null;
+  /** Une image créée par IA arrive : son étiquette se pose à la validation. */
+  imageCreee: boolean;
   /** Il manque une précision : la question à envoyer au client. */
   question: string | null;
 }
@@ -177,6 +179,16 @@ export interface RetourVue {
   /** La question est partie : on attend la réponse du client. */
   attendClient: boolean;
   proposition: PropositionVue | null;
+}
+
+/** L'agent range toute image créée ou retouchée sous un nom qui porte « (image créée) ». */
+const imageCreee = (m: { nom: string }) => m.nom.normalize("NFC").toLowerCase().includes("(image créée)");
+
+/** Les réglages d'un compte, avec l'étiquette « contenu créé par IA » du réseau. */
+function avecEtiquetteIa(reseau: string, options: PublicationVue["cibles"][number]["options"]) {
+  if (reseau === "INSTAGRAM") return { ...options, instagram: { ...options?.instagram, contenuGenereParIa: true } };
+  if (reseau === "TIKTOK") return { ...options, tiktok: { ...options?.tiktok, contenuGenereParIa: true } };
+  return options;
 }
 
 function changementsDe(p: PublicationVue, proposition: PropositionRangee): Changement[] {
@@ -231,6 +243,7 @@ export async function retourDe(acteur: Acteur, publication: PublicationVue): Pro
       aLaMain: valable.aLaMain,
       changements: changementsDe(publication, valable),
       medias,
+      imageCreee: medias?.some((m) => imageCreee(m) && !publication.medias.some((a) => a.id === m.id)) ?? false,
       question: valable.question,
     },
   };
@@ -361,6 +374,11 @@ export async function accepterProposition(acteur: Acteur, saisie: unknown): Prom
   const suspendue = await aRemettreEnRoute(acteur, s.publicationId, attendue?.id === s.propositionId && attendue.heureLocale !== null);
   const publication = await lirePublication(acteur, s.publicationId);
 
+  const nouveaux = (attendue?.mediaIds ?? []).filter((m) => !publication.medias.some((a) => a.id === m));
+  const parIa =
+    nouveaux.length > 0 &&
+    (await prisma.media.findMany({ where: { id: { in: nouveaux }, marqueId: publication.marque.id }, select: { nom: true } })).some(imageCreee);
+
   // Réservée d'abord : deux clics ou deux personnes ne l'appliquent pas deux fois.
   const p = await decider(s.publicationId, s.propositionId, membre.nom, "acceptee");
   let validation;
@@ -377,14 +395,14 @@ export async function accepterProposition(acteur: Acteur, saisie: unknown): Prom
       ...(p.premierCommentaire !== null ? { premierCommentaire: s.retouches.premierCommentaire ?? p.premierCommentaire } : {}),
       ...(p.mediaIds ? { mediaIds: p.mediaIds } : {}),
       ...(p.heureLocale !== null ? { heureLocale: p.heureLocale } : {}),
-      ...(textes.size > 0 || titres.size > 0
+      ...(textes.size > 0 || titres.size > 0 || parIa
         ? {
             cibles: publication.cibles.map((c) => ({
               canalId: c.canalId,
               format: c.format,
               texte: textes.get(c.canalId) ?? c.texte,
               titre: titres.get(c.canalId) ?? c.titre,
-              options: c.options,
+              options: parIa ? avecEtiquetteIa(c.reseau, c.options) : c.options,
             })),
           }
         : {}),

@@ -211,7 +211,10 @@ export function PanneauRetour({ publicationId, retour, medias }: PanneauRetourPr
                     Refuser, je corrige moi-même
                   </Button>
                 </div>
-                <p className={CLASSE_AIDE}>Si tu valides, le client voit sa publication à jour et son retour traité. Il ne voit pas cette proposition.</p>
+                <p className={CLASSE_AIDE}>
+                  Si tu valides, le client voit sa publication à jour et son retour traité. Il ne voit pas cette proposition.
+                  {p.imageCreee && " L'étiquette « contenu créé par IA » se pose toute seule sur Instagram et TikTok."}
+                </p>
               </>
             )}
           </section>
