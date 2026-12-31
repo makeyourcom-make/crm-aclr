@@ -75,7 +75,7 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
       cibles: {
         where: { statut: { not: "ANNULE" } },
         orderBy: { canal: { ordre: "asc" } },
-        select: { statut: true, canal: { select: { reseau: true } } },
+        select: { statut: true, format: true, canal: { select: { reseau: true } } },
       },
     },
   });
@@ -101,6 +101,7 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
         quand: p.dateProgrammee ? formatLongDansFuseau(p.dateProgrammee, p.fuseau) : null,
         reseaux: reseaux.join(", "),
         texte: p.texte,
+        article: p.cibles.some((c) => c.format === "ARTICLE"),
       },
       /** Un retour l'a arrêtée : elle attend une validation. */
       suspendue: p.statut === "PROGRAMME" && p.validation === "MODIFS_DEMANDEES",

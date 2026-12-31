@@ -2,6 +2,7 @@
  * Publications envoyées en validation : e-mail au contact du client
  * (vouvoiement).
  */
+import { JOURS_SANS_VALIDATION } from "@planner/lib/blog/delai";
 import { NOM_AGENCE } from "@planner/lib/constants";
 import { lignePublication, salutation, type PublicationPourEmail } from "@planner/lib/emails/commun";
 import { echapper, gabaritEmail, liste, paragraphe, type Email } from "@planner/lib/emails/gabarit";
@@ -20,10 +21,12 @@ export interface DonneesPublicationsAValider {
 export function emailPublicationsAValider(d: DonneesPublicationsAValider): Email {
   const nb = d.publications.length;
   const une = nb <= 1;
-  const promesse = d.accordAutomatique
+  const articles = d.publications.filter((p) => p.article).length;
+  const partSeule = Boolean(d.accordAutomatique) || articles > 0;
+  const promesse = partSeule
     ? "Vous pouvez la relire avant sa mise en ligne."
     : "Elle ne sera mise en ligne qu'avec votre accord.";
-  const promesses = d.accordAutomatique
+  const promesses = partSeule
     ? "Vous pouvez les relire avant leur mise en ligne."
     : "Elles ne seront mises en ligne qu'avec votre accord.";
   return {
@@ -54,7 +57,9 @@ export function emailPublicationsAValider(d: DonneesPublicationsAValider): Email
       },
       note: d.accordAutomatique
         ? `Sans réponse de votre part ${d.accordAutomatique} heures avant la date prévue, la publication est considérée comme validée et part à la date prévue.`
-        : "Sans réponse de votre part à l'heure prévue, la publication reste en attente : rien n'est mis en ligne sans votre accord.",
+        : articles > 0
+          ? `Sans réponse de votre part, un article de blog est mis en ligne ${JOURS_SANS_VALIDATION} jours après la date prévue.${articles < nb ? " Les autres publications restent en attente de votre accord." : ""}`
+          : "Sans réponse de votre part à l'heure prévue, la publication reste en attente : rien n'est mis en ligne sans votre accord.",
     }),
   };
 }

@@ -42,6 +42,7 @@ import type {
   ModeValidation,
   PublicationAValider,
 } from "@planner/components/validation/types";
+import { JOURS_SANS_VALIDATION } from "@planner/lib/blog/delai";
 import { formatDansFuseau } from "@planner/lib/dates";
 import { envoiEnCours, messageComplet, SANS_EXEMPLE } from "@planner/lib/exemples/regles";
 import { LIBELLES_FORMAT } from "@planner/lib/labels";
@@ -222,6 +223,8 @@ export function CarteValidation({
         {enRetard && (
           <Encart teinte="or" icone={CircleAlert}>
             {etatPourClient("validation_en_retard").detail}
+            {publication.cibles.some((c) => c.format === "ARTICLE") &&
+              ` Sans réponse de votre part, l'article est mis en ligne ${JOURS_SANS_VALIDATION} jours après la date prévue.`}
           </Encart>
         )}
 

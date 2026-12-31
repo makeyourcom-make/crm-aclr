@@ -73,6 +73,8 @@ import { MenuActions } from "@planner/components/publications/menu-actions";
 import { ReglagesCanal } from "@planner/components/publications/reglages-canal";
 import { actionsEditeur, type GesteEditeur } from "@planner/components/publications/textes";
 import { Button } from "@planner/components/ui/button";
+import { departSansValidation } from "@planner/lib/blog/delai";
+import { formatLongDansFuseau } from "@planner/lib/dates";
 import { formatNombre } from "@planner/lib/format";
 import {
   PREMIER_COMMENTAIRE_MAX,
@@ -889,6 +891,13 @@ function BandeauValidation({
           autrement, approuve en interne (dans « Autres actions ») : la publication partira au
           prochain passage. Sinon, choisis une nouvelle date.
         </p>
+        {publication.dateProgrammee && publication.cibles.some((c) => c.format === "ARTICLE") && (
+          <p>
+            Sans validation, cet article sera mis en ligne tout seul le{" "}
+            {formatLongDansFuseau(departSansValidation(publication.dateProgrammee), publication.fuseau)}. Pour
+            l&apos;empêcher, annule-le ou remets-le en brouillon.
+          </p>
+        )}
       </Encart>
     );
   }

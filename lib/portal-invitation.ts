@@ -10,6 +10,8 @@
  * vide sépare deux paragraphes, « --- » termine une partie. Une partie (d'un
  * titre au suivant) dont le mot entre accolades n'a rien à dire disparaît en entier.
  */
+import { JOURS_SANS_VALIDATION } from "../planner/lib/blog/delai";
+
 export const MODELE_ID = "invitation-espace-client";
 export const VARIABLES_INVITATION = ["{{societes}}", "{{bouton}}", "{{services}}", "{{sujets}}", "{{validation}}", "{{options}}"];
 
@@ -117,7 +119,9 @@ function valeurs(d: DonneesInvitation): Record<string, string> {
     sujets: presents([d.site && "site internet", d.site && "référencement", d.blog && "blog", d.ficheGoogle && "fiche Google", d.reseaux && "réseaux sociaux", d.publicite && "publicité"]).join(", ") || "vos services",
     validation: d.valide
       ? `Vous recevez un e-mail dès qu'un contenu est prêt. Vous pouvez l'approuver ou demander une modification. ${
-          d.accordAutomatique ? `Sans réponse de votre part ${d.accordAutomatique} heures avant la date prévue, il est considéré comme validé et part à la date prévue.` : "Rien n'est mis en ligne sans votre accord."
+          d.accordAutomatique ? `Sans réponse de votre part ${d.accordAutomatique} heures avant la date prévue, il est considéré comme validé et part à la date prévue.` : d.blog
+              ? `Rien n'est mis en ligne sans votre accord, sauf un article de blog resté sans réponse : il paraît ${JOURS_SANS_VALIDATION} jours après la date prévue.`
+              : "Rien n'est mis en ligne sans votre accord."
         }`
       : "",
     options: presents([

@@ -40,6 +40,7 @@ import {
 } from "@myc/planner-prisma";
 import type { z } from "zod";
 
+import { limiteSansValidation, SANS_VALIDATION } from "@planner/lib/blog/delai";
 import { localVersUtc, utcVersLocal } from "@planner/lib/dates";
 import { prisma } from "@planner/lib/db";
 import { ErreurAcces, ErreurMetier } from "@planner/lib/erreurs";
@@ -1600,6 +1601,84 @@ export async function approuverSansReponse(maintenant: Date = new Date()): Promi
     }
   }
   return approuvees;
+}
+
+/** Articles traités par passage. */
+const LIMITE_ARTICLES = 20;
+
+/**
+ * Un article de blog que personne n'a validé part tout seul dix jours après sa
+ * date prévue, chez tous les clients (contrat, section 106). Appelé à chaque
+ * passage du moteur, avant les envois. Deux cas :
+ * - programmé, sans accord (à envoyer, ou en attente du client) ;
+ * - brouillon d'une ligne du plan du blog, que l'équipe n'a pas relu.
+ * Restent où ils sont : l'article pour lequel une modification est demandée
+ * (section 100), celui qu'une personne a remis en brouillon ou annulé, et celui
+ * qui a encore un point bloquant (« À valider » continue de le montrer).
+ * Rend le nombre d'articles mis en route.
+ */
+export async function publierArticlesSansValidation(maintenant: Date = new Date(), marqueIds?: readonly string[]): Promise<number> {
+  const candidates = await prisma.publication.findMany({
+    where: {
+      statut: { in: ["PROGRAMME", "BROUILLON"] },
+      validation: { not: "MODIFS_DEMANDEES" },
+      NOT: { statut: "PROGRAMME", validation: { in: ["NON_REQUISE", "APPROUVEE"] } },
+      dateProgrammee: { not: null, lte: limiteSansValidation(maintenant) },
+      marque: { archive: false },
+      ...(marqueIds ? { marqueId: { in: [...marqueIds] } } : {}),
+      cibles: { some: { format: "ARTICLE", statut: "EN_ATTENTE" }, every: { OR: [{ format: "ARTICLE" }, { statut: "ANNULE" }] } },
+    },
+    orderBy: { dateProgrammee: "asc" },
+    select: { id: true, marqueId: true, statut: true },
+    take: 200,
+  });
+  if (candidates.length === 0) return 0;
+
+  const brouillons = candidates.filter((p) => p.statut === "BROUILLON");
+  const [plans, retires] = await Promise.all([
+    prisma.reglage.findMany({ where: { cle: { in: [...new Set(brouillons.map((p) => `plan-site:${p.marqueId}`))] } }, select: { valeur: true } }),
+    prisma.evenement.findMany({ where: { publicationId: { in: brouillons.map((p) => p.id) }, action: "publication.remise_en_brouillon" }, select: { publicationId: true } }),
+  ]);
+  const mainsMises = new Set(retires.map((e) => e.publicationId));
+  const dues = candidates.filter((p) => p.statut === "PROGRAMME" || (!mainsMises.has(p.id) && plans.some((r) => r.valeur.includes(`"${p.id}"`))));
+
+  let parties = 0;
+  for (const { id, statut } of dues) {
+    if (parties >= LIMITE_ARTICLES) break;
+    try {
+      const fait = await transaction(async (tx) => {
+        const actuelle = await verrouiller(tx, id);
+        // Revérifié sous verrou : l'équipe ou le client a pu agir entre-temps.
+        if (actuelle.statut !== statut || actuelle.validation === "MODIFS_DEMANDEES") return false;
+        if (statut === "PROGRAMME" && (actuelle.validation === "NON_REQUISE" || actuelle.validation === "APPROUVEE")) return false;
+        if (!actuelle.dateProgrammee || actuelle.dateProgrammee > limiteSansValidation(maintenant)) return false;
+        if ((await controlesEnBase(tx, id)).bloquants.length > 0) return false;
+        // Les contrôles laissent passer un article sans corps s'il a un résumé : ici, il doit être écrit.
+        const articles = await tx.cible.findMany({ where: { publicationId: id, statut: "EN_ATTENTE" }, select: { titre: true, options: true } });
+        if (articles.some((c) => !c.titre?.trim() || !lireOptions(c.options)?.siteWeb?.corps?.trim())) return false;
+        await reinitialiserCiblesEnAttente(tx, id);
+        await tx.publication.update({
+          where: { id },
+          data: {
+            statut: "PROGRAMME",
+            validation: "APPROUVEE",
+            valideeLe: maintenant,
+            valideeParNom: SANS_VALIDATION,
+            // Le calendrier montre le jour où il sort vraiment.
+            dateProgrammee: maintenant,
+            heureLocale: utcVersLocal(maintenant, actuelle.fuseau),
+            alerteErreurEnvoyeeLe: null,
+          },
+        });
+        await journaliser(tx, null, "validation.article_sans_reponse", { publicationId: id, marqueId: actuelle.marqueId }, { prevueLe: actuelle.dateProgrammee.toISOString() });
+        return true;
+      });
+      if (fait) parties += 1;
+    } catch (erreur) {
+      console.error("[articles.sans_validation]", id, erreur);
+    }
+  }
+  return parties;
 }
 
 /**

@@ -7,6 +7,7 @@ import { PublicationCard } from "@/components/portal/publication-card";
 import { chargerEspaces } from "@/lib/planner-espace";
 import { articleDuClient } from "@/lib/portal-blog";
 import { requirePortalClient } from "@/lib/portal-session";
+import { departSansValidation } from "@planner/lib/blog/delai";
 import { formatDansFuseau } from "@planner/lib/dates";
 
 /** Espace client - un article du blog, lu en entier avant (ou après) sa mise en ligne. */
@@ -20,8 +21,8 @@ export default async function PortalArticle({ params }: { params: Promise<{ id: 
 
   // L'accord et la demande de correction suivent les mêmes règles que « Mes publications ».
   const espace = etat === "a_valider" ? await chargerEspaces(client.entreprises, null) : null;
-  const aValider =
-    espace?.etat === "ok" ? espace.marques.flatMap((m) => m.aValider).find((p) => p.id === id) : undefined;
+  const marque = espace?.etat === "ok" ? espace.marques.find((m) => m.aValider.some((p) => p.id === id)) : undefined;
+  const aValider = marque?.aValider.find((p) => p.id === id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,7 +63,15 @@ export default async function PortalArticle({ params }: { params: Promise<{ id: 
 
       {etat === "a_valider" &&
         (aValider ? (
-          <PublicationCard p={aValider} mode="a-valider" readOnly={client.preview} decisionSeule />
+          <>
+            {marque?.validationTaciteHeures === null && (
+              <Note>
+                Sans réponse de votre part, l&apos;article sera mis en ligne le{" "}
+                {formatDansFuseau(departSansValidation(article.date), article.fuseau, "d MMMM yyyy")}.
+              </Note>
+            )}
+            <PublicationCard p={aValider} mode="a-valider" readOnly={client.preview} decisionSeule />
+          </>
         ) : (
           <Note>La validation est momentanément indisponible. Réessayez dans quelques minutes.</Note>
         ))}

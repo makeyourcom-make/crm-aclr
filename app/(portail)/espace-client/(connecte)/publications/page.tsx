@@ -6,6 +6,7 @@ import { chargerEspaces, type MarqueEspace, type PublicationEspace } from "@/lib
 import { compteDeLaPersonne } from "@/lib/portal-comptes";
 import { requirePortalClient } from "@/lib/portal-session";
 import { cn } from "@/lib/utils";
+import { JOURS_SANS_VALIDATION } from "@planner/lib/blog/delai";
 
 /**
  * Espace client - « Mes publications » : ce que l'équipe a préparé pour les
@@ -166,7 +167,9 @@ export default async function PortalPublications({
             <p className="text-xs text-muted-foreground">
               {tacite
                 ? `Sans réponse de votre part, une publication est validée automatiquement ${tacite} h avant sa date.`
-                : "Rien n'est publié sans votre accord."}
+                : aValider.some(({ p }) => p.reseaux.some((r) => r.format === "ARTICLE"))
+                  ? `Rien n'est publié sans votre accord, sauf un article de blog : sans réponse de votre part, il paraît ${JOURS_SANS_VALIDATION} jours après la date prévue.`
+                  : "Rien n'est publié sans votre accord."}
             </p>
           )}
 

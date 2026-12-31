@@ -1310,7 +1310,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     {
       title: "Articles de blog à préparer",
       description:
-        "Les lignes des plans de blog dont la date tombe dans les prochains jours, chez tous les clients accessibles, sans article encore écrit. Pour chacune : lis le plan (lire_plan_site) et la fiche de marque, écris l'article avec creer_publication (canal du site, format ARTICLE, titre, résumé, corps, titre et description Google, couverture), programme-le à la date de la ligne à 8h, relie-le avec relier_article_au_plan. Une ligne sans sujet (sansSujet) se remplit d'abord avec completer_plan_blog.",
+        "Les lignes des plans de blog dont la date tombe dans les prochains jours, chez tous les clients accessibles, sans article encore écrit. Pour chacune : lis le plan (lire_plan_site) et la fiche de marque, écris l'article avec creer_publication (canal du site, format ARTICLE, titre, résumé, corps, titre et description Google, couverture), programme-le à la date de la ligne à 8h, relie-le avec relier_article_au_plan. Une ligne sans sujet (sansSujet) se remplit d'abord avec completer_plan_blog. Un article non validé est mis en ligne tout seul dix jours après sa date, même en brouillon : il doit être complet dès sa création, et un passage douteux se retire au lieu de rester dans le brouillon.",
       inputSchema: z.object({ jours: z.number().int().min(1).max(31).optional().describe("Horizon en jours ; 10 par défaut.") }),
       annotations: LECTURE,
     },

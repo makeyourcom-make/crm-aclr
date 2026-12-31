@@ -13,6 +13,8 @@ export interface PublicationPourEmail {
   reseaux: string;
   /** Texte de la publication. */
   texte: string;
+  /** Un article de blog : sans validation, il part tout seul dix jours après sa date (section 106). */
+  article?: boolean;
 }
 
 /** « Bonjour Camille, » (ou « Bonjour, » sans nom). */

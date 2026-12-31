@@ -3,6 +3,7 @@
  * La publication n'est pas partie, et elle n'est pas abandonnée non plus.
  */
 import { fichePublication, salutation, type PublicationPourEmail } from "@planner/lib/emails/commun";
+import { JOURS_SANS_VALIDATION } from "@planner/lib/blog/delai";
 import { gabaritEmail, paragraphe, type Email } from "@planner/lib/emails/gabarit";
 
 export interface DonneesValidationEnRetard {
@@ -26,7 +27,9 @@ export function emailValidationEnRetard(d: DonneesValidationEnRetard): Email {
         ) +
         fichePublication(d.marque, d.publication) +
         paragraphe(
-          "Trois possibilités : relancer le client, enregistrer son accord s'il te l'a donné de vive voix, ou choisir une nouvelle date.",
+          d.publication.article
+            ? `Sans validation, cet article sera mis en ligne tout seul ${JOURS_SANS_VALIDATION} jours après sa date prévue. Pour l'empêcher, annule-le ou remets-le en brouillon.`
+            : "Trois possibilités : relancer le client, enregistrer son accord s'il te l'a donné de vive voix, ou choisir une nouvelle date.",
         ),
       bouton: { libelle: "Ouvrir la publication", url: d.lien },
     }),

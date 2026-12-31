@@ -12,7 +12,7 @@ import { planifierSuivis } from "@planner/lib/activites";
 import { moteurIci } from "@/lib/production/moteur";
 import { secretCronValide } from "@planner/lib/cron";
 import { executerPassage } from "@planner/lib/moteur";
-import { approuverSansReponse } from "@planner/lib/publications/workflow";
+import { approuverSansReponse, publierArticlesSansValidation } from "@planner/lib/publications/workflow";
 import { reprendreValidees } from "@planner/lib/referencement/agent";
 import { prevenirRetours } from "@planner/lib/retours-client/prevenir";
 
@@ -30,6 +30,8 @@ export async function GET(requete: Request) {
   try {
     // Accords d'office des clients qui l'ont choisi, avant les envois de ce passage.
     await approuverSansReponse().catch((erreur) => console.error("[cron/tick] validation sans réponse", erreur));
+    // Articles de blog restés dix jours sans validation (contrat, section 106).
+    await publierArticlesSansValidation().catch((erreur) => console.error("[cron/tick] articles sans validation", erreur));
     const resume = await executerPassage({ source: "cron" });
     // Suivi des activités (contrat, section 25) : lectures dues et gestes en attente, mis dans la file du poste.
     await planifierSuivis().catch((erreur) => console.error("[cron/tick] suivi des activités", erreur));

@@ -144,6 +144,7 @@ export const LIBELLES_EVENEMENT = {
   "validation.approuvee": "Approuvée par le client",
   "validation.approuvee_interne": "Approuvée en interne (accord du client reçu)",
   "validation.approuvee_tacite": "Approuvée automatiquement, sans réponse du client",
+  "validation.article_sans_reponse": "Article mis en ligne automatiquement, 10 jours après la date prévue sans validation",
   "validation.modifs_demandees": "Modification demandée",
   "validation.remise_a_zero": "Validation à refaire après modification du contenu",
   "validation.en_retard": "Validation en retard : la publication n'est pas partie",

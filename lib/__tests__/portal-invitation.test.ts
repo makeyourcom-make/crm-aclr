@@ -21,7 +21,8 @@ describe("Mail d'invitation à l'espace client", () => {
   });
   it("ne promet pas l'accord obligatoire quand il est automatique", () => {
     expect(mailInvitation(base).text).not.toContain("sans votre accord");
-    expect(mailInvitation({ ...base, accordAutomatique: null }).text).toContain("Rien n'est mis en ligne sans votre accord.");
+    expect(mailInvitation({ ...base, blog: false, accordAutomatique: null }).text).toContain("Rien n'est mis en ligne sans votre accord.");
+    expect(mailInvitation({ ...base, accordAutomatique: null }).text).toContain("sauf un article de blog resté sans réponse : il paraît 10 jours après la date prévue.");
   });
   it("suit le modèle de l'équipe, sans jamais perdre le lien", () => {
     const m = mailInvitation(base, { objet: "Bienvenue", contenu: "Bonjour,\n\nTexte de l'équipe.\n{{inconnu}}" });

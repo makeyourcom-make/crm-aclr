@@ -93,6 +93,7 @@ async function chargerPourAlerte(ids: string[]): Promise<PublicationAlerte[]> {
         select: {
           statut: true,
           erreur: true,
+          format: true,
           canal: { select: { reseau: true, libelle: true } },
         },
       },
@@ -107,6 +108,7 @@ async function chargerPourAlerte(ids: string[]): Promise<PublicationAlerte[]> {
       quand: p.dateProgrammee ? formatLongDansFuseau(p.dateProgrammee, p.fuseau) : null,
       reseaux: [...new Set(p.cibles.map((c) => LIBELLES_RESEAU[c.canal.reseau]))].join(", "),
       texte: p.texte,
+      article: p.cibles.some((c) => c.format === "ARTICLE"),
     },
     echecs: p.cibles
       .filter((c) => c.statut === "ERREUR")
