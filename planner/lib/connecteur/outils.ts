@@ -1057,7 +1057,7 @@ export function creerServeurConnecteur(acteur: ActeurUtilisateur): McpServer {
     "proposer_publications",
     {
       title: "Proposer des publications à l'équipe",
-      description: `Dépose des propositions dans l'onglet « Propositions » du client, toutes ou aucune, ${PROPOSITIONS_PAR_JOUR} au plus par jour. Avec \`montage\`, l'ordinateur de l'agence monte ensuite la vidéo et sa couverture (quelques minutes) : lire_agent dit où elle en est (\`etatMontage\`). Ne crée et ne programme aucune publication : une personne décide. Respecte la fiche de marque, varie les idées et n'invente aucun chiffre.`,
+      description: `Dépose des propositions dans l'onglet « Propositions » du client, toutes ou aucune, ${PROPOSITIONS_PAR_JOUR} au plus par jour. Les places du jour prises, une proposition datée d'un jour suivant compte dans les ${PROPOSITIONS_PAR_JOUR} de ce jour-là (préparer d'avance : seulement si une personne le demande). Avec \`montage\`, l'ordinateur de l'agence monte ensuite la vidéo et sa couverture (quelques minutes) : lire_agent dit où elle en est (\`etatMontage\`). Ne crée et ne programme aucune publication : une personne décide. Respecte la fiche de marque, varie les idées et n'invente aucun chiffre.`,
       inputSchema: z.object({
         marqueId: z.string(),
         propositions: z

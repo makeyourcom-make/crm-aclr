@@ -33,6 +33,7 @@ import {
   titreYoutube,
   HORIZON_JOURS,
   PROPOSITIONS_GARDEES,
+  joursDesPropositions,
   PROPOSITIONS_PAR_JOUR,
   RETOUCHE_MAX,
   robotEnPanne,
@@ -282,8 +283,8 @@ const exigerAgent = (agent: Agent | null): Agent => {
  * Les propositions qui comptent dans les trois du jour : une proposition refusée, ou dont
  * la publication a été annulée, ne sortira pas et libère sa place.
  */
-async function comptentAujourdhui(propositions: readonly PropositionAgent[], jour: string): Promise<number> {
-  const encore = propositions.filter((p) => p.jour === jour && !estEcartee(p));
+async function quiComptent(propositions: readonly PropositionAgent[], jour: string): Promise<PropositionAgent[]> {
+  const encore = propositions.filter((p) => (p.jour >= jour || p.heureLocale.slice(0, 10) >= jour) && !estEcartee(p));
   // La vidéo d'origine a disparu de TikTok : ce montage ne se fera jamais, sa place se rend (23.12).
   const etats = await etatsMontage(encore.filter((p) => p.statut === "a_decider"));
   const duJour = encore.filter((p) => !(etats[p.id]?.etat === "rate" && etats[p.id].message?.includes(SOURCE_DISPARUE)));
@@ -293,7 +294,7 @@ async function comptentAujourdhui(propositions: readonly PropositionAgent[], jou
       ? []
       : (await prisma.publication.findMany({ where: { id: { in: ids }, statut: "ANNULE" }, select: { id: true } })).map((p) => p.id),
   );
-  return duJour.filter((p) => !(p.publicationId && annulees.has(p.publicationId))).length;
+  return duJour.filter((p) => !(p.publicationId && annulees.has(p.publicationId)));
 }
 
 export async function contexteAgent(acteur: Acteur, marqueId: string, maintenant: Date = new Date()) {
@@ -306,7 +307,7 @@ export async function contexteAgent(acteur: Acteur, marqueId: string, maintenant
     take: 20,
     select: { id: true, nom: true, dureeSecondes: true, largeur: true, hauteur: true },
   });
-  const deja = await comptentAujourdhui(etat.agent.propositions, aujourdhui);
+  const deja = (await quiComptent(etat.agent.propositions, aujourdhui)).filter((p) => p.jour === aujourdhui).length;
   // La boucle (section 50) : ce que chaque vidéo de l'agent a donné, avec ce qui l'a faite.
   const lignes = (await chargerResultats(acteur, marqueId, 60, maintenant))?.lignes ?? [];
   const mesVideos = etat.agent.propositions
@@ -428,7 +429,8 @@ export async function proposerPublications(acteur: Acteur, saisie: unknown, main
   }
   const jour = maintenantLocal.slice(0, 10);
   // Refusées ou annulées : elles ne sortiront pas et ne prennent plus de place dans les trois du jour.
-  const horsCompte = dejaPropose.filter((p) => p.jour === jour).length - (await comptentAujourdhui(dejaPropose, jour));
+  const comptent = new Set((await quiComptent(dejaPropose, jour)).map((p) => p.id));
+  const connues = new Set(dejaPropose.map((p) => p.id));
   const nouvelles: PropositionAgent[] = s.propositions.map(({ remplace, textes, heures, ...p }, i) => {
     const ancienne = remplace ? anciennes.get(remplace)! : null;
     return {
@@ -458,18 +460,24 @@ export async function proposerPublications(acteur: Acteur, saisie: unknown, main
     ...(ancienne ? { jour: ancienne.jour, retouche: ancienne.retouche, versionDe: ancienne.id, version: ancienne.version + 1 } : {}),
     } satisfies PropositionAgent;
   });
-  const neuves = nouvelles.filter((p) => !p.versionDe);
+  let neuves = nouvelles.filter((p) => !p.versionDe);
   await changer(membre, s.marqueId, (avant) => {
     const agent = exigerAgent(avant);
     if (!agent.actif && neuves.length > 0) throw new ErreurMetier("L'agent de ce client est à l'arrêt : ne propose rien.");
-    const reste = PROPOSITIONS_PAR_JOUR - (agent.propositions.filter((p) => p.jour === jour).length - horsCompte);
-    if (neuves.length > reste) throw new ErreurMetier(`${PROPOSITIONS_PAR_JOUR} propositions au plus par jour : il en reste ${Math.max(0, reste)} aujourd'hui.`);
+    // Relu au moment d'écrire : une proposition arrivée entre-temps compte aussi. Section 105 : jours suivants d'avance.
+    const jours = joursDesPropositions(agent.propositions.filter((p) => comptent.has(p.id) || !connues.has(p.id)), neuves.map((p) => p.heureLocale), jour);
+    if (jours.includes(null)) {
+      throw new ErreurMetier(`${PROPOSITIONS_PAR_JOUR} propositions au plus par jour : les places d'aujourd'hui et de la date choisie sont prises pour ${jours.filter((j) => j === null).length} d'entre elles.`);
+    }
+    neuves = neuves.map((p, i) => ({ ...p, jour: jours[i]! }));
+    const jourDe = new Map(neuves.map((p) => [p.id, p.jour]));
+    const aRanger = nouvelles.map((p) => ({ ...p, jour: jourDe.get(p.id) ?? p.jour }));
     const par = new Map(nouvelles.flatMap((n) => (n.versionDe ? [[n.versionDe, n.id] as const] : [])));
     if ([...par.keys()].some((ancienne) => !agent.propositions.some((x) => x.id === ancienne && x.statut === "a_retoucher"))) {
       throw new ErreurMetier("Cette proposition a déjà été refaite. Relis lire_agent.");
     }
     const anciennesMaj = agent.propositions.map((x) => (par.has(x.id) ? { ...x, statut: "retouchee" as const, remplaceePar: par.get(x.id)! } : x));
-    return { ...agent, propositions: [...nouvelles, ...anciennesMaj] };
+    return { ...agent, propositions: [...aRanger, ...anciennesMaj] };
   });
   await audit("agent.propositions", { userId: membre.id, entite: "Marque", entiteId: s.marqueId });
   for (const p of nouvelles) if (p.montage) await lancerMontage(membre, s.marqueId, p);

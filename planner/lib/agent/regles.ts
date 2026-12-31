@@ -261,6 +261,26 @@ export const estEcartee = (p: Pick<PropositionAgent, "statut">) => p.statut === 
 export const estPerimee = (p: Pick<PropositionAgent, "statut" | "heureLocale">, maintenantLocal: string) =>
   p.statut === "a_decider" && p.heureLocale <= maintenantLocal;
 
+/**
+ * Section 105 : le jour dans lequel compte chaque nouvelle proposition. D'abord les trois places d'aujourd'hui ;
+ * une fois prises, une proposition datée d'un jour suivant compte dans les trois de ce jour-là, qui est alors prêt
+ * d'avance. `null` : plus de place. `comptent` : les propositions déjà là, sans les refusées ni les annulées.
+ */
+export function joursDesPropositions(comptent: readonly Pick<PropositionAgent, "jour" | "heureLocale">[], heures: readonly string[], aujourdhui: string): (string | null)[] {
+  const deja = comptent.map((p) => ({ jour: p.jour, date: p.heureLocale.slice(0, 10) }));
+  return heures.map((heure) => {
+    const date = heure.slice(0, 10);
+    const jour =
+      deja.filter((p) => p.jour === aujourdhui).length < PROPOSITIONS_PAR_JOUR
+        ? aujourdhui
+        : date > aujourdhui && deja.filter((p) => p.jour === date || p.date === date).length < PROPOSITIONS_PAR_JOUR
+          ? date
+          : null;
+    if (jour) deja.push({ jour, date });
+    return jour;
+  });
+}
+
 export interface EtatMontage {
   etat: "en_cours" | "pret" | "rate";
   message: string | null;
