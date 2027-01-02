@@ -3,7 +3,8 @@
  * lisible sur téléphone, aux couleurs de l'agence (navy et corail).
  *
  * Tout est en tableaux et en styles en ligne : c'est ce que les messageries
- * affichent de façon fiable. Aucune image distante (rien à bloquer).
+ * affichent de façon fiable. Aucune image distante, sauf les visuels d'une
+ * publication montrés à l'équipe (visuels.ts).
  *
  * Les gabarits passent leurs textes par `echapper()` : une donnée saisie
  * (nom, texte de publication, commentaire) ne peut pas injecter de HTML.

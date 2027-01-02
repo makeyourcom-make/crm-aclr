@@ -32,7 +32,7 @@ import {
   type ActeurUtilisateur,
 } from "@planner/lib/permissions";
 import { nomPublication } from "@planner/lib/publications/nom";
-import { mediaVersVue, publicationParId } from "@planner/lib/publications/requetes";
+import { mediasDeLaMarque, mediaVersVue, publicationParId } from "@planner/lib/publications/requetes";
 import { COMMENTAIRE_MAX, messageDeValidation, SchemaHeureLocale } from "@planner/lib/publications/schemas";
 import type { MediaVue, PublicationVue } from "@planner/lib/publications/vues";
 import { ajouterCommentaire, modifierPublication } from "@planner/lib/publications/workflow";
@@ -338,7 +338,7 @@ export async function proposerCorrection(acteur: Acteur, saisie: unknown, mainte
     resume: proposition.resume,
     aLaMain: proposition.aLaMain,
     changements: changementsDe(publication, proposition),
-    nouveauxMedias: proposition.mediaIds !== null,
+    nouveauxVisuels: proposition.mediaIds && (await mediasDeLaMarque(publication.marque.id, proposition.mediaIds)),
     question: proposition.question,
   });
   return { propositionId: proposition.id };

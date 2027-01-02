@@ -29,6 +29,7 @@ import {
   type PublicationPourEmail,
   type SituationRetour,
 } from "@planner/lib/emails";
+import type { TextePourEmail, VisuelPourEmail } from "@planner/lib/emails/visuels";
 import { LIBELLES_RESEAU } from "@planner/lib/labels";
 import { envoyerEmail } from "@planner/lib/mailer";
 import { contenuVerrouille } from "@planner/lib/publications/etat";
@@ -52,6 +53,8 @@ interface PublicationChargee {
   pourEmail: PublicationPourEmail;
   suspendue: boolean;
   situation: SituationRetour;
+  /** Ce qu'un e-mail à l'équipe montre de la publication : visuels dans l'ordre, texte de chaque réseau. */
+  montree: { visuels: VisuelPourEmail[]; textes: TextePourEmail[]; origine: string };
   /** Où le client retrouve cette publication dans son espace. */
   lienClient: string;
 }
@@ -75,8 +78,9 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
       cibles: {
         where: { statut: { not: "ANNULE" } },
         orderBy: { canal: { ordre: "asc" } },
-        select: { statut: true, format: true, canal: { select: { reseau: true } } },
+        select: { statut: true, format: true, texte: true, canal: { select: { reseau: true } } },
       },
+      medias: { orderBy: { position: "asc" }, select: { media: { select: { id: true, type: true, url: true, vignetteUrl: true } } } },
     },
   });
   return lignes.map((p) => {
@@ -87,6 +91,11 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
       : p.validation === "EN_ATTENTE" || !p.dateProgrammee
         ? "a-valider"
         : `calendrier&mois=${utcVersLocal(p.dateProgrammee, p.fuseau).slice(0, 7)}`;
+    const parTexte = new Map<string, Set<string>>();
+    for (const cible of p.cibles) {
+      const texte = cible.texte ?? p.texte;
+      parTexte.set(texte, (parTexte.get(texte) ?? new Set()).add(LIBELLES_RESEAU[cible.canal.reseau]));
+    }
     const auteurJoignable = p.creePar && p.creePar.actif && p.creePar.role !== "CLIENT";
     return {
       id: p.id,
@@ -106,6 +115,11 @@ async function chargerPublications(ids: string[]): Promise<PublicationChargee[]>
       /** Un retour l'a arrêtée : elle attend une validation. */
       suspendue: p.statut === "PROGRAMME" && p.validation === "MODIFS_DEMANDEES",
       situation: publiee ? "publiee" : contenuVerrouille(p.cibles) ? "deposee" : "modifiable",
+      montree: {
+        visuels: p.medias.map((m) => m.media),
+        textes: [...parTexte].map(([texte, noms]) => ({ texte, reseaux: [...noms].join(", ") })),
+        origine: new URL(urlApplication()).origin,
+      },
       lienClient: `${lienEspaceClient(p.marqueId)}?onglet=${onglet}`,
     };
   });
@@ -256,6 +270,7 @@ export async function notifierRetourClient(
         situation: publication.situation,
         suspendue: publication.suspendue,
         lien: lienPublicationEquipe(publication.id),
+        ...publication.montree,
         ...retour,
       });
       if ((await envoyerEmail({ a, ...email })).ok) envoyes += 1;
@@ -270,7 +285,7 @@ export async function notifierRetourClient(
 /** Claude propose une correction : e-mail à la personne qui suit ce client, avec la demande et l'avant-après. */
 export async function notifierProposition(
   publicationId: string,
-  proposition: Omit<DonneesPropositionRetour, "nom" | "marque" | "publication" | "lien">,
+  proposition: Omit<DonneesPropositionRetour, "nom" | "marque" | "publication" | "lien" | "visuels" | "textes" | "origine">,
 ): Promise<number> {
   try {
     const [publication] = await chargerPublications([publicationId]);
@@ -283,6 +298,7 @@ export async function notifierProposition(
         publication: publication.pourEmail,
         suspendue: publication.suspendue,
         lien: lienPublicationEquipe(publication.id),
+        ...publication.montree,
         ...proposition,
       });
       if ((await envoyerEmail({ a, ...email })).ok) envoyes += 1;
